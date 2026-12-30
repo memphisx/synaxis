@@ -107,6 +107,10 @@ if [[ ${SYNAXIS_TEST_REPLICAS:-0} == 1 ]]; then
  SYNAXIS_MCP_KEYS+=,Zephyr=test-only-second-mcp-123456789
 fi
 for port in "${ports[@]}";do
+ if curl -s --max-time 1 "http://127.0.0.1:$port/readyz" >/dev/null;then
+  echo "Browser fixture port $port already in use" >&2
+  exit 1
+ fi
  "$tmp/native" -listen "127.0.0.1:$port" &
  servers+=("$!")
 done
@@ -117,6 +121,7 @@ for port in "${ports[@]}";do
  done
  curl -fsS "http://127.0.0.1:$port/readyz" >/dev/null
 done
+for pid in "${servers[@]}";do kill -0 "$pid";done
 unset SYNAXIS_DATABASE_URL
 repo="$tmp/work/Review project"
 mkdir -p "$repo"
