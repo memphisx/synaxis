@@ -97,6 +97,21 @@ SYNAXIS_KEY="$client" ~/.local/bin/synaxis -client desk -server http://control-p
 
 The installer verifies the archive against the supplied checksum file and replaces the current user's binary. Obtain both files from a trusted release. Restart clients after active sessions finish. To package the current host from source, run `scripts/package-client.sh`. Release checksums are generated in CI.
 
+### Start the client at login
+
+Use the installed binary as your normal user. This creates one launchd LaunchAgent on macOS or one systemd user unit on Linux. Put the client key alone in `~/.synaxis/client.key` with permissions `0600`. Keep the directory private. A foreground client can also read this file via `SYNAXIS_KEY_FILE` instead of `SYNAXIS_KEY`.
+
+```sh
+# Preview the generated unit before installation
+~/.local/bin/synaxis -service print -client desk -server http://control-plane.local:8080
+~/.local/bin/synaxis -service install -client desk -server http://control-plane.local:8080
+~/.local/bin/synaxis -service status
+```
+
+The service uses the installing user's home as its working directory. Installation captures absolute PATH entries and the optional SYNAXIS_WORKSPACE_ROOT. Run from a shell where your harness commands are available. Pass `-shell` explicitly at install time only if you want remote shell access. The generated service references the key file and never embeds its contents.
+
+Stop the foreground client first. Installation starts the service and refuses to replace an existing file. If activation fails, inspect the user service manager and remove the generated service before reinstalling. Wait for running sessions to finish before using `~/.local/bin/synaxis -service uninstall`. This stops the service and removes its definition. It preserves the binary, profiles and key. Reinstall to change launch options. Service lifetime outside a login session depends on the host's user service configuration.
+
 ## Local trial
 
 Use macOS or Linux with Go 1.27.4, cgo, a C compiler and Node 24 with npm. Run from the repository root. The web project maps the Etesian scope to GitHub Packages. Configure npm read access for npm.pkg.github.com in your user npm configuration if needed. Keep registry credentials outside this repository. The Etesian packages are pinned to 0.20.1 and declare AGPL-3.0-only.

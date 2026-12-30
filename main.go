@@ -17,7 +17,17 @@ func main() {
 	mcpName := flag.String("mcp", "", "serve collaboration tools over stdio for this client")
 	action := flag.String("profile", "", "local profile operation: setup or status, followed by TOOL NAME")
 	importDir := flag.String("import-state", "", "import file state into an empty PostgreSQL database and exit")
+	service := flag.String("service", "", "manage the current user client service: print, install, status or uninstall")
 	flag.Parse()
+	if *service != "" {
+		if *action != "" || *mcpName != "" || *importDir != "" || flag.NArg() != 0 {
+			log.Fatal("service mode cannot be combined with another operation")
+		}
+		if err := manageClient(*service, *name, *server, *shell); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	if *importDir != "" {
 		runImport(*importDir)
 		return
@@ -50,7 +60,7 @@ func main() {
 		return
 	}
 	if *name != "" {
-		key := os.Getenv("SYNAXIS_KEY")
+		key := mustSetting("SYNAXIS_KEY")
 		if !valid.MatchString(*name) || len(key) < 24 {
 			log.Fatal("invalid name or missing SYNAXIS_KEY (24+ characters)")
 		}

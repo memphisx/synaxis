@@ -46,7 +46,8 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [ ] Graceful stop, timeouts, scheduled starts and recovery policies.
 
 ### Fleet
-- [ ] Service installation and removal with systemd and launchd, guided pairing, version compatibility, verified client and harness upgrades.
+- [x] Generate, install, inspect and remove systemd user services and launchd agents.
+- [ ] Live login and logout checks, guided pairing, version compatibility, verified client and harness upgrades.
 - [ ] Host details, GPU and network metrics, historical charts, diagnostics, machine groups, maintenance and drain.
 - [ ] Harness installation, environment and MCP management, health checks and capability matrix.
 - [ ] Profile and host budgets, concurrency, priorities and resource-aware scheduling.
