@@ -4,7 +4,20 @@ export function fleetSnapshot(nodes, connected) {
     const live = online
       ? (node.Sessions || []).filter((s) => s.Status === 'running')
       : []
-    return { name: node.Name, online, live, tools: node.Tools || [] }
+    return {
+      name: node.Name,
+      online,
+      live,
+      tools: node.Tools || [],
+      usage: online
+        ? {
+            cpu: live.reduce((total, session) => total + session.CPU, 0),
+            memory: Math.round(
+              live.reduce((total, session) => total + session.RSS, 0) / 1024,
+            ),
+          }
+        : null,
+    }
   })
   const sessions = clients
     .flatMap((client) =>

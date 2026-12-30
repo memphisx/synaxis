@@ -2,14 +2,29 @@
 import { computed } from 'vue'
 import { fleetSnapshot } from './fleet.js'
 const props = defineProps({ nodes: Object, connected: Boolean })
+function platform(os) {
+  if (os === 'darwin') return 'macOS'
+  if (os === 'linux') return 'Linux'
+  return os
+}
 defineEmits(['open'])
-const fleet = computed(() => fleetSnapshot(props.nodes, props.connected))
+const clients = computed(() =>
+  fleetSnapshot(props.nodes, props.connected).clients.map((client) => {
+    const node = props.nodes[client.name]
+    return {
+      ...client,
+      machine: node.Machine,
+      seen: node.Seen,
+      mode: node.LimitMode,
+    }
+  }),
+)
 </script>
 <template>
   <div class="clients">
     <h1>Clients</h1>
-    <p v-if="!fleet.clients.length">Waiting for a client to connect…</p>
-    <section v-for="client in fleet.clients" :key="client.name">
+    <p v-if="!clients.length">Waiting for a client to connect…</p>
+    <section v-for="client in clients" :key="client.name">
       <div class="row items-center justify-between">
         <strong>{{ client.name }}</strong>
         <span
@@ -19,14 +34,92 @@ const fleet = computed(() => fleetSnapshot(props.nodes, props.connected))
           }}</span
         >
       </div>
-      <p>{{ client.tools.join(' · ') || 'No tools reported' }}</p>
-      <p v-if="client.online">
-        {{ client.live.length }} live sessions ·
-        {{
-          Math.round(client.live.reduce((sum, s) => sum + s.RSS, 0) / 1024)
-        }}
-        MiB
+      <p v-if="client.machine">
+        {{ platform(client.machine.OS) }} · {{ client.machine.Arch }} ·
+        {{ client.machine.CPUs }} logical CPUs
       </p>
+      <p v-else>Machine details unavailable</p>
+      <div class="usage" v-if="client.online">
+        <span
+          >Live sessions<b>{{ client.live.length }}</b></span
+        >
+        <span
+          >Session CPU<b>{{ client.usage.cpu.toFixed(1) }}%</b></span
+        >
+        <span
+          >Session RAM<b>{{ client.usage.memory }} MiB</b></span
+        >
+      </div>
+      <p v-else-if="client.seen">
+        Last report · {{ new Date(client.seen).toLocaleString() }}
+      </p>
+      <p>
+        Limits ·
+        {{
+          client.mode === 'cgroup'
+            ? 'Kernel enforced'
+            : client.mode === 'watchdog'
+              ? 'Stop thresholds'
+              : 'Unavailable'
+        }}
+      </p>
+      <template v-if="client.live.length">
+        <small>LIVE SESSIONS</small>
+        <button
+          class="live"
+          v-for="s in client.live"
+          :key="s.ID"
+          @click="$emit('open', client.name, s.ID)"
+        >
+          <span
+            ><b>{{ s.Tool }} · {{ s.Profile }}</b
+            >{{ s.ID.slice(-8) }}</span
+          >
+          <span
+            >{{ s.CPU.toFixed(1) }}% CPU · {{ Math.round(s.RSS / 1024) }} MiB
+            ›</span
+          >
+        </button>
+      </template>
+      <small>{{
+        client.online ? 'AVAILABLE TOOLS' : 'LAST REPORTED TOOLS'
+      }}</small>
+      <p v-if="!client.tools.length">No tools reported.</p>
+      <div v-for="tool in client.tools" :key="tool" class="tool">
+        <div class="row items-center justify-between">
+          <b>{{ tool }}</b>
+          <q-btn
+            flat
+            dense
+            no-caps
+            color="primary"
+            label="New session"
+            :disable="!client.online"
+            @click="
+              $emit('open', client.name, null, { tool, profile: 'default' })
+            "
+          />
+        </div>
+        <template v-if="client.machine?.Profiles?.[tool]">
+          <div v-if="client.machine.Profiles[tool].length" class="profiles">
+            <span>Use profile</span>
+            <q-btn
+              v-for="profile in client.machine.Profiles[tool]"
+              :key="profile"
+              dense
+              no-caps
+              outline
+              rounded
+              color="primary"
+              :label="profile"
+              :disable="!client.online"
+              @click="$emit('open', client.name, null, { tool, profile })"
+            />
+          </div>
+          <span v-else>No profiles yet</span>
+        </template>
+        <span v-else>Profiles unavailable</span>
+      </div>
       <q-btn
         outline
         no-caps
@@ -41,8 +134,9 @@ const fleet = computed(() => fleetSnapshot(props.nodes, props.connected))
 .clients {
   grid-column: 1/-1;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+  gap: 18px;
+  align-items: start;
 }
 h1 {
   grid-column: 1/-1;
@@ -52,9 +146,79 @@ section {
   overflow-wrap: anywhere;
 }
 strong {
-  font-size: 19px;
+  font-size: 20px;
 }
 p {
-  margin: 16px 0;
+  margin: 10px 0 18px;
+}
+small {
+  display: block;
+  margin: 24px 0 10px;
+}
+.usage {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  background: var(--hd-c-bg);
+  border-radius: 12px;
+  padding: 16px;
+}
+span {
+  font-size: 13px;
+}
+b {
+  display: block;
+}
+.usage b {
+  font-size: 17px;
+  margin-top: 6px;
+}
+.tool,
+.live {
+  padding: 12px 0;
+  border-top: 1px solid var(--hd-c-divider);
+}
+.live {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: none;
+  border: none;
+  border-top: 1px solid var(--hd-c-divider);
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.live:hover {
+  color: var(--hd-c-link);
+}
+.profiles {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+.profiles .q-btn {
+  max-width: 100%;
+  font-size: 13px;
+  padding: 4px 12px;
+}
+.tool:last-of-type {
+  margin-bottom: 14px;
+}
+@media (max-width: 520px) {
+  section {
+    padding: 16px;
+  }
+  .usage {
+    padding: 10px;
+  }
+  .usage b {
+    font-size: 15px;
+  }
 }
 </style>

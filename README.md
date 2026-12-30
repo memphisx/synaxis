@@ -96,6 +96,10 @@ Set SYNAXIS_CLIENTS to comma-separated name=key pairs and bind the server with `
 
 **HTTP exposes keys, keystrokes and terminal output to anyone able to intercept traffic.** Use loopback or an isolated trusted network. Keep the server and its web assets under a separate account from editable workspaces. Use dedicated low-privilege client accounts. Anyone with the operator key can control all clients.
 
+The **Clients** page shows the client OS, architecture, logical CPU count, available tools and resource limit mode. CPU and resident memory totals cover running Synaxis sessions only. CPU can exceed 100% across cores. Upgrade the client binary to enable machine and profile discovery.
+
+Choose a profile under a tool to prepare a session, then review its limits and press Start. Enter a new profile name to create it on launch. Names accept 1–48 letters (ASCII), digits, underscores or hyphens. Clients report up to 64 profile directory names per available tool in alphabetical order, refreshed about every 15 seconds and on launch. Profile discovery skips symlinks and never reads credentials. A listed profile does not imply an active login.
+
 Each session gets HOME, CODEX_HOME, CLAUDE_CONFIG_DIR and HERMES_HOME pointing at `~/.synaxis/profiles/<tool>/<profile>` on that client, with private XDG paths and a minimal environment. Authenticate inside the session. This separates file locations only. OS keychains, project configuration and filesystem permissions can still be shared. Verify each provider's login behavior before using real accounts. No credentials are imported from existing profiles. Login prompts and any secrets printed by a CLI are visible to the control plane.
 
 ## Streaming and upgrades

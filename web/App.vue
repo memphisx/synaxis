@@ -10,7 +10,8 @@ import WorkspaceNav, { links } from './WorkspaceNav.vue'
 import Clients from './Clients.vue'
 function readPage() {
   return (
-    links.find(([label]) => location.hash === '#' + label.toLowerCase())?.[0] || 'Overview'
+    links.find(([label]) => location.hash === '#' + label.toLowerCase())?.[0] ||
+    'Overview'
   )
 }
 const page = ref(readPage())
@@ -27,9 +28,14 @@ function supervise() {
   navigate('Delegations')
   delegations.value.configure(name.value, job.value.ID)
 }
-async function openFromOverview(client, session) {
+async function openClient(client, session, launch) {
   choose(nodes.value[client])
   if (session) id.value = session
+  if (launch) {
+    tool.value = launch.tool
+    profile.value = launch.profile
+    id.value = ''
+  }
   navigate('Sessions')
   await nextTick()
   document
@@ -280,6 +286,7 @@ function choose(n) {
   runTask.value = null
   cpuLimit.value = memoryLimit.value = ''
   watchNext.value = false
+  profile.value = 'default'
   name.value = n.Name
   tool.value = n.Tools?.[0] || ''
   id.value = n.Sessions?.at(-1)?.ID || ''
@@ -488,14 +495,14 @@ watch(
       v-if="nodes && page === 'Overview'"
       :nodes="nodes"
       :connected="connected"
-      @open="openFromOverview"
+      @open="openClient"
     />
     <main v-if="nodes" v-show="page !== 'Overview'">
       <Clients
         v-if="page === 'Clients'"
         :nodes="nodes"
         :connected="connected"
-        @open="openFromOverview"
+        @open="openClient"
       />
       <aside v-show="inSessions">
         <template v-if="attention.length">
@@ -548,7 +555,14 @@ watch(
             label="Harness"
             :options="tools"
           />
-          <q-input outlined dense label="Profile" v-model="profile" />
+          <q-input
+            outlined
+            dense
+            label="Profile"
+            v-model="profile"
+            maxlength="48"
+            hint="Use letters, digits, - or _"
+          />
           <template v-if="node.LimitMode">
             <small>{{
               node.LimitMode === 'cgroup' ? 'KERNEL LIMITS' : 'STOP THRESHOLDS'
@@ -596,7 +610,7 @@ watch(
               !online(node) ||
               !tools.includes(tool) ||
               (runTask && runTask.To !== name) ||
-              !profile ||
+              !/^[a-zA-Z0-9_-]{1,48}$/.test(profile) ||
               !limitsValid
             "
             @click="send('start')"

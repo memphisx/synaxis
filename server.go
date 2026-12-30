@@ -24,7 +24,14 @@ type Session struct {
 	Output                    []byte
 	Offset                    int64
 }
+type machineInfo struct {
+	OS, Arch string
+	CPUs     int
+	Profiles map[string][]string
+}
+
 type Node struct {
+	Machine      *machineInfo            `json:",omitempty"`
 	Activity     map[string]activityView `json:",omitempty"`
 	TaskTools    []string
 	LimitMode    string

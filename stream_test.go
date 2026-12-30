@@ -40,6 +40,7 @@ func TestStreamReplay(t *testing.T) {
 	worker := dial("/stream/lab", key)
 	report := func(offset int64, text string) {
 		r := Report{Instance: "host", Node: Node{Sessions: []*Session{{ID: "one", Output: []byte(text), Offset: offset}}}}
+		r.Machine = &machineInfo{OS: "linux", Arch: "amd64", CPUs: 4, Profiles: map[string][]string{"Codex": {"work"}}}
 		if err := worker.WriteJSON(r); err != nil {
 			t.Fatal(err)
 		}
@@ -52,6 +53,9 @@ func TestStreamReplay(t *testing.T) {
 				t.Fatal(err)
 			}
 			if n := nodes["lab"]; len(n.Sessions) > 0 {
+				if n.Machine == nil || n.Machine.CPUs != 4 || strings.Join(n.Machine.Profiles["Codex"], ",") != "work" {
+					t.Fatalf("missing machine details: %+v", n.Machine)
+				}
 				s := n.Sessions[0]
 				if len(s.Output) == 0 {
 					continue

@@ -30,3 +30,18 @@ test('disconnection preserves client names without reporting stale live sessions
   assert.equal(fleet.sessions.length, 0)
   assert.equal(fleet.quiet, 0)
 })
+
+test('per-client usage sums only running sessions and keeps offline usage unknown', () => {
+  const desk = {
+    Name: 'desk',
+    Online: true,
+    Sessions: [
+      { ...live, CPU: 75 },
+      { ...live, ID: 'b', CPU: 55 },
+      { ...live, ID: 'c', CPU: 80, Status: 'stopped' },
+    ],
+  }
+  const { clients } = fleetSnapshot({ desk, remote: nodes.remote }, true)
+  assert.deepEqual(clients[0].usage, { cpu: 130, memory: 3 })
+  assert.equal(clients[1].usage, null)
+})

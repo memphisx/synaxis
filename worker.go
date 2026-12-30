@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"syscall"
@@ -262,6 +263,38 @@ func (a *agent) sample() {
 		}
 	}
 }
+
+// Only enumerate direct profile directories. Never inspect their contents.
+func (a *agent) machineInfo() *machineInfo {
+	info := &machineInfo{OS: runtime.GOOS, Arch: runtime.GOARCH, CPUs: runtime.NumCPU(), Profiles: make(map[string][]string)}
+	for _, tool := range a.tools {
+		dir := filepath.Join(a.root, tool)
+		stat, err := os.Lstat(dir)
+		if os.IsNotExist(err) {
+			info.Profiles[tool] = []string{}
+			continue
+		}
+		if err != nil || !stat.IsDir() {
+			continue
+		}
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			continue
+		}
+		names := []string{}
+		for _, entry := range entries {
+			if entry.IsDir() && valid.MatchString(entry.Name()) {
+				names = append(names, entry.Name())
+				if len(names) == 64 {
+					break
+				}
+			}
+		}
+		info.Profiles[tool] = names
+	}
+	return info
+}
+
 func worker(name, server, key string, shell bool) {
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -358,7 +391,12 @@ func (a *agent) stream(ctx context.Context, url, key string, rep *Report) error 
 	seen := cursors{}
 	ticker := time.NewTicker(2 * time.Second)
 	defer ticker.Stop()
+	var refreshAt time.Time
 	send := func() error {
+		if time.Now().After(refreshAt) {
+			rep.Machine = a.machineInfo()
+			refreshAt = time.Now().Add(15 * time.Second)
+		}
 		a.Lock()
 		n := rep.Node
 		for _, p := range a.jobs {
@@ -382,6 +420,9 @@ func (a *agent) stream(ctx context.Context, url, key string, rep *Report) error 
 			for _, cmd := range commands {
 				if cmd.Seq > rep.Ack {
 					a.apply(cmd)
+					if cmd.Action == "start" {
+						refreshAt = time.Time{}
+					}
 					rep.Ack = cmd.Seq
 				}
 			}
