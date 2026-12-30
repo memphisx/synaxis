@@ -1,4 +1,5 @@
 <script setup>
+import PhoneLink from './PhoneLink.vue'
 import { Notify } from 'quasar'
 import {
   preferences,
@@ -77,6 +78,7 @@ async function background(enabled) {
         }}
       </p>
     </section>
+    <PhoneLink />
   </div>
 </template>
 <style scoped>

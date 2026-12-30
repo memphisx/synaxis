@@ -1,6 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { connectionOrigin, readConnections } from './connections.js'
+import {
+  connectionOrigin,
+  readConnections,
+  phoneOrigin,
+} from './connections.js'
 
 test('save only web origins and normalize addresses', () => {
   assert.equal(
@@ -44,4 +48,21 @@ test('revalidate stored destinations before displaying links', () => {
     ).length,
     12,
   )
+})
+
+test('phone codes exclude loopback, wildcard and credential-bearing addresses', () => {
+  for (const host of [
+    'localhost.',
+    'app.localhost',
+    '127.0.0.1',
+    '127.1',
+    '[::1]',
+    '[::]',
+    '[::ffff:127.0.0.1]',
+    '0.0.0.0',
+    'user:secret@server',
+    'server/?token=x',
+  ])
+    assert.equal(phoneOrigin('http://' + host), '')
+  assert.equal(phoneOrigin('https://Example.local/'), 'https://example.local')
 })

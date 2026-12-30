@@ -113,7 +113,8 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [x] Mobile approval shortcut, permission countdowns and direct routing from connected-app tool notifications.
 - [x] Browser-local saved control-plane addresses with a fresh sign-in at the destination.
 - [x] Optional browser dictation with editable preview for structured prompts and chat. Speech recognition tested with a browser fixture.
-- [ ] Background push when the app is closed and server discovery.
+- [x] Share a control-plane address via a locally generated QR code with separate phone sign-in.
+- [ ] Background push when the app is closed and automatic server discovery.
 - [ ] Quasar Capacitor Android app with secure storage, native notifications, biometric unlock, QR pairing, branding and signed release packaging.
 
 ### Administration and operations

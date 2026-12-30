@@ -130,6 +130,8 @@ SYNAXIS_KEY="$client" ./synaxis -client desk
 
 Open http://127.0.0.1:8080 and enter the operator key. Use the sidebar on desktop or the bottom bar on mobile. The workspace pages support browser back and forward navigation. Switching pages keeps the selected session and its chat draft available. The Inbox badge counts unread items on this browser. Use More on phones for additional pages.
 
+In **Settings → Open on phone**, confirm the server address your phone can reach, then choose **Show QR code**. If you opened Synaxis on localhost, enter the control plane’s LAN address instead. The browser generates the code locally using only the displayed origin. Scan it with your phone, verify the destination and sign in separately. The code does not grant access, change network settings or check reachability.
+
 On the connection screen, open **Saved connections** to keep up to 12 control-plane addresses. Use a bare HTTP or HTTPS origin such as `http://server.local:8080`. Credentials, paths, queries and fragments are rejected. Selecting an address opens that server for a fresh sign-in. The list is stored in this browser for the current origin and visible before sign-in. The operator key is never included. Remove entries from the same screen, even while offline.
 
 Open **Getting started** on Overview for client setup, profile checks and first-session guidance. It opens automatically when there are no known clients.

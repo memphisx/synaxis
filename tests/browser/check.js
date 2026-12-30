@@ -1,3 +1,4 @@
+import jsQR from 'jsqr'
 import { chromium } from 'playwright-core'
 import { readFile, writeFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
@@ -562,6 +563,37 @@ try {
       label + ' overflows mobile width',
     )
   }
+  await page.locator('.more').click()
+  await nav('Settings')
+  const qrButton = page.getByRole('button', { name: 'Show QR code' })
+  assert(await qrButton.isDisabled())
+  const phoneUrl = page.getByLabel('Phone connection URL')
+  await phoneUrl.fill('http://control-plane.local:8080/')
+  await qrButton.click()
+  const qrImage = page.getByAltText('Scan to open the control plane')
+  const pixels = await qrImage.evaluate(async (img) => {
+    await img.decode()
+    const canvas = document.createElement('canvas')
+    canvas.width = img.naturalWidth
+    canvas.height = img.naturalHeight
+    const ctx = canvas.getContext('2d')
+    ctx.drawImage(img, 0, 0)
+    return {
+      width: canvas.width,
+      height: canvas.height,
+      data: Array.from(
+        ctx.getImageData(0, 0, canvas.width, canvas.height).data,
+      ),
+    }
+  })
+  assert.equal(
+    jsQR(Uint8ClampedArray.from(pixels.data), pixels.width, pixels.height)
+      ?.data,
+    'http://control-plane.local:8080',
+  )
+  await phoneUrl.fill('http://control-plane.local:8080/?token=discard')
+  await qrImage.waitFor({ state: 'hidden' })
+  assert(await qrButton.isDisabled())
   const paths = await page.evaluate(async () => {
     await navigator.serviceWorker.ready
     const name = (await caches.keys()).find((k) =>

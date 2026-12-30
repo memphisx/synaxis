@@ -30,3 +30,17 @@ export function readConnections(raw) {
   } catch {}
   return []
 }
+
+// A phone's loopback address points back to the phone.
+export function phoneOrigin(value) {
+  const origin = connectionOrigin(value)
+  if (!origin) return ''
+  const host = new URL(origin).hostname.replace(/\.$/, '')
+  if (
+    /(^|\.)localhost$/.test(host) ||
+    /^(127\.|0\.0\.0\.0$)/.test(host) ||
+    /^\[::(?:1|ffff:7f[\da-f]{2}:[\da-f]+)?\]$/.test(host)
+  )
+    return ''
+  return origin
+}
