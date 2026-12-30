@@ -135,6 +135,17 @@ jobs:
         id: version
         if: github.ref == 'refs/heads/main'
         run: echo "tag=$(python3 -B .github/scripts/version.py)" >> "$GITHUB_OUTPUT"
+      - name: Prepare Java for Android packaging
+        if: steps.version.outputs.tag != ''
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Prepare Android SDK
+        if: steps.version.outputs.tag != ''
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: 'platforms;android-36 build-tools;36.0.0'
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -187,9 +198,6 @@ jobs:
           pattern: client-*
           path: release
           merge-multiple: true
-      - name: Prepare Android SDK
-        if: steps.version.outputs.tag != ''
-        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
       - name: Build and verify universal Android APK
         if: steps.version.outputs.tag != ''
         env:
