@@ -1,0 +1,21 @@
+import { createApp } from 'vue'
+import { Quasar, QBtn, QInput, QSelect, QField, Notify } from 'quasar'
+import { EtesianQuasar, etesianQuasarOptions } from '@etesian-design/quasar'
+import 'quasar/dist/quasar.css'
+import '@etesian-design/tokens/styles/tokens.css'
+import '@etesian-design/tokens/styles/base.css'
+import '@etesian-design/vue/style.css'
+import '@etesian-design/quasar/theme.css'
+import '@xterm/xterm/css/xterm.css'
+import App from './App.vue'
+
+createApp(App)
+  .use(
+    Quasar,
+    etesianQuasarOptions({
+      components: { QBtn, QInput, QSelect, QField },
+      plugins: { Notify },
+    }),
+  )
+  .use(EtesianQuasar, { mode: 'hybrid' })
+  .mount('#app')

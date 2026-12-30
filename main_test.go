@@ -1,0 +1,39 @@
+package main
+
+import (
+	"encoding/json"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+func TestHub(t *testing.T) {
+	admin, key := strings.Repeat("a", 24), strings.Repeat("b", 24)
+	h := hub(admin, map[string]string{"lab": key})
+	call := func(path, token, body string, status int) string {
+		r := httptest.NewRequest("POST", path, strings.NewReader(body))
+		r.Header.Set("Authorization", "Bearer "+token)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != status {
+			t.Fatal(path, w.Code)
+		}
+		return w.Body.String()
+	}
+	call("/api", key, "{}", 401)
+	call("/sync/lab", admin, "{}", 401)
+	sync := func(ack int) []Command {
+		b, _ := json.Marshal(Report{Instance: "one", Ack: ack})
+		var cs []Command
+		if err := json.Unmarshal([]byte(call("/sync/lab", key, string(b), 200)), &cs); err != nil {
+			t.Fatal(err)
+		}
+		return cs
+	}
+	sync(3)
+	call("/api", admin, `{"Node":"lab","Action":"start","Tool":"Shell","Profile":"../home"}`, 400)
+	id := call("/api", admin, `{"Node":"lab","Action":"start","Tool":"Shell","Profile":"work"}`, 200)
+	if sync(3)[0].ID != id || sync(3)[0].Seq != 4 || len(sync(4)) != 0 {
+		t.Fatal("delivery")
+	}
+}
