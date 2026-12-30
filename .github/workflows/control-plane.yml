@@ -23,6 +23,11 @@ jobs:
           cache: false
       - run: python3 -B -m unittest discover -s .github/scripts
       - run: node --test web/*.test.js
+      - name: Check Android packaging without release credentials
+        if: github.event_name == 'pull_request'
+        run: |
+          sdkmanager "platforms;android-36" "build-tools;36.0.0"
+          scripts/package-android.sh v0.0.0
       - run: go vet ./...
       - run: go test -race ./...
       - run: CGO_ENABLED=0 go test -tags controlplane ./...
@@ -168,6 +173,16 @@ jobs:
           pattern: client-*
           path: release
           merge-multiple: true
+      - name: Prepare Android SDK
+        if: steps.version.outputs.tag != ''
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - name: Build and verify universal Android APK
+        if: steps.version.outputs.tag != ''
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: scripts/package-android.sh "$TAG" release
       - name: Verify client archives and generate checksums
         if: steps.version.outputs.tag != ''
         working-directory: release
@@ -177,7 +192,8 @@ jobs:
               tar -tzf "synaxis-$os-$arch.tar.gz" | grep -qx synaxis
             done
           done
-          sha256sum synaxis-*.tar.gz > SHA256SUMS
+          sha256sum synaxis-*.tar.gz synaxis-android.apk > SHA256SUMS
+          sha256sum -c SHA256SUMS
       - name: Publish Linux images
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -193,4 +209,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.version.outputs.tag }}
-        run: gh release create "$TAG" release/*.tar.gz release/SHA256SUMS --target "$GITHUB_SHA" --title "$TAG" --generate-notes
+        run: gh release create "$TAG" release/*.tar.gz release/synaxis-android.apk release/SHA256SUMS --target "$GITHUB_SHA" --title "$TAG" --generate-notes

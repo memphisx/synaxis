@@ -115,7 +115,8 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [x] Optional browser dictation with editable preview for structured prompts and chat. Speech recognition tested with a browser fixture.
 - [x] Share a control-plane address via a locally generated QR code with separate phone sign-in.
 - [ ] Background push when the app is closed and automatic server discovery.
-- [ ] Quasar Capacitor Android app with secure storage, native notifications, biometric unlock, QR pairing, branding and signed release packaging.
+- [x] Android WebView client with a native server picker and signed universal APK packaging in GitHub Releases.
+- [ ] Physical-device testing, native notifications, biometric unlock and secure pairing.
 
 ### Administration and operations
 - [ ] Setup wizard, settings, registration, rotation, retention, backups, migrations, restore drills, audit logs, health and diagnostics.

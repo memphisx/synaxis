@@ -86,6 +86,14 @@ Use Conventional Commits for changes landing on main, including squash merge tit
 
 The main workflow publishes the versioned image alongside latest and the SHA tag, then creates a GitHub release with generated notes targeting the same commit. Allow Actions to write repository contents for tags and releases. Merge commits are skipped. Preview the next tag with `python3 .github/scripts/version.py` in a full checkout. Empty output means no release.
 
+## Install the Android dashboard
+
+Download `synaxis-android.apk` and `SHA256SUMS` from the same GitHub release. Verify the checksum and install the APK on Android 11 or newer. Enter the control plane's LAN address, including the scheme and port. The app displays the server's Quasar dashboard in Android WebView. **Servers** changes the address and **Browser** opens the same server in your browser for features such as file transfers. Use HTTP only on a trusted network. The app needs a running server.
+
+The automatic release workflow builds a universal APK with the release version. Without signing secrets it generates a disposable preview certificate. **Uninstall the previous preview before installing a build signed with a different key.** This clears app-local data. For in-place upgrades, configure GitHub Actions secrets `ANDROID_KEYSTORE_BASE64` (single-line base64 PKCS12 keystore with alias `synaxis`) and `ANDROID_KEYSTORE_PASSWORD` (same password for store and key). Keep a private backup and reuse the same signing key for each version.
+
+For a local build, set `ANDROID_HOME` to an Android SDK containing `platforms;android-36` and `build-tools;36.0.0`. With a JDK, zip, unzip and OpenSSL on PATH, run `scripts/package-android.sh v0.7.0`. The script checks the package, version, launcher, alignment and signature and writes `.cache/release/synaxis-android.apk`.
+
 ## Install a release client
 
 Download the matching archive and `SHA256SUMS` from the same Synaxis release. The automatic main-branch release job packages macOS (`darwin`) and Linux clients for Intel/AMD 64-bit (`amd64`) and ARM64 (`arm64`). Linux builds use Ubuntu 26.04 and require a compatible system C library. From this checkout, run:

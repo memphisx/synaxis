@@ -1,0 +1,159 @@
+package io.github.memphisx.synaxis;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.graphics.Color;
+import android.graphics.Insets;
+import android.net.Uri;
+import android.os.Bundle;
+import android.text.InputType;
+import android.view.Gravity;
+import android.view.View;
+import android.view.WindowInsets;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
+import android.webkit.*;
+import android.widget.*;
+
+public final class MainActivity extends Activity {
+    private LinearLayout root;
+    private WebView dashboard;
+    private static final int NAVY = 0xff172634;
+
+    private int dp(int size) {
+        return Math.round(size * getResources().getDisplayMetrics().density);
+    }
+
+    @Override public void onCreate(Bundle state) {
+        super.onCreate(state);
+        getWindow().setDecorFitsSystemWindows(false);
+        root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(NAVY);
+        root.setOnApplyWindowInsetsListener((view, window) -> {
+            Insets insets = window.getInsets(WindowInsets.Type.systemBars()
+                    | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+            view.setPadding(insets.left, insets.top, insets.right, insets.bottom);
+            return WindowInsets.CONSUMED;
+        });
+        setContentView(root);
+        picker();
+    }
+
+    private TextView label(String text, int size) {
+        TextView v = new TextView(this);
+        v.setText(text);
+        v.setTextSize(size);
+        v.setTextColor(Color.WHITE);
+        v.setPadding(0, dp(10), 0, dp(10));
+        return v;
+    }
+
+    private Button action(String title, View.OnClickListener listener) {
+        Button button = new Button(this);
+        button.setText(title);
+        button.setAllCaps(false);
+        button.setOnClickListener(listener);
+        return button;
+    }
+
+    private void picker() {
+        clearDashboard();
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(24), dp(40), dp(24), dp(24));
+        scroll.addView(form);
+        root.addView(scroll);
+        ImageView icon = new ImageView(this);
+        icon.setImageDrawable(getApplicationInfo().loadIcon(getPackageManager()));
+        form.addView(icon, dp(72), dp(72));
+        form.addView(label("Synaxis", 32));
+        form.addView(label("Connect to a control plane on your network. Enter your operator key on the next screen.", 16));
+        EditText address = new EditText(this);
+        address.setHint("http://server.local:8080");
+        address.setContentDescription("Control plane URL");
+        address.setSingleLine(true);
+        address.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        address.setImeOptions(EditorInfo.IME_ACTION_GO);
+        address.setText(getPreferences(MODE_PRIVATE).getString("server", ""));
+        form.addView(address);
+        Button open = action("Open dashboard", v -> {
+            String origin = ServerAddress.origin(address.getText().toString());
+            if (origin == null) {
+                address.setError("Use an HTTP or HTTPS address without a path or credentials.");
+                return;
+            }
+            getSystemService(InputMethodManager.class).hideSoftInputFromWindow(address.getWindowToken(), 0);
+            getPreferences(MODE_PRIVATE).edit().putString("server", origin).apply();
+            show(origin);
+        });
+        address.setOnEditorActionListener((v, id, event) -> id == EditorInfo.IME_ACTION_GO && open.performClick());
+        open.setBackgroundColor(0xff70cbff);
+        open.setTextColor(NAVY);
+        form.addView(open);
+        form.addView(action("Forget address", v -> {
+            getPreferences(MODE_PRIVATE).edit().remove("server").apply();
+            address.setText("");
+        }));
+        form.addView(label("Use HTTP only on a trusted network. This device remembers the last server address.", 14));
+    }
+
+    private void show(String origin) {
+        root.removeAllViews();
+        LinearLayout bar = new LinearLayout(this);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.addView(action("Servers", v -> picker()));
+        TextView url = label(origin, 13);
+        url.setSingleLine(true);
+        bar.addView(url, new LinearLayout.LayoutParams(0, -2, 1));
+        bar.addView(action("Browser", v -> {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(origin)));
+            } catch (android.content.ActivityNotFoundException e) {
+                Toast.makeText(this, "No browser available", Toast.LENGTH_SHORT).show();
+            }
+        }));
+        root.addView(bar);
+        WebView web = new WebView(this);
+        dashboard = web;
+        WebSettings settings = web.getSettings();
+        settings.setAllowFileAccess(false);
+        settings.setAllowContentAccess(false);
+        settings.setDomStorageEnabled(true);
+        settings.setJavaScriptEnabled(true);
+        web.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+        web.setWebViewClient(new WebViewClient() {
+            @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                Uri url = request.getUrl();
+                return !origin.equals(ServerAddress.origin(url.getScheme() + "://" + url.getEncodedAuthority()));
+            }
+            @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                if (request.isForMainFrame() && dashboard == view)
+                    Toast.makeText(MainActivity.this, "Check the address and network, then reopen from Servers.", Toast.LENGTH_LONG).show();
+            }
+        });
+        root.addView(web, new LinearLayout.LayoutParams(-1, 0, 1));
+        web.loadUrl(origin + "/");
+    }
+
+    private void clearDashboard() {
+        root.removeAllViews();
+        if (dashboard != null) {
+            dashboard.stopLoading();
+            dashboard.destroy();
+            dashboard = null;
+        }
+    }
+
+    @Override public void onBackPressed() {
+        if (dashboard == null) super.onBackPressed();
+        else if (dashboard.canGoBack()) dashboard.goBack();
+        else picker();
+    }
+
+    @Override protected void onDestroy() {
+        clearDashboard();
+        super.onDestroy();
+    }
+}
