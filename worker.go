@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -628,10 +629,14 @@ func worker(name, server, key string, shell bool) {
 		if ctx.Err() != nil {
 			break
 		}
-		log.Printf("Disconnected (%v), retrying", err)
+		delay := time.Second
+		if errors.Is(err, errWorkerCredential) || errors.Is(err, errWorkerProtocol) {
+			delay = time.Minute
+		}
+		log.Printf("Disconnected (%v), retrying in %s", err, delay)
 		select {
 		case <-ctx.Done():
-		case <-time.After(time.Second):
+		case <-time.After(delay):
 		}
 	}
 	a.Lock()
@@ -651,13 +656,28 @@ func worker(name, server, key string, shell bool) {
 	}
 }
 
+var errWorkerCredential = errors.New("client access denied. Check the registered name and credential in Clients. A revoked machine needs a new name")
+var errWorkerProtocol = errors.New("incompatible client protocol. Use a client release matching the control plane")
+
 func (a *agent) stream(ctx context.Context, url, key string, rep *Report) error {
 	dialer := websocket.Dialer{HandshakeTimeout: 5 * time.Second}
-	c, _, err := dialer.DialContext(ctx, url, http.Header{"Authorization": {"Bearer " + key}})
+	c, res, err := dialer.DialContext(ctx, url, http.Header{"Authorization": {"Bearer " + key}, protocolHeader: {clientProtocol}})
+	if res != nil && err != nil {
+		res.Body.Close()
+		switch res.StatusCode {
+		case http.StatusUnauthorized, http.StatusForbidden:
+			return errWorkerCredential
+		case http.StatusUpgradeRequired:
+			return errWorkerProtocol
+		}
+	}
 	if err != nil {
 		return err
 	}
 	defer c.Close()
+	if !supportsProtocol(res.Header.Get(protocolHeader)) {
+		return errWorkerProtocol
+	}
 	c.SetReadLimit(2 << 20)
 	incoming := make(chan []Command)
 	failed := make(chan error, 1)

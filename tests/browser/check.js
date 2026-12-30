@@ -1110,6 +1110,8 @@ try {
       const pairing = page.getByRole('region', { name: 'Client pairing' })
       await pairing.getByText('Pair a client', { exact: true }).click()
       await pairing.getByText(/synaxis -client desk/).waitFor()
+      await pairing.getByText('Start at login on macOS or Linux').click()
+      await pairing.getByText(/synaxis -service install -client desk/).waitFor()
       await pairing.getByRole('button', { name: 'Approve Lyra' }).waitFor()
       const code = await pairing.locator('article code').innerText()
       assert.ok(output.includes(code))

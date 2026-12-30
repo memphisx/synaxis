@@ -106,3 +106,30 @@ func TestWindowRollover(t *testing.T) {
 		t.Fatal("duplicated output")
 	}
 }
+
+func TestWorkerProtocol(t *testing.T) {
+	key := strings.Repeat("k", 32)
+	srv := httptest.NewServer(hub(strings.Repeat("o", 32), map[string]string{"lab": key}))
+	defer srv.Close()
+	for _, v := range []string{"", clientProtocol, "999"} {
+		h := http.Header{"Authorization": {"Bearer " + key}}
+		if v != "" {
+			h.Set(protocolHeader, v)
+		}
+		c, res, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(srv.URL, "http")+"/stream/lab", h)
+		if c != nil {
+			c.Close()
+		}
+		if res == nil || res.Header.Get(protocolHeader) != clientProtocol {
+			t.Fatal("missing protocol response", err)
+		}
+		res.Body.Close()
+		if v == "999" {
+			if err == nil || res.StatusCode != http.StatusUpgradeRequired {
+				t.Fatal("incompatible client accepted")
+			}
+		} else if err != nil {
+			t.Fatal(err)
+		}
+	}
+}

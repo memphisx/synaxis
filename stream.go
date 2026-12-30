@@ -110,8 +110,20 @@ func dashboard(w http.ResponseWriter, r *http.Request, admin string, snapshot fu
 	}
 }
 
+// Additive capabilities are negotiated in the node report. Bump this version
+// only when the stream can no longer be decoded by earlier workers.
+const clientProtocol = "1"
+const protocolHeader = "X-Synaxis-Protocol"
+
+func supportsProtocol(version string) bool { return version == "" || version == clientProtocol }
+
 func clientStream(w http.ResponseWriter, r *http.Request, accept func(Report) bool, pending func() ([]Command, <-chan struct{})) {
-	c, err := upgrader.Upgrade(w, r, nil)
+	if !supportsProtocol(r.Header.Get(protocolHeader)) {
+		w.Header().Set(protocolHeader, clientProtocol)
+		http.Error(w, "Incompatible client protocol", http.StatusUpgradeRequired)
+		return
+	}
+	c, err := upgrader.Upgrade(w, r, http.Header{protocolHeader: {clientProtocol}})
 	if err != nil {
 		return
 	}
