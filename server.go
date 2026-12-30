@@ -125,12 +125,16 @@ func hubWithBoard(admin string, keys map[string]string, h *history, b *board) ht
 	retry := map[string]time.Time{}
 	changed := make(chan struct{})
 	commands := make(chan struct{})
-	enqueue := func(p *peer, c Command) {
-		p.seq++
-		c.Seq = p.seq
+	enqueue := func(p *peer, c Command) error {
+		c.Seq = p.seq + 1
+		if err := h.stage(p.instance, c); err != nil {
+			return err
+		}
+		p.seq = c.Seq
 		p.queue = append(p.queue, c)
 		close(commands)
 		commands = make(chan struct{})
+		return nil
 	}
 	snapshot := func() (map[string]Node, <-chan struct{}) {
 		mu.Lock()
@@ -186,7 +190,11 @@ func hubWithBoard(admin string, keys map[string]string, h *history, b *board) ht
 		defer mu.Unlock()
 		p := peers[name]
 		reconcile := p == nil || p.instance != report.Instance || !sameLifecycle(p.Sessions, report.Sessions) || len(p.queue) > 0 || p.taskRetry
-		if p != nil && p.instance == report.Instance {
+		fresh := p == nil || p.instance != report.Instance
+		if fresh {
+			p = h.restore(name, report)
+		}
+		if len(p.queue) > 0 {
 			for _, cmd := range p.queue {
 				if cmd.Action == "start" && cmd.Watch {
 					for _, s := range report.Sessions {
@@ -197,7 +205,7 @@ func hubWithBoard(admin string, keys map[string]string, h *history, b *board) ht
 				}
 			}
 		}
-		if p == nil || !sameLifecycle(p.Sessions, report.Sessions) || (!retry[name].IsZero() && time.Now().After(retry[name])) {
+		if fresh || !sameLifecycle(p.Sessions, report.Sessions) || (!retry[name].IsZero() && time.Now().After(retry[name])) {
 			if err := h.observe(name, report.Sessions, time.Now().UTC()); err != nil {
 				log.Printf("history for %s: %v", name, err)
 				retry[name] = time.Now().Add(10 * time.Second)
@@ -206,10 +214,13 @@ func hubWithBoard(admin string, keys map[string]string, h *history, b *board) ht
 			}
 		}
 		report.HistoryError = !retry[name].IsZero()
-		if p == nil || p.instance != report.Instance {
-			p = &peer{instance: report.Instance, seq: report.Ack}
-			peers[name] = p
+		if !report.HistoryError {
+			if err := h.acknowledge(name, report); err != nil {
+				log.Printf("acknowledge %s: %v", name, err)
+				return false
+			}
 		}
+		peers[name] = p
 		if delta {
 			mergeOutput(p.Node, report.Node)
 		}
@@ -237,7 +248,10 @@ func hubWithBoard(admin string, keys map[string]string, h *history, b *board) ht
 				log.Printf("supervision for %s: %v", name, err)
 			}
 			for _, launch := range launches {
-				enqueue(p, launch)
+				if err := enqueue(p, launch); err != nil {
+					p.taskRetry = true
+					log.Printf("queue supervisor: %v", err)
+				}
 			}
 		}
 		close(changed)
@@ -400,7 +414,11 @@ func hubWithBoard(admin string, keys map[string]string, h *history, b *board) ht
 			return
 		}
 		c.Supervisor = nil
-		enqueue(p, c)
+		if err := enqueue(p, c); err != nil {
+			p.taskRetry = true
+			http.Error(w, "Unable to save command", 503)
+			return
+		}
 		w.Write([]byte(c.ID))
 	})
 	mux.Handle("/", http.FileServer(http.Dir("web/dist")))

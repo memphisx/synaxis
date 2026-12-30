@@ -4,7 +4,7 @@ Synaxis is a LAN control plane for managing AI coding agents across multiple mac
 
 ## High availability
 
-For multiple control-plane replicas, use the [Docker Swarm guide](deploy/HA.md) and [stack recipe](docker-stack.yml). PostgreSQL elects an active writer and stores shared state. Two HAProxy gateways route traffic to the ready replica. Rolling replacements can briefly interrupt sockets. Client-side harnesses continue running. Pending commands are still volatile.
+For multiple control-plane replicas, use the [Docker Swarm guide](deploy/HA.md) and [stack recipe](docker-stack.yml). PostgreSQL elects an active writer and stores shared state. Two HAProxy gateways route traffic to the ready replica. Rolling replacements can briefly interrupt sockets. Client-side harnesses continue running. Unacknowledged interactive launches, task launches and stops can be delivered after failover to the same worker process.
 
 ## Docker Compose
 
@@ -239,7 +239,7 @@ Select a running session and choose **Supervise**. The destination must be a dif
 - The prompt asks for recommendations only. The harness retains the permissions of its destination profile and may incur charges. Use a restricted profile and working directory. Resource settings from the source session do not transfer to the supervisor.
 - **View session** opens the supervisor output. **Save review** records your own summary privately on the operator board. **Draft follow-up** copies the summary into an editable assignment form. Verify the recipient and text before assigning. Supervisor tasks and reviews are excluded from MCP inboxes.
 
-Watches survive control plane restarts. Synaxis records a dispatch before sending it. If a restart loses the queued launch, the next destination report marks the absent run interrupted. It does not automatically retry a potentially billable run. The supervisor reviews session endings. Use activity monitoring below to check on running sessions.
+Watches survive control plane restarts. Synaxis records a dispatch before sending it. If dispatch was recorded but queue storage failed or the worker was replaced, the next destination report marks the absent run interrupted. It does not automatically retry a potentially billable run. The supervisor reviews session endings. Use activity monitoring below to check on running sessions.
 
 ## Activity monitoring
 
@@ -281,7 +281,7 @@ Compose preserves the `history` volume across `docker compose down` and containe
 ## Prototype boundaries
 
 - Reconnect snapshots include up to 32 KiB of output per session. Replaying truncated terminal history can lose display state. Keep this to a small fleet. Each client retains up to 12 sessions and evicts finished sessions first. The server rejects new launches when all slots are occupied.
-- Live terminal buffers and pending commands are in memory. A client reconnects with its current sessions after a server restart. Queued commands can be lost. Quasar displays exit notifications for transitions observed while the page is open.
+- Live terminal buffers, keystrokes and standalone one-shot prompts stay in memory. Starts without a standalone prompt and stop commands are saved until acknowledged. Reconnection by the same worker process resumes delivery by sequence number. A replacement worker discards the old queue. Check session state before repeating an interrupted request. Quasar displays exit notifications for transitions observed while the page is open.
 - CPU and resident memory are sampled every two seconds via ps by process group. Detached children and separate job-control groups can be missed. Reported process-group usage can differ from kernel cgroup accounting.
 - Native Android packaging and closed-browser web push are pending.
 

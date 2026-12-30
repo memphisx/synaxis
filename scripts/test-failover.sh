@@ -37,7 +37,7 @@ export SYNAXIS_ADMIN=operator-failover-test-only-key SYNAXIS_KEY=desk-failover-t
 start_replica(){
  local n="$1"
  docker run -d --name "$group-$n" --network "$group" --network-alias control-plane --read-only \
-  -e SYNAXIS_ADMIN -e SYNAXIS_CLIENTS="desk=$SYNAXIS_KEY" \
+  -e SYNAXIS_ADMIN -e SYNAXIS_CLIENTS="desk=$SYNAXIS_KEY,sim=simulated-outbox-key-testing" \
   -e SYNAXIS_MCP_KEYS=desk=desk-mcp-failover-test-only-key \
   -e SYNAXIS_DATABASE_URL "$image" >/dev/null
 }
@@ -65,11 +65,18 @@ api tasks -d '{"Action":"propose","To":"desk","Description":"Persist this task"}
 id=$(api api -d '{"Node":"desk","Action":"start","Tool":"Shell","Profile":"test"}')
 running(){ api api |grep -F "$id" |grep -q '"Status":"running"'; }
 wait_for running
+sync_client(){
+ curl -fsS --max-time 2 -H "Authorization: Bearer simulated-outbox-key-testing" "$url/sync/sim" -d "$1"
+}
+sync_client '{"Instance":"same-process"}' >/dev/null
+queued=$(api api -d '{"Node":"sim","Action":"start","Tool":"Codex","Profile":"test"}')
 start=$(python3 -c 'import time; print(time.monotonic())')
 docker kill "$group-$leader" >/dev/null
 wait_for probe "$standby" readyz
 wait_for ready
 python3 -c "import time;print('Gateway available after %.2fs' % (time.monotonic()-$start))"
+sync_client '{"Instance":"same-process"}' |grep -Fq "$queued"
+sync_client '{"Instance":"same-process","Ack":1}' >/dev/null
 api tasks -d '{"Action":"list"}' |grep -q 'Persist this task'
 api history |grep -Fq "$id"
 wait_for running
@@ -81,6 +88,7 @@ if probe c readyz 2>/dev/null; then echo 'New replica served writes too early' >
 docker stop -t 5 "$group-$standby" >/dev/null
 wait_for probe c readyz
 wait_for ready
+if sync_client '{"Instance":"same-process","Ack":1}' |grep -Fq "$queued";then echo 'Replayed acknowledged command' >&2; exit 1;fi
 wait_for running
 api history |grep -Fq "$id"
 api api -d "{\"Node\":\"desk\",\"Action\":\"input\",\"ID\":\"$id\",\"Input\":\"exit\\r\"}" >/dev/null

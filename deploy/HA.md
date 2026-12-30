@@ -62,7 +62,7 @@ Change the exported image version and redeploy the stack. The control plane uses
 
 Harness processes and profiles stay on the client machines. Clients reconnect and report live sessions and retained terminal output. On a leader change, browser and client sockets reconnect. A brief 503 or disconnect is possible. Timing depends on PostgreSQL, discovery, proxy checks and reconnects. Health checks establish availability, not uninterrupted delivery.
 
-- Pending commands and terminal input are in memory. Check session and task status before repeating an interrupted request. The gateway does not replay mutations.
+- Interactive starts, delegated starts and stops are journaled before acceptance. The same client process can recover unacknowledged commands using its instance ID and sequence number. A new process discards old commands. Terminal keystrokes and standalone one-shot prompts are never journaled. A crash between task reservation and command persistence may leave a launch interrupted. Check session and task status before repeating an interrupted request. The gateway does not replay mutations.
 - Terminal output is limited to the client replay window. Drafts are browser-local. A pending notification may be delivered twice if failover occurs after delivery and before persistence.
 - A partitioned old process may have in-flight work until it detects a failed database session. This design does not guarantee exactly-once external actions. Monitor database connections and avoid updates during critical launches.
 

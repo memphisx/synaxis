@@ -28,11 +28,12 @@ type record struct {
 }
 
 type history struct {
-	store   *clusterStore
-	mu      sync.Mutex
-	enabled bool
-	dir     string
-	rows    map[string][]record
+	outboxes map[string]outbox
+	store    *clusterStore
+	mu       sync.Mutex
+	enabled  bool
+	dir      string
+	rows     map[string][]record
 }
 
 func openHistory(dir string, keys map[string]string) (*history, error) {
@@ -44,6 +45,9 @@ func openHistory(dir string, keys map[string]string) (*history, error) {
 		return nil, err
 	}
 	for name := range keys {
+		if err := h.loadFileOutbox(name); err != nil {
+			return nil, err
+		}
 		data, err := os.ReadFile(h.path(name))
 		if errors.Is(err, os.ErrNotExist) {
 			continue

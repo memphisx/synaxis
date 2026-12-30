@@ -6,12 +6,11 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/json"
-	"path/filepath"
-
 	"fmt"
 	"log"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -74,7 +73,11 @@ func (s clusterStore) load(ctx context.Context, keys, mcp map[string]string) (*h
 		if err := rows.Scan(&k, &raw); err != nil {
 			return nil, nil, err
 		}
-		if k == "tasks" {
+		if name, ok := strings.CutPrefix(k, "outbox/"); ok && keys[name] != "" {
+			if err := h.loadOutbox(name, raw); err != nil {
+				return nil, nil, err
+			}
+		} else if k == "tasks" {
 			if err := json.Unmarshal(raw, &b.tasks); err != nil {
 				return nil, nil, err
 			}
@@ -217,7 +220,10 @@ func importState(ctx context.Context, dir, url string) error {
 		}
 		var value any
 		var key string
-		if name == ".delegations" {
+		if owner, ok := strings.CutPrefix(name, ".outbox-"); ok && valid.MatchString(owner) {
+			key = "outbox/" + owner
+			value = &outbox{}
+		} else if name == ".delegations" {
 			key = "tasks"
 			value = &[]task{}
 		} else if valid.MatchString(name) {
