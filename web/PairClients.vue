@@ -8,8 +8,9 @@ const name = ref('desk'),
   error = ref(''),
   busy = ref(false),
   confirm = ref('')
+const occupied = computed(() => rows.value.some((r) => r.Name === name.value))
 const command = computed(() =>
-  /^[a-zA-Z0-9_-]{1,48}$/.test(name.value)
+  !occupied.value && /^[a-zA-Z0-9_-]{1,48}$/.test(name.value)
     ? 'synaxis ' +
       (install.value ? '-service install ' : '') +
       '-client ' +
@@ -81,7 +82,11 @@ onUnmounted(() => {
         label="New client name"
         maxlength="48"
         :error="!command"
-        error-message="Use letters, digits, hyphens or underscores."
+        :error-message="
+          occupied
+            ? 'This name is in use or reserved. Choose another name for a new machine.'
+            : 'Use letters, digits, hyphens or underscores.'
+        "
       />
       <q-toggle v-model="install" label="Start at login on macOS or Linux" />
       <p v-if="install">

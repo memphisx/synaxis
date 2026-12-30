@@ -87,7 +87,8 @@ func TestPairingLifecycle(t *testing.T) {
 }
 func TestPairingOwnerOnly(t *testing.T) {
 	dir := t.TempDir()
-	p, _ := newPairs(nil, dir, nil)
+	configured := strings.Repeat("s", 32)
+	p, _ := newPairs(nil, dir, map[string]string{"Atlas": configured})
 	a := newAccounts(nil, dir, "")
 	admin := strings.Repeat("k", 30)
 	mux := p.routes(http.NotFoundHandler(), a, admin)
@@ -100,6 +101,9 @@ func TestPairingOwnerOnly(t *testing.T) {
 		}
 		w := httptest.NewRecorder()
 		mux.ServeHTTP(w, req)
+		if strings.Contains(w.Body.String(), configured) || (method == "GET" && strings.Contains(w.Body.String(), "Atlas") != (want == 200)) {
+			t.Fatal("unexpected exposure of configured client details")
+		}
 		if w.Code != want {
 			t.Fatalf("%s %s: %d", method, path, w.Code)
 		}
