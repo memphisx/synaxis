@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+# Disposable two-replica integration test, independent of Swarm manager mode.
+set -euo pipefail
+image=${1:?Pass the local control plane image}
+group="synaxis-ha-test-$$"
+tmp=$(mktemp -d)
+client_pid=
+cleanup() {
+  if [[ -n $client_pid ]]; then kill "$client_pid" 2>/dev/null || true; wait "$client_pid" || true; fi
+  for n in gateway a b c db; do docker rm -fv "$group-$n" >/dev/null 2>&1 || true; done
+  docker network rm "$group" >/dev/null 2>&1 || true
+  rm -rf "$tmp"
+}
+trap cleanup EXIT
+go build -o "$tmp/client" .
+docker network create "$group" >/dev/null
+docker run -d --name "$group-db" --network "$group" --network-alias db -e POSTGRES_PASSWORD=test-only postgres:17-alpine >/dev/null
+wait_for(){
+  for _ in {1..100}; do
+    if "$@" 2>/dev/null; then return; fi
+    sleep .2
+  done
+  echo "Timed out waiting for $1" >&2
+  return 1
+}
+db_ready(){ docker exec "$group-db" pg_isready -h 127.0.0.1 -U postgres >/dev/null; }
+wait_for db_ready
+export SYNAXIS_DATABASE_URL="postgres://postgres:test-only@db/postgres?sslmode=disable&connect_timeout=4"
+mkdir -p "$tmp/seed"
+printf '%s' '[{"ID":"old","Tool":"Codex","Profile":"default","Status":"exited","FirstSeen":"2025-01-01T00:00:00Z","Ended":"2025-01-01T00:01:00Z"}]' > "$tmp/seed/desk.json"
+import_files(){
+ docker run --rm --network "$group" -v "$tmp/seed:/import:ro" -e SYNAXIS_DATABASE_URL "$image" -import-state /import
+}
+import_files
+if import_files 2>/dev/null;then echo 'Overwrote populated database' >&2;exit 1;fi
+export SYNAXIS_ADMIN=operator-failover-test-only-key SYNAXIS_KEY=desk-failover-test-only-key
+start_replica(){
+ local n="$1"
+ docker run -d --name "$group-$n" --network "$group" --network-alias control-plane --read-only \
+  -e SYNAXIS_ADMIN -e SYNAXIS_CLIENTS="desk=$SYNAXIS_KEY" \
+  -e SYNAXIS_MCP_KEYS=desk=desk-mcp-failover-test-only-key \
+  -e SYNAXIS_DATABASE_URL "$image" >/dev/null
+}
+start_replica a
+start_replica b
+probe(){ docker exec "$group-$1" wget -qO- "http://127.0.0.1:8080/$2" >/dev/null; }
+wait_for probe a livez
+wait_for probe b livez
+leader=a; standby=b
+if probe b readyz 2>/dev/null; then leader=b; standby=a; fi
+probe "$leader" readyz
+if probe "$standby" readyz 2>/dev/null; then echo "Two leaders" >&2; exit 1; fi
+docker run -d --name "$group-gateway" --network "$group" -p 127.0.0.1::8080 \
+ -v "$PWD/deploy/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro" haproxy:3.2-alpine >/dev/null
+url="http://$(docker port "$group-gateway" 8080/tcp |head -1)"
+api(){ curl -fsS --max-time 2 -H "Authorization: Bearer $SYNAXIS_ADMIN" "$url/$@"; }
+ready(){ api readyz >/dev/null; }
+wait_for ready
+HOME="$tmp" "$tmp/client" -client desk -server "$url" -shell >"$tmp/client.log" 2>&1 &
+client_pid=$!
+online(){ api api |grep -q '"Online":true'; }
+wait_for online
+api history |grep -q '"ID":"old"'
+api tasks -d '{"Action":"propose","To":"desk","Description":"Persist this task"}' >/dev/null
+id=$(api api -d '{"Node":"desk","Action":"start","Tool":"Shell","Profile":"test"}')
+running(){ api api |grep -F "$id" |grep -q '"Status":"running"'; }
+wait_for running
+start=$(python3 -c 'import time; print(time.monotonic())')
+docker kill "$group-$leader" >/dev/null
+wait_for probe "$standby" readyz
+wait_for ready
+python3 -c "import time;print('Gateway available after %.2fs' % (time.monotonic()-$start))"
+api tasks -d '{"Action":"list"}' |grep -q 'Persist this task'
+api history |grep -Fq "$id"
+wait_for running
+# Exercise the start-first path separately. Bring up a replacement, wait
+# for standby health and then stop the previous primary using SIGTERM.
+start_replica c
+wait_for probe c livez
+if probe c readyz 2>/dev/null; then echo 'New replica served writes too early' >&2; exit 1; fi
+docker stop -t 5 "$group-$standby" >/dev/null
+wait_for probe c readyz
+wait_for ready
+wait_for running
+api history |grep -Fq "$id"
+api api -d "{\"Node\":\"desk\",\"Action\":\"input\",\"ID\":\"$id\",\"Input\":\"exit\\r\"}" >/dev/null
+ended(){ api history |grep -F "$id" |grep -q '"Status":"exited"'; }
+wait_for ended
+echo 'PASS: standby promotion, task and history recovery, live session reconnect and post-failover command.'

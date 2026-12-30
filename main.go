@@ -16,7 +16,12 @@ func main() {
 	shell := flag.Bool("shell", false, "enable shell sessions")
 	mcpName := flag.String("mcp", "", "serve collaboration tools over stdio for this client")
 	action := flag.String("profile", "", "local profile operation: setup or status, followed by TOOL NAME")
+	importDir := flag.String("import-state", "", "import file state into an empty PostgreSQL database and exit")
 	flag.Parse()
+	if *importDir != "" {
+		runImport(*importDir)
+		return
+	}
 	if *action != "" {
 		if *name != "" || *mcpName != "" || flag.NArg() != 2 {
 			log.Fatal("usage: synaxis -profile setup|status TOOL NAME")

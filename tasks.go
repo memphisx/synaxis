@@ -32,6 +32,7 @@ type taskList struct {
 }
 
 type board struct {
+	store *clusterStore
 	sync.Mutex
 	revision string
 	path     string
@@ -218,7 +219,13 @@ func (b *board) reserve(c *Command) error {
 }
 
 func (b *board) commit(rows []task) error {
-	if err := saveJSON(b.path, rows); err != nil {
+	var err error
+	if b.store != nil {
+		err = b.store.save("tasks", rows)
+	} else {
+		err = saveJSON(b.path, rows)
+	}
+	if err != nil {
 		return err
 	}
 	b.tasks = rows

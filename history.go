@@ -28,6 +28,7 @@ type record struct {
 }
 
 type history struct {
+	store   *clusterStore
 	mu      sync.Mutex
 	enabled bool
 	dir     string
@@ -62,6 +63,9 @@ func openHistory(dir string, keys map[string]string) (*history, error) {
 func (h *history) path(name string) string { return filepath.Join(h.dir, name+".json") }
 
 func (h *history) save(name string, rows []record) error {
+	if h.store != nil {
+		return h.store.save("history/"+name, rows)
+	}
 	if h.dir == "" {
 		return nil
 	}

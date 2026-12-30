@@ -25,3 +25,4 @@ web/*.test.js
 !factory.go
 !web/public/
 !web/public/**
+!cluster.go

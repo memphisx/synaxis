@@ -239,7 +239,9 @@ async function api(command) {
     throw Error(
       res.status === 401
         ? 'Check your operator key'
-        : 'Command rejected · check client and profile',
+        : res.status === 503
+          ? 'Control plane switching. Check the session before retrying.'
+          : 'Command rejected · check client and profile',
     )
   return res.text()
 }
@@ -370,6 +372,11 @@ function receive(data) {
       s.Output = (previous + chunk).slice(-32768)
       s.Offset += chunk.length - s.Output.length
     }
+  }
+  // The new leader starts empty. Keep previous sessions visibly offline
+  // until each client supplies its own authoritative snapshot.
+  for (const [client, old] of Object.entries(nodes.value || {})) {
+    if (!Object.hasOwn(data, client)) data[client] = { ...old, Online: false }
   }
   for (const sessionKey of conversations.value.keys()) {
     const [owner, session] = JSON.parse(sessionKey)

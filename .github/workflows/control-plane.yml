@@ -32,6 +32,7 @@ jobs:
           SYNAXIS_ADMIN: dummy-operator-key-for-validation
           SYNAXIS_CLIENTS: desk=dummy-client-key-for-validation
         run: |
+          docker stack config -c docker-stack.yml > /dev/null
           docker compose config -q
           SYNAXIS_HOST=localhost SYNAXIS_CERT_DIR=. docker compose -f docker-compose.yml -f docker-compose.https.yml config -q
           docker compose -f docker-compose.yml -f docker-compose.build.yml config -q
@@ -80,6 +81,10 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
       - name: Calculate release from Conventional Commits
         id: version
         if: github.ref == 'refs/heads/main'
@@ -119,6 +124,8 @@ jobs:
           curl -fsS http://127.0.0.1:8080/ | grep -q Synaxis
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/api)" = 401
           curl -fsS -H "Authorization: Bearer $SYNAXIS_ADMIN" http://127.0.0.1:8080/api
+      - name: Exercise active and standby control planes
+        run: scripts/test-failover.sh synaxis:smoke
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: steps.version.outputs.tag != ''
         with:

@@ -372,13 +372,13 @@ func hubWithBoard(admin string, keys map[string]string, h *history, b *board) ht
 }
 
 func serve(listen string) {
-	admin := os.Getenv("SYNAXIS_ADMIN")
+	admin := mustSetting("SYNAXIS_ADMIN")
 	if len(admin) < 24 {
 		log.Fatal("set SYNAXIS_ADMIN (24+ characters)")
 	}
 	keys := map[string]string{}
 	used := map[string]bool{admin: true}
-	for _, entry := range strings.Split(os.Getenv("SYNAXIS_CLIENTS"), ",") {
+	for _, entry := range strings.Split(mustSetting("SYNAXIS_CLIENTS"), ",") {
 		n, k, _ := strings.Cut(entry, "=")
 		if !valid.MatchString(n) || len(k) < 24 || used[k] {
 			log.Fatal("set SYNAXIS_CLIENTS=name=unique-key (24+ characters)")
@@ -386,28 +386,12 @@ func serve(listen string) {
 		keys[n] = k
 		used[k] = true
 	}
-	dir := os.Getenv("SYNAXIS_HISTORY_DIR")
-	if dir == "" {
-		config, err := os.UserConfigDir()
-		if err != nil {
-			log.Fatal(err)
-		}
-		dir = filepath.Join(config, "synaxis", "history")
-	}
-	history, err := openHistory(dir, keys)
-	if err != nil {
-		log.Fatal(err)
-	}
-	token, user := os.Getenv("SYNAXIS_PUSHOVER_TOKEN"), os.Getenv("SYNAXIS_PUSHOVER_USER")
+	token, user := mustSetting("SYNAXIS_PUSHOVER_TOKEN"), mustSetting("SYNAXIS_PUSHOVER_USER")
 	if (token == "") != (user == "") {
 		log.Fatal("set both SYNAXIS_PUSHOVER_TOKEN and SYNAXIS_PUSHOVER_USER")
 	}
-	if token != "" {
-		history.enabled = true
-		go history.dispatch(context.Background(), newPushover(token, user))
-	}
 	mcpKeys := map[string]string{}
-	if config := os.Getenv("SYNAXIS_MCP_KEYS"); config != "" {
+	if config := mustSetting("SYNAXIS_MCP_KEYS"); config != "" {
 		for _, entry := range strings.Split(config, ",") {
 			name, key, _ := strings.Cut(entry, "=")
 			if keys[name] == "" || mcpKeys[name] != "" || len(key) < 24 || used[key] {
@@ -417,14 +401,58 @@ func serve(listen string) {
 			used[key] = true
 		}
 	}
-	board, err := openBoard(dir, mcpKeys)
+	build := func(ctx context.Context, h *history, b *board) *http.ServeMux {
+		if token != "" {
+			h.enabled = true
+			go h.dispatch(ctx, newPushover(token, user))
+		}
+		routes := http.NewServeMux()
+		b.register(routes, admin)
+		routes.Handle("/", hubWithBoard(admin, keys, h, b))
+		return routes
+	}
+	url, err := setting("SYNAXIS_DATABASE_URL")
 	if err != nil {
 		log.Fatal(err)
 	}
-	routes := http.NewServeMux()
-	board.register(routes, admin)
-	routes.Handle("/", hubWithBoard(admin, keys, history, board))
+	r := &replica{}
+	if url != "" {
+		go func() {
+			err := r.elect(context.Background(), url, func(ctx context.Context, store clusterStore) (*http.ServeMux, error) {
+				startup, cancel := context.WithTimeout(ctx, 10*time.Second)
+				defer cancel()
+				h, b, err := store.load(startup, keys, mcpKeys)
+				if err != nil {
+					return nil, err
+				}
+				return build(ctx, h, b), nil
+			})
+			if err != nil {
+				log.Fatal("Database election or recovery failed. Check PostgreSQL availability and configuration.")
+			}
+		}()
+	} else {
+		dir := mustSetting("SYNAXIS_HISTORY_DIR")
+		if dir == "" {
+			config, err := os.UserConfigDir()
+			if err != nil {
+				log.Fatal(err)
+			}
+			dir = filepath.Join(config, "synaxis", "history")
+		}
+		history, err := openHistory(dir, keys)
+		if err != nil {
+			log.Fatal(err)
+		}
+
+		board, err := openBoard(dir, mcpKeys)
+		if err != nil {
+			log.Fatal(err)
+		}
+		r.leader.Store(build(context.Background(), history, board))
+		r.live.Store(true)
+	}
 	log.Println("Control plane listening on", listen)
-	s := http.Server{Addr: listen, Handler: routes, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second}
+	s := http.Server{Addr: listen, Handler: r, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second}
 	log.Fatal(s.ListenAndServe())
 }
