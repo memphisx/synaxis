@@ -10,15 +10,39 @@ const props = defineProps({
   error: String,
   describeLimits: Function,
 })
-defineEmits(['open', 'refresh'])
+const emit = defineEmits(['open', 'refresh'])
 const scope = ref('Current')
+const delivery = ref('')
+const states = {
+  watching: 'Watching',
+  pending: 'Pending',
+  sent: 'Accepted',
+  failed: 'Failed',
+}
+const outcomes = {
+  retry: 'Retry scheduled',
+  sent: 'Accepted by Pushover',
+  failed: 'Delivery failed',
+}
+watch(
+  () => props.connected && props.rows.some((r) => r.Alert === 'pending'),
+  (pending, _, cleanup) => {
+    if (!pending) return
+    const timer = setInterval(() => emit('refresh'), 10000)
+    cleanup(() => clearInterval(timer))
+  },
+  { immediate: true },
+)
 const query = ref(''),
   client = ref('All clients'),
   status = ref('All statuses'),
   period = ref('Any time'),
   count = ref(30)
-watch([scope, query, client, status, period], () => (count.value = 30))
-const filtered = computed(() => {
+watch(
+  [delivery, scope, query, client, status, period],
+  () => (count.value = 30),
+)
+const matching = computed(() => {
   const since =
     period.value === 'Any time'
       ? 0
@@ -51,6 +75,17 @@ const filtered = computed(() => {
     )
     .sort((a, b) => Number(!!b.Label?.Pinned) - Number(!!a.Label?.Pinned))
 })
+const counts = computed(() => {
+  const result = { watching: 0, pending: 0, sent: 0, failed: 0 }
+  for (const row of matching.value)
+    if (Object.hasOwn(result, row.Alert)) result[row.Alert]++
+  return result
+})
+const filtered = computed(() =>
+  delivery.value
+    ? matching.value.filter((row) => row.Alert === delivery.value)
+    : matching.value,
+)
 const usage = computed(() => usageSummary(filtered.value))
 function canRepeat(row) {
   const node = props.nodes[row.client]
@@ -68,6 +103,14 @@ function canRepeat(row) {
     <div class="row items-center justify-between">
       <h1>Session history</h1>
       <small>{{ filtered.length }} MATCHES</small>
+      <q-btn
+        dense
+        flat
+        no-caps
+        label="Refresh history"
+        :disable="!connected"
+        @click="emit('refresh')"
+      />
     </div>
     <div class="row q-gutter-xs" role="group" aria-label="History view">
       <q-btn
@@ -109,6 +152,33 @@ function canRepeat(row) {
         label="First seen"
         v-model="period"
         :options="['Any time', 'Last 24 hours', 'Last 7 days']"
+      />
+    </div>
+    <div
+      class="row items-center q-gutter-xs q-mb-md"
+      role="group"
+      aria-label="Pushover delivery"
+      v-if="!error && (delivery || matching.some((row) => row.Alert))"
+    >
+      <small>PUSHOVER</small>
+      <q-btn
+        v-for="(label, key) in states"
+        :key="key"
+        dense
+        no-caps
+        :flat="delivery !== key"
+        :aria-pressed="delivery === key"
+        :color="key === 'failed' && counts.failed ? 'negative' : 'primary'"
+        :label="label + ' · ' + counts[key]"
+        @click="delivery = delivery === key ? '' : key"
+      />
+      <q-btn
+        v-if="delivery"
+        dense
+        flat
+        no-caps
+        label="Clear delivery filter"
+        @click="delivery = ''"
       />
     </div>
     <aside
@@ -159,8 +229,24 @@ function canRepeat(row) {
           <p v-if="r.WorkDir">{{ r.WorkDir }}</p>
           <p>
             Requested limits · {{ describeLimits(r.Limits) }}<br />Pushover ·
-            {{ r.Alert || 'Off' }}
+            {{ states[r.Alert] || r.Alert || 'Off' }}
+            <span v-if="r.Attempts">
+              · {{ r.Attempts }}
+              {{ r.Attempts === 1 ? 'attempt' : 'attempts' }}</span
+            >
           </p>
+          <ol v-if="r.AlertLog?.length" aria-label="Pushover delivery attempts">
+            <li
+              v-for="attempt in r.AlertLog"
+              :key="attempt.Number"
+              :value="attempt.Number"
+            >
+              {{ outcomes[attempt.Outcome] }} ·
+              <time :datetime="attempt.At">{{
+                new Date(attempt.At).toLocaleString()
+              }}</time>
+            </li>
+          </ol>
           <q-btn
             v-if="nodes[r.client]?.Sessions?.some((s) => s.ID === r.ID)"
             no-caps

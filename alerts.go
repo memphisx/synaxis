@@ -13,6 +13,13 @@ import (
 	"time"
 )
 
+// Only record finalized attempts. Provider responses may include private details.
+type alertAttempt struct {
+	Number  int
+	At      time.Time
+	Outcome string
+}
+
 type pushover struct {
 	token, user, endpoint string
 	client                *http.Client
@@ -127,18 +134,29 @@ func (h *history) finishAlert(name string, next record, ok, retry bool) {
 		if r.ID != next.ID || r.Alert != "pending" {
 			continue
 		}
+		now := time.Now().UTC()
 		r.Attempts++
 		r.RetryAt = nil
 		switch {
 		case ok:
 			r.Alert = "sent"
 		case retry && r.Attempts < 3:
-			at := time.Now().UTC().Add(time.Duration(r.Attempts) * 10 * time.Second)
+			at := now.Add(time.Duration(r.Attempts) * 10 * time.Second)
 			r.RetryAt = &at
 		default:
 			r.Alert = "failed"
 			log.Printf("Pushover failed for %s session %s", name, r.ID)
 		}
+		var entries []alertAttempt
+		if r.AlertLog != nil {
+			entries = slices.Clone(*r.AlertLog)
+		}
+		outcome := r.Alert
+		if outcome == "pending" {
+			outcome = "retry"
+		}
+		entries = append(entries, alertAttempt{Number: r.Attempts, At: now, Outcome: outcome})
+		r.AlertLog = &entries
 		h.rows[name][i] = r
 		if err := h.save(name, h.rows[name]); err != nil {
 			log.Printf("saving alert status for %s: %v", name, err)

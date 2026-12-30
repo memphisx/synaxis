@@ -64,6 +64,14 @@ func TestAlertDelivery(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.deliverOne(context.Background(), p, now.Add(time.Hour))
+	row := h.rows["lab"][0]
+	if row.AlertLog == nil || len(*row.AlertLog) != 2 {
+		t.Fatal("missing persisted delivery log")
+	}
+	first, last := (*row.AlertLog)[0], (*row.AlertLog)[1]
+	if first.Number != 1 || first.Outcome != "retry" || first.At.IsZero() || last.Number != 2 || last.Outcome != "sent" || last.At.Before(first.At) || row.RetryAt != nil {
+		t.Fatalf("unexpected delivery log: %+v", *row.AlertLog)
+	}
 	if requests.Load() != 2 || h.rows["lab"][0].Alert != "sent" {
 		t.Fatal("delivery was lost or repeated")
 	}
@@ -137,6 +145,10 @@ func TestDeliveryFailureLimits(t *testing.T) {
 			p.endpoint = mock.URL
 			for i := 0; i < 6; i++ {
 				h.deliverOne(context.Background(), p, time.Now().Add(time.Duration(i)*time.Minute))
+			}
+			entries := h.rows["lab"][0].AlertLog
+			if entries == nil || len(*entries) != tc.attempts || (*entries)[tc.attempts-1].Outcome != "failed" {
+				t.Fatal("incorrect failure history")
 			}
 			if int(requests.Load()) != tc.attempts || h.rows["lab"][0].Alert != "failed" {
 				t.Fatalf("requests %d rows %v", requests.Load(), h.rows)

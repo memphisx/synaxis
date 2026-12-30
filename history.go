@@ -25,9 +25,10 @@ type record struct {
 	WorkDir                   string                `json:",omitempty"`
 	Activity                  *activity             `json:",omitempty"`
 	Limits                    Limits
-	Alert                     string     `json:",omitempty"`
-	Attempts                  int        `json:",omitempty"`
-	RetryAt                   *time.Time `json:",omitempty"`
+	Alert                     string          `json:",omitempty"`
+	AlertLog                  *[]alertAttempt `json:",omitempty"`
+	Attempts                  int             `json:",omitempty"`
+	RetryAt                   *time.Time      `json:",omitempty"`
 	ID, Tool, Profile, Status string
 	FirstSeen                 time.Time
 	Ended                     *time.Time `json:",omitempty"`
@@ -113,6 +114,7 @@ func (h *history) observe(name string, sessions []*Session, now time.Time) error
 		}
 		for _, prev := range old {
 			if prev.ID == s.ID {
+				r.AlertLog = prev.AlertLog
 				r.Alert, r.Attempts, r.RetryAt = prev.Alert, prev.Attempts, prev.RetryAt
 				if reflect.DeepEqual(r.Usage, prev.Usage) {
 					r.Usage = prev.Usage

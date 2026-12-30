@@ -579,7 +579,37 @@ try {
     'false',
   )
   await page.locator('.more').click()
+  // Simulate retained provider results without sending any external alerts.
+  await page.route(historyURL, async (route) => {
+    const url = new URL(historyURL)
+    if (process.env.SYNAXIS_TEST_REPLICAS === '1') url.port = '29321'
+    const response = await route.fetch({ url: url.href })
+    const json = await response.json()
+    const row = Object.values(json).flat()[0]
+    Object.assign(row, {
+      Alert: 'sent',
+      Attempts: 2,
+      AlertLog: [
+        { Number: 1, At: row.FirstSeen, Outcome: 'retry' },
+        { Number: 2, At: row.FirstSeen, Outcome: 'sent' },
+      ],
+    })
+    await route.fulfill({ response, json })
+  })
   await nav('History')
+  await click('Refresh history')
+  await click('Accepted · 1')
+  const results = page.locator('.history > details > summary')
+  assert.equal(await results.count(), 1)
+  await results.first().click()
+  const attempts = page.getByRole('list', {
+    name: 'Pushover delivery attempts',
+  })
+  await attempts.getByText(/Retry scheduled/).waitFor()
+  await attempts.getByText(/Accepted by Pushover/).waitFor()
+  await results.first().click()
+  await click('Clear delivery filter')
+  await page.unroute(historyURL)
   await page.locator('.history > details > summary').first().waitFor()
   const usage = page.locator('.history aside')
   await usage.getByText(/130 input tokens · 40 output tokens/).waitFor()

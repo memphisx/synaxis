@@ -235,4 +235,16 @@ func TestSharedReplicas(t *testing.T) {
 	if calls.Load() != 1 {
 		t.Fatalf("sent %d notifications", calls.Load())
 	}
+	for _, replica := range replicas {
+		if err := replica.run(ctx, "desk", false, false, func(u *unit) error {
+			row := u.h.rows["desk"][0]
+			if row.Alert != "sent" || row.AlertLog == nil || len(*row.AlertLog) != 1 || (*row.AlertLog)[0].Outcome != "sent" {
+				return fmt.Errorf("expected one shared accepted attempt")
+			}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
 }
