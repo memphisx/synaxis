@@ -1,4 +1,5 @@
 <script setup>
+import { routes } from './notificationRoutes.js'
 import { validSchedule } from './quietHours.js'
 import PhoneLink from './PhoneLink.vue'
 import { Notify } from 'quasar'
@@ -41,17 +42,11 @@ async function background(enabled) {
     <section>
       <small>DASHBOARD NOTIFICATIONS</small>
       <q-toggle
-        v-for="[key, label] in [
-          ['connections', 'Client connectivity'],
-          ['exits', 'Session exits'],
-          ['quiet', 'Quiet alerts'],
-          ['tasks', 'Questions and reviews'],
-        ]"
+        v-for="[key, label] in routes"
         :key="key"
         :label="label"
         v-model="preferences[key]"
       />
-      <q-toggle label="Project budget warnings" v-model="preferences.budgets" />
       <p>
         While connected, warn at 80% and 100% of active project targets. Totals
         use retained runs with reported or estimated prices.
@@ -69,6 +64,24 @@ async function background(enabled) {
             : 'Use HTTPS or localhost in a supported browser for background notifications.'
         }}
       </p>
+      <div
+        v-if="preferences.background && notificationsAvailable"
+        class="routes"
+        role="group"
+        aria-label="Background events"
+      >
+        <p>
+          Choose which events reach this device when the dashboard is hidden.
+          These choices are independent of dashboard pop-ups.
+        </p>
+        <q-toggle
+          v-for="[key, label] in routes"
+          :key="key"
+          :label="label"
+          :aria-label="'Background · ' + label"
+          v-model="preferences[key + 'Background']"
+        />
+      </div>
       <small>QUIET HOURS</small>
       <q-toggle label="Mute scheduled hours" v-model="preferences.quietHours" />
       <template v-if="preferences.quietHours">
@@ -126,7 +139,8 @@ async function background(enabled) {
 h1 {
   grid-column: 1/-1;
 }
-section {
+section,
+.routes {
   display: grid;
   gap: 14px;
 }

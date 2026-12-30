@@ -1,5 +1,6 @@
 <script setup>
 import { ref, computed, watch, nextTick } from 'vue'
+import { tracksBudget } from './notificationRoutes.js'
 import { alertsAllowed } from './quietHours.js'
 import { preferences, backgroundAlert } from './preferences.js'
 import PermissionCard from './PermissionCard.vue'
@@ -124,7 +125,7 @@ let seenWarnings = new Map()
 let persistWarnings = true
 watch(
   () =>
-    preferences.budgets &&
+    tracksBudget(preferences) &&
     props.connected &&
     boardReady.value &&
     props.historyReady &&
@@ -148,6 +149,8 @@ watch(
       }
     }
     if (!alerts.length || !alertsAllowed(preferences)) return
+    backgroundAlert('budgets')
+    if (!preferences.budgets) return
     const single = alerts.length === 1
     Notify.create({
       message: single
@@ -162,7 +165,6 @@ watch(
         },
       ],
     })
-    backgroundAlert('projects')
   },
 )
 const workflows = computed(() => {
@@ -446,11 +448,18 @@ async function refresh(signal) {
         if (['interrupted', 'failed'].includes(t.Status))
           Notify.create('Supervisor on ' + t.To + ' · ' + t.Status)
       }
+    }
+    if (
+      !initial &&
+      preferences.background &&
+      preferences.tasksBackground &&
+      alertsAllowed(preferences)
+    ) {
       const known = new Set(
         inboxItems(tasks.value, {}, false).map((i) => i.key),
       )
       if (inboxItems(data.Tasks, {}, false).some((i) => !known.has(i.key)))
-        backgroundAlert()
+        backgroundAlert('tasks')
     }
     clients.value = data.Clients
     projects.value = data.Projects || []

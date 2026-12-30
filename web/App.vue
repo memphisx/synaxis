@@ -6,6 +6,7 @@ import PromptFile from './PromptFile.vue'
 import { ref, computed, watch, nextTick, shallowRef } from 'vue'
 import { Notify } from 'quasar'
 import Settings from './Settings.vue'
+import { tracksBudget } from './notificationRoutes.js'
 import { alertsAllowed } from './quietHours.js'
 import { preferences, syncAppearance, backgroundAlert } from './preferences.js'
 import Analytics from './Analytics.vue'
@@ -341,7 +342,7 @@ const attention = computed(() =>
 const expanded = computed(
     () =>
       ['History', 'Analytics', 'Factory', 'Projects'].includes(page.value) ||
-      (preferences.budgets &&
+      (tracksBudget(preferences) &&
         delegations.value?.projects.some(
           (p) => !p.Archived && p.BudgetUSD > 0,
         )),
@@ -677,8 +678,11 @@ function receive(data) {
   const showAlerts = alertsAllowed(preferences)
   for (const n of Object.values(data)) {
     const old = nodes.value?.[n.Name]
-    if (showAlerts && preferences.connections && old && old.Online !== n.Online)
-      Notify.create(n.Name + (n.Online ? ' reconnected' : ' went offline'))
+    if (showAlerts && old && old.Online !== n.Online) {
+      backgroundAlert('connections')
+      if (preferences.connections)
+        Notify.create(n.Name + (n.Online ? ' reconnected' : ' went offline'))
+    }
     for (const s of n.Sessions || []) {
       const prior = old?.Sessions?.find((o) => o.ID === s.ID)
       if (
@@ -686,30 +690,31 @@ function receive(data) {
         alertsAllowed(preferences, true) &&
         prior?.Permission?.ID !== s.Permission.ID
       ) {
-        Notify.create({
-          message: n.Name + ' · Tool permission requested',
-          actions: [{ label: 'Review', handler: () => navigate('Approvals') }],
-        })
-        if (preferences.tasks) backgroundAlert('approvals')
+        if (preferences.permissions)
+          Notify.create({
+            message: n.Name + ' · Tool permission requested',
+            actions: [
+              { label: 'Review', handler: () => navigate('Approvals') },
+            ],
+          })
+        backgroundAlert('permissions')
       }
       if (
         showAlerts &&
-        preferences.quiet &&
         n.Activity?.[s.ID]?.Attention &&
         !old?.Activity?.[s.ID]?.Attention
       ) {
-        backgroundAlert()
-        Notify.create(
-          n.Name + ' · ' + s.Tool + ' has been quiet. Check the session.',
-        )
+        backgroundAlert('quiet')
+        if (preferences.quiet)
+          Notify.create(
+            n.Name + ' · ' + s.Tool + ' has been quiet. Check the session.',
+          )
       }
-      if (
-        showAlerts &&
-        preferences.exits &&
-        s.Status !== 'running' &&
-        prior?.Status === 'running'
-      )
-        Notify.create(n.Name + ' · ' + s.Tool + ' · ' + s.Status)
+      if (showAlerts && s.Status !== 'running' && prior?.Status === 'running') {
+        backgroundAlert('exits')
+        if (preferences.exits)
+          Notify.create(n.Name + ' · ' + s.Tool + ' · ' + s.Status)
+      }
       s.samples = recordUsage(prior?.samples, s, n)
       const chunk = atob(s.Output || '')
       const previous =

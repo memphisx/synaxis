@@ -29,7 +29,9 @@ if (
     .register('/sw.js')
     .catch(() => console.warn('Offline shell unavailable'))
   navigator.serviceWorker.addEventListener('message', ({ data }) => {
-    if (data === 'projects' || data === 'inbox' || data === 'approvals')
+    if (
+      ['overview', 'history', 'projects', 'inbox', 'approvals'].includes(data)
+    )
       location.hash = data
   })
 }

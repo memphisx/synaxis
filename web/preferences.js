@@ -1,27 +1,30 @@
 import { reactive, watch } from 'vue'
 import { Dark } from 'quasar'
+import {
+  notificationDefaults,
+  backgroundDestination,
+} from './notificationRoutes.js'
+let saved
+try {
+  saved = JSON.parse(localStorage.getItem('synaxis.preferences') || '{}')
+} catch {}
 const defaults = {
+  ...notificationDefaults(saved),
   theme: 'System',
-  connections: true,
-  quiet: true,
-  exits: true,
-  tasks: true,
   pushover: false,
   background: false,
-  budgets: false,
   quietHours: false,
   quietStart: '22:00',
   quietEnd: '07:00',
   allowPermissions: true,
 }
 export const preferences = reactive({ ...defaults })
-try {
-  const saved = JSON.parse(localStorage.getItem('synaxis.preferences') || '{}')
+if (saved) {
   for (const key of Object.keys(defaults)) {
     if (typeof saved[key] === typeof defaults[key])
       preferences[key] = saved[key]
   }
-} catch {}
+}
 watch(preferences, () => {
   try {
     localStorage.setItem('synaxis.preferences', JSON.stringify(preferences))
@@ -56,9 +59,17 @@ export async function toggleNotifications(enabled) {
     } catch {}
   }
 }
-export async function backgroundAlert(destination = 'inbox') {
+const bodies = {
+  overview: 'Open Overview to check client connectivity.',
+  history: 'Open History to review a finished session.',
+  approvals: 'Open Approvals to review a tool request.',
+  projects: 'Open Projects to review budget warnings.',
+  inbox: 'Open Inbox to review new activity.',
+}
+export async function backgroundAlert(key) {
+  const destination = backgroundDestination(preferences, key)
   if (
-    !preferences.background ||
+    !destination ||
     !notificationsAvailable ||
     !document.hidden ||
     Notification.permission !== 'granted'
@@ -67,19 +78,9 @@ export async function backgroundAlert(destination = 'inbox') {
   try {
     const registration = await navigator.serviceWorker.getRegistration()
     await registration?.showNotification('Synaxis', {
-      body:
-        destination === 'approvals'
-          ? 'Open Approvals to review a tool request.'
-          : destination === 'projects'
-            ? 'Open Projects to review budget warnings.'
-            : 'Open Inbox to review new activity.',
+      body: bodies[destination],
       icon: '/icon-192.png',
-      tag:
-        destination === 'approvals'
-          ? 'synaxis-approvals'
-          : destination === 'projects'
-            ? 'synaxis-projects'
-            : 'synaxis-inbox',
+      tag: 'synaxis-' + destination,
     })
   } catch {}
 }

@@ -9,6 +9,8 @@ test('notification clicks select only the expected dashboard page', async () => 
     ['synaxis-approvals', 'approvals'],
     ['synaxis-inbox', 'inbox'],
     ['synaxis-projects', 'projects'],
+    ['synaxis-overview', 'overview'],
+    ['synaxis-history', 'history'],
     ['unexpected', 'inbox'],
   ]) {
     for (const running of [true, false]) {

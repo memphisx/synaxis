@@ -151,7 +151,9 @@ On the connection screen, open **Saved connections** to keep up to 12 control-pl
 
 Open **Getting started** on Overview for client setup, profile checks and first-session guidance. It opens automatically when there are no known clients.
 
-**Review decisions** in the header opens Approvals when questions, stage decisions or online tool requests are pending. Tool permission cards show a countdown based on the browser clock. The worker enforces expiry. With background notifications enabled, tapping a tool request opens Approvals. Budget notices open Projects. Other notices open Inbox.
+**Review decisions** in the header opens Approvals when questions, stage decisions or online tool requests are pending. Tool permission cards show a countdown based on the browser clock. The worker enforces expiry. With background notifications enabled, tapping a tool request opens Approvals. Budget notices open Projects, connectivity notices open Overview and session exits open History. Quiet sessions and task updates open Inbox.
+
+In **Settings**, choose dashboard pop-ups separately from background notifications. Enable **Background notifications** to select event types for this device. Connectivity, session exits and budget warnings are opt-in for new browsers. Turning off background notifications preserves the individual switches. Background notices require permission and a connected hidden tab on HTTPS or localhost. They omit names, costs and session content.
 
 **Settings** saves the theme, session view and dashboard notification preferences in this browser. You can enable Pushover by default for new manual launches when the server supports it. Existing watches stay unchanged.
 

@@ -42,11 +42,9 @@ self.addEventListener('fetch', (event) => {
 })
 self.addEventListener('notificationclick', (event) => {
   const page =
-    event.notification.tag === 'synaxis-projects'
-      ? 'projects'
-      : event.notification.tag === 'synaxis-approvals'
-        ? 'approvals'
-        : 'inbox'
+    ['overview', 'history', 'approvals', 'projects'].find(
+      (name) => event.notification.tag === 'synaxis-' + name,
+    ) || 'inbox'
   event.notification.close()
   event.waitUntil(
     (async () => {
