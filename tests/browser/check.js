@@ -22,7 +22,17 @@ try {
     )
   }
   await page.goto('http://127.0.0.1:29319')
-  await page.locator('input').fill(process.env.SYNAXIS_ADMIN)
+  await page.getByText('Saved connections').click()
+  const address = page.getByLabel('Control plane URL')
+  await address.fill('https://example.invalid/?token=discard')
+  assert(await page.getByRole('button', { name: 'Save address' }).isDisabled())
+  await address.fill('https://Example.invalid:443/')
+  await address.press('Enter')
+  const savedAddress = page.getByRole('link', {
+    name: 'https://example.invalid',
+  })
+  await savedAddress.waitFor()
+  await page.getByLabel('Operator key').fill(process.env.SYNAXIS_ADMIN)
   const click = (name) =>
     page.getByRole('button', { name, exact: true }).click()
   await click('Connect')
@@ -532,6 +542,10 @@ try {
   assert.ok(!(await saved.innerText()).includes('Atlas'))
   await click('Delete offline summary')
   await saved.waitFor({ state: 'hidden' })
+  await page.getByText('Saved connections').click()
+  await savedAddress.waitFor()
+  await click('Remove https://example.invalid')
+  await savedAddress.waitFor({ state: 'hidden' })
   await page.reload()
   await page.getByLabel('Operator key').waitFor()
   assert.equal(await saved.count(), 0)

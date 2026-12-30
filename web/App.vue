@@ -15,6 +15,7 @@ import SessionUsage from './SessionUsage.vue'
 import { recordUsage } from './resources.js'
 import PermissionCard from './PermissionCard.vue'
 import SessionChat from './SessionChat.vue'
+import SavedConnections from './SavedConnections.vue'
 import OfflineSummary from './OfflineSummary.vue'
 import Overview from './Overview.vue'
 import Activity from './Activity.vue'
@@ -859,24 +860,27 @@ watch(
         ><b><span>⠿</span> Synaxis</b> Control plane</template
       >
     </header>
-    <form v-if="!nodes" @submit.prevent="connect">
-      <small>OPERATOR ACCESS</small>
-      <h1>Connect to Synaxis</h1>
-      <q-input
-        outlined
-        type="password"
-        v-model="key"
-        label="Operator key"
-        class="q-mb-md"
-      />
-      <q-btn
-        color="primary"
-        unelevated
-        no-caps
-        type="submit"
-        label="Connect"
-        class="full-width"
-      />
+    <section v-if="!nodes" class="access-panel">
+      <form @submit.prevent="connect">
+        <small>OPERATOR ACCESS</small>
+        <h1>Connect to Synaxis</h1>
+        <q-input
+          outlined
+          type="password"
+          v-model="key"
+          label="Operator key"
+          class="q-mb-md"
+        />
+        <q-btn
+          color="primary"
+          unelevated
+          no-caps
+          type="submit"
+          label="Connect"
+          class="full-width"
+        />
+      </form>
+      <SavedConnections />
       <details class="access-help">
         <summary>Which key should I use?</summary>
         <p>
@@ -886,7 +890,7 @@ watch(
         </p>
       </details>
       <OfflineSummary />
-    </form>
+    </section>
     <p v-if="error" class="text-negative text-center">{{ error }}</p>
     <p
       class="text-negative text-center"
@@ -1773,7 +1777,6 @@ small {
 header > button:first-of-type {
   margin-left: auto;
 }
-form,
 section {
   background: var(--hd-c-surface);
   border: 1px solid var(--hd-c-divider);
@@ -1788,7 +1791,7 @@ section {
   cursor: pointer;
   color: var(--hd-c-link);
 }
-form {
+.access-panel {
   margin: 14vh auto;
   width: min(420px, 94%);
 }

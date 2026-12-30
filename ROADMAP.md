@@ -111,7 +111,8 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 ### Mobile
 - [x] Opt-in offline fleet counts with pre-login viewing and deletion.
 - [x] Mobile approval shortcut, permission countdowns and direct routing from connected-app tool notifications.
-- [ ] Background push when the app is closed, voice input, server discovery and saved connections.
+- [x] Browser-local saved control-plane addresses with a fresh sign-in at the destination.
+- [ ] Background push when the app is closed, voice input and server discovery.
 - [ ] Quasar Capacitor Android app with secure storage, native notifications, biometric unlock, QR pairing, branding and signed release packaging.
 
 ### Administration and operations
