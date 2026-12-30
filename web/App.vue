@@ -6,6 +6,7 @@ import PromptFile from './PromptFile.vue'
 import { ref, computed, watch, nextTick, shallowRef } from 'vue'
 import { Notify } from 'quasar'
 import Settings from './Settings.vue'
+import { alertsAllowed } from './quietHours.js'
 import { preferences, syncAppearance, backgroundAlert } from './preferences.js'
 import Analytics from './Analytics.vue'
 import SessionHistory from './History.vue'
@@ -673,13 +674,18 @@ function choose(n) {
   id.value = n.Sessions?.at(-1)?.ID || ''
 }
 function receive(data) {
+  const showAlerts = alertsAllowed(preferences)
   for (const n of Object.values(data)) {
     const old = nodes.value?.[n.Name]
-    if (preferences.connections && old && old.Online !== n.Online)
+    if (showAlerts && preferences.connections && old && old.Online !== n.Online)
       Notify.create(n.Name + (n.Online ? ' reconnected' : ' went offline'))
     for (const s of n.Sessions || []) {
       const prior = old?.Sessions?.find((o) => o.ID === s.ID)
-      if (s.Permission && prior?.Permission?.ID !== s.Permission.ID) {
+      if (
+        s.Permission &&
+        alertsAllowed(preferences, true) &&
+        prior?.Permission?.ID !== s.Permission.ID
+      ) {
         Notify.create({
           message: n.Name + ' · Tool permission requested',
           actions: [{ label: 'Review', handler: () => navigate('Approvals') }],
@@ -687,6 +693,7 @@ function receive(data) {
         if (preferences.tasks) backgroundAlert('approvals')
       }
       if (
+        showAlerts &&
         preferences.quiet &&
         n.Activity?.[s.ID]?.Attention &&
         !old?.Activity?.[s.ID]?.Attention
@@ -697,6 +704,7 @@ function receive(data) {
         )
       }
       if (
+        showAlerts &&
         preferences.exits &&
         s.Status !== 'running' &&
         prior?.Status === 'running'

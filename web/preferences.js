@@ -9,6 +9,10 @@ const defaults = {
   pushover: false,
   background: false,
   budgets: false,
+  quietHours: false,
+  quietStart: '22:00',
+  quietEnd: '07:00',
+  allowPermissions: true,
 }
 export const preferences = reactive({ ...defaults })
 try {

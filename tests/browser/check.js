@@ -511,6 +511,17 @@ try {
     await route.fulfill({ response, json })
   })
   const warnings = page.getByText('Project budget warnings', { exact: true })
+  const mute = page.getByText('Mute scheduled hours', { exact: true })
+  await mute.click()
+  const start = page.getByLabel('Mute from')
+  const end = page.getByLabel('Resume at')
+  assert.equal(await start.inputValue(), '22:00')
+  await end.fill('22:00')
+  await page
+    .getByText('Choose two different times to start muting alerts.')
+    .waitFor()
+  await end.fill('07:00')
+  await mute.click()
   await warnings.click()
   const notice = page
     .locator('.q-notification')

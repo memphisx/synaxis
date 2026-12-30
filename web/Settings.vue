@@ -1,4 +1,5 @@
 <script setup>
+import { validSchedule } from './quietHours.js'
 import PhoneLink from './PhoneLink.vue'
 import { Notify } from 'quasar'
 import {
@@ -58,7 +59,7 @@ async function background(enabled) {
       <q-toggle
         :model-value="preferences.background && notificationsAvailable"
         :disable="!notificationsAvailable"
-        label="Background Inbox notifications"
+        label="Background notifications"
         @update:model-value="background"
       />
       <p>
@@ -68,6 +69,35 @@ async function background(enabled) {
             : 'Use HTTPS or localhost in a supported browser for background notifications.'
         }}
       </p>
+      <small>QUIET HOURS</small>
+      <q-toggle label="Mute scheduled hours" v-model="preferences.quietHours" />
+      <template v-if="preferences.quietHours">
+        <q-input
+          outlined
+          stack-label
+          type="time"
+          label="Mute from"
+          v-model="preferences.quietStart"
+        />
+        <q-input
+          outlined
+          stack-label
+          type="time"
+          label="Resume at"
+          v-model="preferences.quietEnd"
+        />
+        <p v-if="!validSchedule(preferences)" role="alert">
+          Choose two different times to start muting alerts.
+        </p>
+        <q-toggle
+          label="Allow tool permission requests during quiet hours"
+          v-model="preferences.allowPermissions"
+        />
+        <p>
+          Uses this device’s local time every day. Muted pop-ups and background
+          notifications are skipped. Inbox and Pushover stay active.
+        </p>
+      </template>
       <small>PUSHOVER</small>
       <q-toggle
         label="Watch new sessions by default"

@@ -61,6 +61,8 @@ This override removes the direct HTTP port and proxies the UI, API and WebSocket
 
 Open the URL in a browser and use Install or Add to Home Screen. The service worker caches only static UI files. Reloading offline shows the connection screen. **Overview → Save offline summary** optionally saves the time and counts of known clients, online clients, running sessions and quiet sessions in this browser. Anyone using the browser can see these counts before signing in. The summary stays unchanged until manually replaced or deleted. Delete it from Overview or the connection screen, including while offline. Live operations need the server. **Settings** can enable generic background notifications for new inbox activity while the app is running and connected. A suspended or closed app cannot receive these WebSocket events. Server-side Pushover exit watches continue independently.
 
+Under **Settings → Quiet hours**, set a daily interval in this device’s local time. The default interval runs from 22:00 through the night until 07:00. Muting is off by default. During the interval, Synaxis skips dashboard pop-ups and background alerts without replaying them later. Tool permission requests can still interrupt you unless you turn off the exception. Check Approvals, Inbox and Projects for current activity. Quiet hours leave Pushover watches unchanged.
+
 ### Build locally before the first publication
 
 Use the same `.env` with `SYNAXIS_IMAGE=synaxis:local`. Export NODE_AUTH_TOKEN in your shell with read access to the Etesian npm packages on GitHub Packages. The override passes it as a BuildKit secret during dependency installation. Keep the token outside the project.
@@ -149,7 +151,7 @@ On the connection screen, open **Saved connections** to keep up to 12 control-pl
 
 Open **Getting started** on Overview for client setup, profile checks and first-session guidance. It opens automatically when there are no known clients.
 
-**Review decisions** in the header opens Approvals when questions, stage decisions or online tool requests are pending. Tool permission cards show a countdown based on the browser clock. The worker enforces expiry. With background notifications enabled, tapping a tool request opens Approvals. Other notices open Inbox.
+**Review decisions** in the header opens Approvals when questions, stage decisions or online tool requests are pending. Tool permission cards show a countdown based on the browser clock. The worker enforces expiry. With background notifications enabled, tapping a tool request opens Approvals. Budget notices open Projects. Other notices open Inbox.
 
 **Settings** saves the theme, session view and dashboard notification preferences in this browser. You can enable Pushover by default for new manual launches when the server supports it. Existing watches stay unchanged.
 

@@ -96,7 +96,8 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [x] Add workflow summaries and error diagnostics beyond session status.
 
 ### Notifications and intelligence
-- [ ] Priority, routing, quiet hours, grouping, actions, retries and delivery history. Web Push, webhooks and optional messaging integrations.
+- [x] Browser quiet hours with overnight schedules and an optional tool permission exception.
+- [ ] Priority, routing, grouping, actions, retries and delivery history. Web Push, webhooks and optional messaging integrations.
 - [ ] Reporting agents for updates, decisions, changes, problems, next steps and daily digests.
 - [x] Retained usage reports by harness, model, client, profile, workspace, workflow and calendar period with JSON export.
 - [x] Project and Factory spending cards with estimated amounts, pricing coverage and budget warnings at 80% and 100%.

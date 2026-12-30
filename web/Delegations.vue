@@ -1,5 +1,6 @@
 <script setup>
 import { ref, computed, watch, nextTick } from 'vue'
+import { alertsAllowed } from './quietHours.js'
 import { preferences, backgroundAlert } from './preferences.js'
 import PermissionCard from './PermissionCard.vue'
 import { projectSpend, budgetAlerts } from './projectSpend.js'
@@ -146,7 +147,7 @@ watch(
         persistWarnings = false
       }
     }
-    if (!alerts.length) return
+    if (!alerts.length || !alertsAllowed(preferences)) return
     const single = alerts.length === 1
     Notify.create({
       message: single
@@ -432,7 +433,7 @@ async function refresh(signal) {
     if (!data) return
     const initial = !revision
     revision = data.Revision
-    if (!initial && preferences.tasks) {
+    if (!initial && preferences.tasks && alertsAllowed(preferences)) {
       const previous = new Map(
         tasks.value.map((task) => [task.ID, task.Status]),
       )
@@ -445,8 +446,6 @@ async function refresh(signal) {
         if (['interrupted', 'failed'].includes(t.Status))
           Notify.create('Supervisor on ' + t.To + ' · ' + t.Status)
       }
-    }
-    if (!initial && preferences.tasks) {
       const known = new Set(
         inboxItems(tasks.value, {}, false).map((i) => i.key),
       )
