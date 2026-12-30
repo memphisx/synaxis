@@ -66,6 +66,12 @@ try {
   await page.locator('.more').click()
   await nav('History')
   await page.locator('.history summary').first().waitFor()
+  const usage = page.locator('.history aside')
+  await usage.getByText(/120 input tokens · 34 output tokens/).waitFor()
+  await page.getByLabel('Search sessions or paths').fill('unknown-profile')
+  await usage.waitFor({ state: 'hidden' })
+  await page.getByLabel('Search sessions or paths').fill('')
+  await usage.waitFor()
   const paths = await page.evaluate(async () => {
     await navigator.serviceWorker.ready
     const name = (await caches.keys()).find((k) =>

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"sync"
 	"time"
@@ -13,9 +14,10 @@ import (
 
 const historyLimit = 250
 
-// Only lifecycle metadata crosses the storage boundary. Never serialize Report
+// Only lifecycle metadata and numeric usage crosses the storage boundary. Never serialize Report
 // or Session directly: both can contain sensitive terminal data.
 type record struct {
+	Usage                     *runUsage `json:",omitempty"`
 	WorkDir                   string    `json:",omitempty"`
 	Activity                  *activity `json:",omitempty"`
 	Limits                    Limits
@@ -101,10 +103,13 @@ func (h *history) observe(name string, sessions []*Session, now time.Time) error
 	old := h.rows[name]
 	rows := make([]record, 0, len(old)+len(sessions))
 	for _, s := range sessions {
-		r := record{WorkDir: s.WorkDir, Limits: s.Limits, Alert: s.Alert, ID: s.ID, Tool: s.Tool, Profile: s.Profile, Status: s.Status, FirstSeen: now}
+		r := record{Usage: s.Usage, WorkDir: s.WorkDir, Limits: s.Limits, Alert: s.Alert, ID: s.ID, Tool: s.Tool, Profile: s.Profile, Status: s.Status, FirstSeen: now}
 		for _, prev := range old {
 			if prev.ID == s.ID {
 				r.Alert, r.Attempts, r.RetryAt = prev.Alert, prev.Attempts, prev.RetryAt
+				if reflect.DeepEqual(r.Usage, prev.Usage) {
+					r.Usage = prev.Usage
+				}
 				r.Activity = prev.Activity
 				r.FirstSeen = prev.FirstSeen
 				r.Ended = prev.Ended
@@ -149,6 +154,6 @@ func (h *history) observe(name string, sessions []*Session, now time.Time) error
 
 func sameLifecycle(a, b []*Session) bool {
 	return slices.EqualFunc(a, b, func(x, y *Session) bool {
-		return x.Limits == y.Limits && x.ID == y.ID && x.Status == y.Status && x.Profile == y.Profile && x.Tool == y.Tool
+		return reflect.DeepEqual(x.Usage, y.Usage) && x.Limits == y.Limits && x.ID == y.ID && x.Status == y.Status && x.Profile == y.Profile && x.Tool == y.Tool
 	})
 }

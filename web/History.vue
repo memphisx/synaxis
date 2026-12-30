@@ -1,4 +1,5 @@
 <script setup>
+import { usageSummary } from './usage.js'
 import { computed, ref, watch } from 'vue'
 const props = defineProps({
   rows: Array,
@@ -30,6 +31,7 @@ const filtered = computed(() => {
         .includes(query.value.trim().toLowerCase()),
   )
 })
+const usage = computed(() => usageSummary(filtered.value))
 function canRepeat(row) {
   const node = props.nodes[row.client]
   return (
@@ -76,6 +78,17 @@ function canRepeat(row) {
         :options="['Any time', 'Last 24 hours', 'Last 7 days']"
       />
     </div>
+    <aside
+      v-if="usage.runs && !error"
+      class="q-mb-md"
+      aria-label="Reported usage"
+    >
+      <b>{{ usage.text }}</b>
+      <div class="text-caption">
+        Usage reported by {{ usage.runs }} of {{ filtered.length }} matching
+        sessions · Cost reported by {{ usage.priced }}
+      </div>
+    </aside>
     <p v-if="error" class="text-negative">{{ error }}</p>
     <p v-else-if="!filtered.length">No matching sessions.</p>
     <details v-for="r in filtered.slice(0, count)" :key="r.client + '/' + r.ID">
@@ -89,6 +102,7 @@ function canRepeat(row) {
       <div class="content">
         <div>
           <b>{{ r.client }} · {{ r.ID }}</b>
+          <p v-if="r.Usage">{{ usageSummary([r]).text }}</p>
           <p v-if="r.WorkDir">{{ r.WorkDir }}</p>
           <p>
             Requested limits · {{ describeLimits(r.Limits) }}<br />Pushover ·

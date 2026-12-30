@@ -169,9 +169,13 @@ func (a *agent) apply(c Command) {
 	a.cleanup.Add(1)
 	go func() {
 		defer a.cleanup.Done()
+		var usage usageReader
 		buf := make([]byte, 8192)
 		for {
 			n, err := tty.Read(buf)
+			if c.OneShot != nil && (c.Tool == "Codex" || c.Tool == "Claude Code") {
+				usage.read(c.Tool, buf[:n], err != nil)
+			}
 			a.Lock()
 			p.Output = append(p.Output, buf[:n]...)
 			a.notify()
@@ -190,6 +194,9 @@ func (a *agent) apply(c Command) {
 		a.Lock()
 		defer a.Unlock()
 		close(p.input)
+		if usage.totals != (runUsage{}) {
+			p.Usage = &usage.totals
+		}
 		p.Status = "exited"
 		if err != nil {
 			p.Status = err.Error()

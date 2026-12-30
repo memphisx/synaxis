@@ -40,6 +40,8 @@ func TestHistoryRestart(t *testing.T) {
 		t.Fatal(r)
 	}
 	session.Status = "exited"
+	input := int64(120)
+	session.Usage = &runUsage{Input: &input}
 	observe(start.Add(2*time.Second), session)
 	session2 := &Session{ID: "two", Status: "running"}
 	observe(start.Add(3*time.Second), session, session2)
@@ -49,6 +51,13 @@ func TestHistoryRestart(t *testing.T) {
 	rows := h.rows["desk"]
 	if len(rows) != 2 || rows[0].Status != "interrupted" || rows[1].Status != "exited" || !rows[1].Ended.Equal(start.Add(2*time.Second)) {
 		t.Fatal(rows)
+	}
+	if rows[1].Usage == nil || rows[1].Usage.Input == nil || *rows[1].Usage.Input != input {
+		t.Fatal("lost usage after restart")
+	}
+	file, err = os.ReadFile(h.path("desk"))
+	if err != nil || strings.Contains(string(file), "private transcript") {
+		t.Fatal("unexpected transcript", err)
 	}
 	handler := hubWithHistory(admin, keys, h)
 	for token, want := range map[string]int{admin: 200, key: 401, "": 401} {

@@ -41,7 +41,14 @@ func (r *runOptions) valid(tool string) bool {
 	return false
 }
 
+// Absent measurements stay distinct from a reported zero.
+type runUsage struct {
+	Input, Output, Cached, CacheWrite *int64   `json:",omitempty"`
+	USD                               *float64 `json:",omitempty"`
+}
+
 type Session struct {
+	Usage                     *runUsage   `json:",omitempty"`
 	Columns                   int         `json:",omitempty"`
 	Grouped                   bool        `json:",omitempty"`
 	ControlError              string      `json:",omitempty"`
