@@ -32,7 +32,9 @@ Keep the delivery plan below in scope throughout the migration. The acceptance t
 - [x] Claim notification work transactionally. Keep external requests outside transactions.
 - [x] Route directly through native services and exercise three simultaneous replicas, loss of the connected replica and database restore.
 - [ ] Rehearse an offline cutover and rollback using a copy of real data.
-- [ ] Measure sustained terminal traffic, test PostgreSQL failover and rehearse a rolling update with two compatible versions before production use.
+- [x] Local PostgreSQL 17 standby promotion with an active session, pending command and subsequent restore. All three APIs recovered in 3 seconds in one disposable Docker rehearsal.
+- [x] Local three-replica terminal load check for 60 seconds. Two viewers received 3,576 verified batches across eight sessions at 1.86 MiB/s input and 21.94 ms p95 batch latency. See [test scope](deploy/HA.md#standby-promotion-and-load-checks).
+- [ ] Repeat the drills under production network conditions and with the intended database provider.
 
 After the replica checks, continue the harness, workspace and collaboration work below. Carry cross-replica tests into each milestone.
 

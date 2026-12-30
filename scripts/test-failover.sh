@@ -9,7 +9,7 @@ client_pid=
 cleanup() {
   if [[ $? -ne 0 ]];then for n in a b c d restored;do docker logs "$group-$n" 2>/dev/null || true;done;fi
   if [[ -n $client_pid ]]; then kill "$client_pid" 2>/dev/null || true; wait "$client_pid" || true; fi
-  for n in a b c d restored db; do docker rm -fv "$group-$n" >/dev/null 2>&1 || true; done
+  for n in a b c d restored standby db; do docker rm -fv "$group-$n" >/dev/null 2>&1 || true; done
   docker network rm "$group" >/dev/null 2>&1 || true
   rm -rf "$tmp"
 }
@@ -30,6 +30,11 @@ wait_for db_ready
 docker exec "$group-db" createdb -U postgres concurrency
 SYNAXIS_TEST_POSTGRES="postgres://postgres:test-only@$(docker port "$group-db" 5432/tcp | head -1)/concurrency?sslmode=disable" \
  go test -race -count=1 -run '^TestSharedReplicas$' .
+if [[ -n ${SYNAXIS_LOAD_DURATION:-} ]];then
+ docker exec "$group-db" createdb -U postgres loadtest
+ SYNAXIS_LOAD_POSTGRES="postgres://postgres:test-only@$(docker port "$group-db" 5432/tcp | head -1)/loadtest?sslmode=disable" \
+  go test -timeout 35m -v -count=1 -run '^TestTerminalLoad$' .
+fi
 export SYNAXIS_DATABASE_URL="postgres://postgres:test-only@db/postgres?sslmode=disable&connect_timeout=4"
 mkdir -p "$tmp/seed"
 printf '%s' '[{"ID":"old","Tool":"Codex","Profile":"default","Status":"exited","FirstSeen":"2025-01-01T00:00:00Z","Ended":"2025-01-01T00:01:00Z"}]' > "$tmp/seed/desk.json"
@@ -98,6 +103,34 @@ if [[ "$initial" != "$image" ]];then
   echo "All three API replicas running $version"
  done
  url=$(endpoint c)
+fi
+if [[ ${SYNAXIS_TEST_PROMOTION:-0} == 1 ]];then
+ # The primary and standby use disposable anonymous volumes on a private network.
+ docker exec "$group-db" sh -ec 'echo "host replication postgres all scram-sha-256" >> "$PGDATA/pg_hba.conf"'
+ docker exec "$group-db" psql -U postgres -Atc 'SELECT pg_reload_conf()' >/dev/null
+ docker run -d --name "$group-standby" --network "$group" --user postgres -e PGPASSWORD=test-only \
+   postgres:17-alpine sh -ec 'chmod 700 "$PGDATA"
+   pg_basebackup -h db -U postgres -D "$PGDATA" -R -X stream -c fast
+   exec postgres -D "$PGDATA"' >/dev/null
+ position=$(docker exec "$group-db" psql -U postgres -Atc 'SELECT pg_current_wal_flush_lsn()')
+ caught_up(){
+  docker exec "$group-standby" psql -U postgres -Atc "SELECT pg_is_in_recovery() AND pg_last_wal_replay_lsn() >= '$position'::pg_lsn" | grep -qx t
+ }
+ wait_for caught_up || { docker logs "$group-standby";exit 1; }
+ started=$SECONDS
+ docker rm -fv "$group-db" >/dev/null
+ docker exec "$group-standby" psql -U postgres -Atc 'SELECT pg_promote(true,15)' |grep -qx t
+ docker network disconnect "$group" "$group-standby"
+ docker rename "$group-standby" "$group-db"
+ docker network connect --alias db "$group" "$group-db"
+ for slot in a b c;do
+  url=$(endpoint "$slot")
+  wait_for ready
+  wait_for online
+  wait_for running
+  api tasks -d '{"Action":"list"}' |grep -q 'Persist this task'
+ done
+ echo "PASS: standby promoted and all APIs serving the original session in $((SECONDS-started))s"
 fi
 docker kill "$group-b" >/dev/null
 ready

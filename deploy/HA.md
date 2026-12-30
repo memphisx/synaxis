@@ -81,3 +81,16 @@ SYNAXIS_TEST_ROLLING=1 scripts/test-failover.sh CANDIDATE_IMAGE BASELINE_IMAGE
 The script starts three baseline servers, upgrades them one at a time, rolls back and upgrades again. It checks a surviving endpoint during each replacement and checks the session, task and history through each replacement. A command queued before the rollout must still arrive after the final upgrade. The regular failure and restore checks follow.
 
 This covers common operations across versions on one host. Keep new features disabled during a mixed rollout. Older writers may drop fields they do not understand. Test host loss, routing, database failover and the exact release images separately.
+
+### Standby promotion and load checks
+
+Use a local Docker daemon with space for two disposable PostgreSQL clusters. Both drills use the script's isolated network and temporary databases.
+
+```sh
+SYNAXIS_TEST_PROMOTION=1 scripts/test-failover.sh IMAGE
+SYNAXIS_LOAD_DURATION=60s scripts/test-failover.sh IMAGE
+```
+
+Promotion starts a streaming standby from a physical base backup and waits for it to replay a known WAL position after the task and pending command have been written. The script removes its disposable primary, promotes the standby and moves the test DNS alias. It measures whole seconds until all three APIs report the worker and original session again. The subsequent command, acknowledgement and restore checks run on the promoted database. Cached live frames must refill and operators may need to sign in again. A lagging standby can lose later writes. Test the intended provider's promotion and fencing separately.
+
+The load check runs the local Go code with three independent control planes in one test process. It sends 4 KiB per session across eight sessions per batch and waits for both WebSocket viewers on separate replicas before sending another batch. It checks every offset and byte and reports throughput and batch latency. Choose a duration from 1s to 30m. This measures a closed-loop workload without browser rendering or real network delays.
