@@ -168,6 +168,14 @@ After a successful structured turn, send a follow-up from Chat if the client rec
 
 Chat shows retained turns together. Terminal and History show each turn separately. Only the latest resumable turn accepts a follow-up. The browser keeps the last 30 submitted structured prompts in tab memory. Refreshing clears them. Eviction removes a continuation link. By default restarting the client removes all links. Provider CLIs may store conversations in their own profile directories.
 
+### Claude Code permission cards
+
+Enable **Review Claude permission requests** for a structured Claude Code launch. Synaxis supplies a per-run [PermissionRequest hook](https://code.claude.com/docs/en/hooks#permissionrequest) via the CLI settings flag. When Claude invokes it, open **Sessions** or **Approvals**, review the tool name, working directory and full argument JSON, then choose **Allow once** or **Deny**. The choice is scoped to the request and session. The hook denies invalid or overlapping requests and unanswered requests time out after four minutes. No persistent permission rules are created.
+
+Use this only on trusted connections. Arguments can include sensitive file contents and commands. Connected operators receive the live request. The history record retains up to 32 observed decisions per session with tool, outcome and timestamp, excluding the request arguments. A connection outage can prevent a decision reaching the client. Check the session before repeating an action.
+
+Provider configuration and CLI version determine which requests generate hooks. Already permitted tools may run without review, and other prompts may still require Terminal. The cards are an optional interaction channel, not a sandbox. Synaxis does not change the provider's permission mode.
+
 ### Optional conversation recovery
 
 For a dedicated client, set `SYNAXIS_RESUME_KEY_FILE` to the absolute path of a private file containing a separate 32-byte random key as 64 hexadecimal characters. Create it once in an existing private directory and keep a backup separate from the state. Keep the same path when installing the user service.

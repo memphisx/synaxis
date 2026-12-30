@@ -9,6 +9,7 @@ import SessionHistory from './History.vue'
 import LimitEditor from './LimitEditor.vue'
 import SessionUsage from './SessionUsage.vue'
 import { recordUsage } from './resources.js'
+import PermissionCard from './PermissionCard.vue'
 import SessionChat from './SessionChat.vue'
 import Overview from './Overview.vue'
 import Activity from './Activity.vue'
@@ -165,6 +166,7 @@ async function inspectTask(task, launch) {
     document.querySelector('.session-panel').scrollIntoView()
   }
 }
+const reviewTools = ref(false)
 const oneShot = ref(false),
   prompt = ref(''),
   model = ref(''),
@@ -186,6 +188,7 @@ const validRun = computed(
           new TextEncoder().encode(prompt.value).length <= 4096))),
 )
 function resetRun() {
+  reviewTools.value = false
   oneShot.value = false
   prompt.value = ''
   model.value = ''
@@ -400,6 +403,10 @@ function send(Action, Input = '', Adjustment) {
       Action === 'start' && oneShot.value
         ? {
             Model: model.value,
+            Review:
+              reviewTools.value &&
+              tool.value === 'Claude Code' &&
+              !!node.value.CanReview,
             Effort:
               effort.value === 'Default' || tool.value === 'Hermes'
                 ? ''
@@ -518,6 +525,13 @@ function receive(data) {
       Notify.create(n.Name + (n.Online ? ' reconnected' : ' went offline'))
     for (const s of n.Sessions || []) {
       const prior = old?.Sessions?.find((o) => o.ID === s.ID)
+      if (s.Permission && prior?.Permission?.ID !== s.Permission.ID) {
+        Notify.create({
+          message: n.Name + ' · Tool permission requested',
+          actions: [{ label: 'Review', handler: () => navigate('Approvals') }],
+        })
+        if (preferences.tasks) backgroundAlert()
+      }
       if (
         preferences.quiet &&
         n.Activity?.[s.ID]?.Attention &&
@@ -877,6 +891,17 @@ watch(
                 v-model="effort"
                 :options="['Default', 'low', 'medium', 'high']"
               />
+              <template v-if="tool === 'Claude Code' && node.CanReview">
+                <q-toggle
+                  v-model="reviewTools"
+                  label="Review Claude permission requests"
+                />
+                <p v-if="reviewTools" class="text-caption">
+                  Claude Code hooks send tool arguments to connected operators.
+                  Review requests within four minutes. Existing provider
+                  permissions still apply.
+                </p>
+              </template>
               <div class="text-caption">
                 The client passes this prompt as a command argument. Provider
                 charges may apply.
@@ -1075,6 +1100,14 @@ watch(
                 />
               </div>
             </div>
+            <PermissionCard
+              v-if="job?.Permission"
+              :key="job.Permission.ID"
+              :session="job"
+              :client="name"
+              :online="online(node)"
+              :api="api"
+            />
             <div class="console" ref="screen" v-show="job && !chat"></div>
             <SessionChat
               v-if="chat && conversation"
@@ -1107,6 +1140,10 @@ watch(
         </section>
         <section class="details" v-if="job">
           <h2>Session details</h2>
+          <p v-if="job.LastPermission">
+            Last permission · {{ job.LastPermission.Tool }} ·
+            {{ job.LastPermission.Decision }}
+          </p>
           <p v-if="node.RecoveryError" role="alert" class="text-negative">
             Client could not save conversation recovery data.
           </p>

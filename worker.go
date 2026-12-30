@@ -22,6 +22,7 @@ import (
 )
 
 type proc struct {
+	permissionReply           chan string
 	saved                     time.Time
 	thread                    string
 	cpuOver, memOver, missing int
@@ -86,6 +87,8 @@ func (a *agent) apply(c Command) {
 		}
 		if p.Status == "running" {
 			switch c.Action {
+			case "permission":
+				p.decide(c)
 			case "input":
 				select {
 				case p.input <- c.Input:
@@ -196,8 +199,20 @@ func (a *agent) apply(c Command) {
 			return
 		}
 	}
+	var closeHook func()
+	if c.OneShot != nil && c.OneShot.Review {
+		closeHook, err = a.attachPermissionHook(cmd, p)
+		if err != nil {
+			releaseGroup(group)
+			p.Output = []byte("Permission bridge unavailable.")
+			return
+		}
+	}
 	tty, err := terminal(cmd)
 	if err != nil {
+		if closeHook != nil {
+			closeHook()
+		}
 		releaseGroup(group)
 		p.Output = []byte(err.Error())
 		return
@@ -246,6 +261,9 @@ func (a *agent) apply(c Command) {
 		}
 		tty.Close()
 		err := cmd.Wait()
+		if closeHook != nil {
+			closeHook()
+		}
 		usage.totals.EstimatedUSD = hermesCost(costDir)
 		defer releaseGroup(group)
 		a.Lock()
@@ -450,7 +468,7 @@ func worker(name, server, key string, shell bool) {
 	if err := a.restore(); err != nil {
 		log.Fatal(err)
 	}
-	rep := Report{Node: Node{Recovery: a.recovery != nil, CanEditProfiles: true, CanBrowse: a.workspaceRoot != "", HermesStream: a.hermes.stream, CanCheckProfile: true, CanAdjust: true, CanRunOnce: true, CanSetWorkDir: true, Name: name, Tools: a.tools, TaskTools: taskTools, LimitMode: a.mode}, Instance: rand.Text()}
+	rep := Report{Node: Node{CanReview: true, Recovery: a.recovery != nil, CanEditProfiles: true, CanBrowse: a.workspaceRoot != "", HermesStream: a.hermes.stream, CanCheckProfile: true, CanAdjust: true, CanRunOnce: true, CanSetWorkDir: true, Name: name, Tools: a.tools, TaskTools: taskTools, LimitMode: a.mode}, Instance: rand.Text()}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	go a.monitor(ctx)

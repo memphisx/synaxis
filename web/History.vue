@@ -148,6 +148,13 @@ function canRepeat(row) {
             :row="r"
             @saved="$emit('refresh')"
           />
+          <details v-if="r.Permissions?.length">
+            <summary>Tool permission history</summary>
+            <p v-for="d in r.Permissions" :key="d.At">
+              {{ d.Tool }} · {{ d.Decision }} ·
+              {{ new Date(d.At).toLocaleString() }}
+            </p>
+          </details>
           <p v-if="r.Usage">{{ usageSummary([r]).text }}</p>
           <p v-if="r.WorkDir">{{ r.WorkDir }}</p>
           <p>

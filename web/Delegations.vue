@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed, watch, nextTick } from 'vue'
 import { preferences, backgroundAlert } from './preferences.js'
+import PermissionCard from './PermissionCard.vue'
 import Projects from './Projects.vue'
 import Factory from './Factory.vue'
 import { inboxItems } from './inbox.js'
@@ -58,6 +59,11 @@ const pending = computed(
 const filter = ref('All'),
   search = ref(''),
   unread = ref(false)
+const requests = computed(() =>
+  Object.values(props.nodes).flatMap((n) =>
+    (n.Sessions || []).filter((s) => s.Permission).map((s) => ({ n, s })),
+  ),
+)
 const approvals = computed(() => props.page === 'Approvals')
 const decided = ref(false)
 const actionable = (t) => ['question', 'pending', 'review'].includes(t.Status)
@@ -458,6 +464,16 @@ async function change(Action, ID, SessionID) {
         the requesting agent. Never include credentials.
       </p>
       <q-toggle v-model="decided" label="Decision history" />
+      <template v-if="!decided">
+        <PermissionCard
+          v-for="{ n, s } in requests"
+          :key="s.Permission.ID"
+          :session="s"
+          :client="n.Name"
+          :online="connected && n.Online"
+          :api="api"
+        />
+      </template>
     </template>
     <Factory
       v-if="page === 'Factory'"
@@ -619,7 +635,14 @@ async function change(Action, ID, SessionID) {
       does not stop running processes.
     </p>
     <div class="task-list">
-      <p v-if="!visible.length && !error" class="empty">
+      <p
+        v-if="
+          !visible.length &&
+          !error &&
+          !(approvals && !decided && requests.length)
+        "
+        class="empty"
+      >
         {{
           approvals
             ? decided

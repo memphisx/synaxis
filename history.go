@@ -18,11 +18,12 @@ const historyLimit = 250
 // Only lifecycle metadata and numeric usage crosses the storage boundary. Never serialize Report
 // or Session directly: both can contain sensitive terminal data.
 type record struct {
-	Label                     *sessionLabel `json:",omitempty"`
-	Model                     string        `json:",omitempty"`
-	Usage                     *runUsage     `json:",omitempty"`
-	WorkDir                   string        `json:",omitempty"`
-	Activity                  *activity     `json:",omitempty"`
+	Permissions               *[]permissionDecision `json:",omitempty"`
+	Label                     *sessionLabel         `json:",omitempty"`
+	Model                     string                `json:",omitempty"`
+	Usage                     *runUsage             `json:",omitempty"`
+	WorkDir                   string                `json:",omitempty"`
+	Activity                  *activity             `json:",omitempty"`
 	Limits                    Limits
 	Alert                     string     `json:",omitempty"`
 	Attempts                  int        `json:",omitempty"`
@@ -116,11 +117,25 @@ func (h *history) observe(name string, sessions []*Session, now time.Time) error
 				if reflect.DeepEqual(r.Usage, prev.Usage) {
 					r.Usage = prev.Usage
 				}
+				r.Permissions = prev.Permissions
 				r.Label = prev.Label
 				r.Activity = prev.Activity
 				r.FirstSeen = prev.FirstSeen
 				r.Ended = prev.Ended
 				break
+			}
+		}
+		if d := s.LastPermission; d != nil {
+			var entries []permissionDecision
+			if r.Permissions != nil {
+				entries = *r.Permissions
+			}
+			if len(entries) == 0 || entries[len(entries)-1] != *d {
+				entries = append(slices.Clone(entries), *d)
+				if len(entries) > 32 {
+					entries = entries[len(entries)-32:]
+				}
+				r.Permissions = &entries
 			}
 		}
 		if r.Status == "running" {
@@ -161,7 +176,7 @@ func (h *history) observe(name string, sessions []*Session, now time.Time) error
 
 func sameLifecycle(a, b []*Session) bool {
 	return slices.EqualFunc(a, b, func(x, y *Session) bool {
-		return reflect.DeepEqual(x.Usage, y.Usage) && x.Limits == y.Limits && x.ID == y.ID && x.Status == y.Status && x.Profile == y.Profile && x.Tool == y.Tool
+		return reflect.DeepEqual(x.LastPermission, y.LastPermission) && reflect.DeepEqual(x.Usage, y.Usage) && x.Limits == y.Limits && x.ID == y.ID && x.Status == y.Status && x.Profile == y.Profile && x.Tool == y.Tool
 	})
 }
 

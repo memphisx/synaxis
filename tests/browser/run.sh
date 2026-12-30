@@ -53,7 +53,18 @@ echo '{"type":"tool_result","name":"read_file","output":"sample"}'
 echo "{\"type\":\"text\",\"text\":\"$reply\"}"
 echo "{\"type\":\"result\",\"session_id\":\"20261230_120000_ab1234\",\"text\":\"$reply\",\"exit_code\":0,\"tokens\":{\"input\":5,\"output\":3}}"
 FAKE
-chmod +x "$tmp/codex" "$tmp/hermes"
+cat >"$tmp/claude" <<'FAKE'
+#!/bin/sh
+if [ "$1" = --version ];then echo "Claude Code 2.0.0";exit 0;fi
+test "$1" = --settings || exit 1
+case "$2" in *PermissionRequest*) ;; *) exit 2;; esac
+decision=$(echo '{"hook_event_name":"PermissionRequest","tool_name":"Bash","tool_input":{"command":"go test ./..."},"cwd":"/project"}' | native -permission-hook)
+case "$decision" in *'"behavior":"allow"'*) ;; *) exit 3;; esac
+decision=$(echo '{"hook_event_name":"PermissionRequest","tool_name":"Edit","tool_input":{"file_path":"README.md"},"cwd":"/project"}' | native -permission-hook)
+case "$decision" in *'"behavior":"deny"'*) ;; *) exit 4;; esac
+echo '{"type":"result","result":"Decisions received","session_id":"01912345-aaaa-4444-bbbb-123456789012"}'
+FAKE
+chmod +x "$tmp/codex" "$tmp/hermes" "$tmp/claude"
 "$tmp/native" -listen 127.0.0.1:29319 &
 server=$!
 for _ in {1..40};do

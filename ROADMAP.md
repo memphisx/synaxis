@@ -33,7 +33,8 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [x] Search retained chat, export matching messages, copy messages and code, reuse drafts and edit prompts as new runs.
 - [ ] Live answers across all providers, reasoning summaries where exposed, file cards, diffs, retry, attachments and context usage.
 - [x] Central review of MCP questions, multiple-choice answers, proposals, results and operator decisions.
-- [ ] Provider approval cards for commands, file changes, choices and text questions. Add history, notifications and policies. Preserve interactive fallback.
+- [x] Opt-in Claude Code permission cards, single-use decisions, notification and limited decision history, verified with a fixture.
+- [ ] Validate live provider hooks, add Codex and Hermes permission integrations where supported, provider questions and scoped policies. Preserve interactive fallback.
 
 ### Profiles and workspaces
 - [x] Create, rename, archive and restore client-local profiles.

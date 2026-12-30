@@ -21,13 +21,19 @@ func validWorkspace(dir string) bool {
 }
 
 // A nil OneShot keeps the existing interactive terminal contract.
-type runOptions struct{ Model, Effort string }
+type runOptions struct {
+	Model, Effort string
+	Review        bool `json:",omitempty"`
+}
 
 var modelID = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._:/+-]{0,127}$`)
 
 func (r *runOptions) valid(tool string) bool {
 	if r == nil {
 		return true
+	}
+	if r.Review && tool != "Claude Code" {
+		return false
 	}
 	if r.Model != "" && !modelID.MatchString(r.Model) {
 		return false
@@ -48,17 +54,27 @@ type runUsage struct {
 	USD                               *float64 `json:",omitempty"`
 }
 
+type permissionRequest struct {
+	ID, Tool, Input, CWD string
+	Expires              time.Time
+}
+type permissionDecision struct {
+	Tool, Decision string
+	At             time.Time
+}
 type Session struct {
-	Recovered                 bool        `json:",omitempty"`
-	HermesStream              bool        `json:",omitempty"`
-	Parent                    string      `json:",omitempty"`
-	CanContinue               bool        `json:",omitempty"`
-	Usage                     *runUsage   `json:",omitempty"`
-	Columns                   int         `json:",omitempty"`
-	Grouped                   bool        `json:",omitempty"`
-	ControlError              string      `json:",omitempty"`
-	OneShot                   *runOptions `json:",omitempty"`
-	WorkDir                   string      `json:",omitempty"`
+	Permission                *permissionRequest  `json:",omitempty"`
+	LastPermission            *permissionDecision `json:",omitempty"`
+	Recovered                 bool                `json:",omitempty"`
+	HermesStream              bool                `json:",omitempty"`
+	Parent                    string              `json:",omitempty"`
+	CanContinue               bool                `json:",omitempty"`
+	Usage                     *runUsage           `json:",omitempty"`
+	Columns                   int                 `json:",omitempty"`
+	Grouped                   bool                `json:",omitempty"`
+	ControlError              string              `json:",omitempty"`
+	OneShot                   *runOptions         `json:",omitempty"`
+	WorkDir                   string              `json:",omitempty"`
 	Limits                    Limits
 	Alert                     string `json:"-"`
 	ID, Tool, Profile, Status string
@@ -94,6 +110,7 @@ type workspacePage struct {
 }
 type profileResult struct{ Request, Error string }
 type Node struct {
+	CanReview       bool                     `json:",omitempty"`
 	Recovery        bool                     `json:",omitempty"`
 	RecoveryError   bool                     `json:",omitempty"`
 	Labels          map[string]*sessionLabel `json:",omitempty"`
@@ -143,6 +160,7 @@ func (c Command) validProfileEdit() bool {
 }
 
 type Command struct {
+	RequestID                              string        `json:",omitempty"`
 	Label                                  *sessionLabel `json:",omitempty"`
 	Operation                              string        `json:",omitempty"`
 	NewName                                string        `json:",omitempty"`
@@ -470,7 +488,7 @@ func hubWithBoard(admin string, keys map[string]string, h *history, b *board) ht
 					return
 				}
 			}
-			if c.OneShot != nil && (!p.CanRunOnce || !c.OneShot.valid(c.Tool) || !p.supportsTask(c.Tool) || (c.TaskID == "" && !validInstruction(c.Input))) {
+			if c.OneShot != nil && (!p.CanRunOnce || (c.OneShot.Review && !p.CanReview) || !c.OneShot.valid(c.Tool) || !p.supportsTask(c.Tool) || (c.TaskID == "" && !validInstruction(c.Input))) {
 				http.Error(w, "Invalid or unsupported one-shot run", 400)
 				return
 			}
@@ -500,6 +518,14 @@ func hubWithBoard(admin string, keys map[string]string, h *history, b *board) ht
 					return
 				}
 			}
+		case "permission":
+			if !p.CanReview || (c.Input != "allow" && c.Input != "deny") || !slices.ContainsFunc(p.Sessions, func(s *Session) bool {
+				return s.ID == c.ID && s.Status == "running" && s.Permission != nil && s.Permission.ID == c.RequestID && time.Now().Before(s.Permission.Expires)
+			}) || slices.ContainsFunc(p.queue, func(q Command) bool { return q.Action == "permission" && q.RequestID == c.RequestID }) {
+				w.WriteHeader(409)
+				return
+			}
+			c = Command{Node: c.Node, Action: c.Action, ID: c.ID, RequestID: c.RequestID, Input: c.Input}
 		case "browse":
 			if !p.CanBrowse || len(c.WorkDir) > 4096 || !valid.MatchString(c.ID) {
 				w.WriteHeader(400)
