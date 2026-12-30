@@ -1,4 +1,5 @@
 <script setup>
+import OperatorMembers from './OperatorMembers.vue'
 import { routes } from './notificationRoutes.js'
 import { validSchedule } from './quietHours.js'
 import PhoneLink from './PhoneLink.vue'
@@ -8,7 +9,7 @@ import {
   notificationsAvailable,
   toggleNotifications,
 } from './preferences.js'
-defineProps({ view: String, pushover: Boolean })
+defineProps({ ownerToken: String, view: String, pushover: Boolean })
 defineEmits(['view'])
 async function background(enabled) {
   await toggleNotifications(enabled)
@@ -19,6 +20,7 @@ async function background(enabled) {
 <template>
   <div class="settings-page">
     <h1>Settings</h1>
+    <OperatorMembers v-if="ownerToken" :token="ownerToken" />
     <section>
       <small>APPEARANCE</small>
       <q-select

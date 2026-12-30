@@ -15,6 +15,7 @@ import (
 )
 
 type decision struct {
+	By     string `json:",omitempty"`
 	Action string
 	At     time.Time
 }
@@ -168,6 +169,7 @@ func (b *board) handle(w http.ResponseWriter, r *http.Request, actor, key string
 		for _, t := range b.tasks {
 			if actor == "" || (t.Schedule == nil && t.Supervisor == nil && (actor == t.From || (actor == t.To && t.Status != "blocked" && t.Status != "pending" && t.Status != "rejected"))) {
 				if actor != "" {
+					t.Decisions = publicDecisions(t.Decisions)
 					t.Assignment = nil
 					t.Previous = nil
 					t.OlderAttempts = 0
@@ -399,7 +401,8 @@ func (b *board) handle(w http.ResponseWriter, r *http.Request, actor, key string
 			return
 		}
 		if actor == "" && slices.Contains([]string{"approve", "reject", "answer", "publish"}, q.Action) {
-			t.Decisions = append(slices.Clone(t.Decisions), decision{Action: q.Action, At: now})
+			by, _ := r.Context().Value(reviewerContext{}).(string)
+			t.Decisions = append(slices.Clone(t.Decisions), decision{Action: q.Action, At: now, By: by})
 		}
 		t.Updated = now
 		updated = *t
@@ -412,6 +415,7 @@ func (b *board) handle(w http.ResponseWriter, r *http.Request, actor, key string
 		return
 	}
 	if actor != "" {
+		updated.Decisions = publicDecisions(updated.Decisions)
 		updated.Assignment = nil
 		updated.Previous = nil
 		updated.OlderAttempts = 0
@@ -557,4 +561,12 @@ func directory(keys map[string]string, peers map[string]*peer, actor string, now
 	}
 	sort.Slice(result.Agents, func(i, j int) bool { return result.Agents[i].Client < result.Agents[j].Client })
 	return result
+}
+
+func publicDecisions(src []decision) []decision {
+	out := slices.Clone(src)
+	for i := range out {
+		out[i].By = ""
+	}
+	return out
 }

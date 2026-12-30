@@ -23,6 +23,7 @@ import (
 )
 
 type operatorAccount struct {
+	Members    []member `json:",omitempty"`
 	Username   string
 	Salt       string
 	Hash       []byte
@@ -34,6 +35,7 @@ func (u operatorAccount) derive(password string) ([]byte, error) {
 }
 
 type accounts struct {
+	editMu   sync.Mutex
 	db       *sql.DB
 	path     string
 	legacy   string
@@ -158,10 +160,13 @@ func (a *accounts) create(ctx context.Context, u operatorAccount) (bool, error) 
 
 const sessionLifetime = 12 * time.Hour
 
-func (a *accounts) issue(ctx context.Context) (string, error) {
+func (a *accounts) issue(ctx context.Context, memberID string) (string, error) {
 	raw := make([]byte, 32)
 	rand.Read(raw)
 	token := base64.RawURLEncoding.EncodeToString(raw)
+	if memberID != "" {
+		token = memberID + "." + token
+	}
 	digest := sha256.Sum256([]byte(token))
 	if a.db != nil {
 		_, err := a.db.ExecContext(ctx, `WITH cleanup AS (DELETE FROM synaxis_logins WHERE expires<=now())
@@ -181,7 +186,7 @@ func (a *accounts) issue(ctx context.Context) (string, error) {
 }
 
 func (a *accounts) session(ctx context.Context, token string, revoke bool) bool {
-	if len(token) != 43 {
+	if len(token) != 43 && (len(token) > 128 || !strings.Contains(token, ".")) {
 		return false
 	}
 	digest := sha256.Sum256([]byte(token))
@@ -206,6 +211,7 @@ type accountContext struct{}
 
 func (a *accounts) routes(next http.Handler, internal string) http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("/auth/members", a.manage(internal))
 	mux.HandleFunc("GET /auth/status", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Content-Type", "application/json")
@@ -230,8 +236,17 @@ func (a *accounts) routes(next http.Handler, internal string) http.Handler {
 			r = r.WithContext(context.WithValue(r.Context(), accountContext{}, a))
 		case "/tasks", "/history", "/api":
 			if !authorized(r, internal) {
-				if token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok && a.session(r.Context(), token, false) {
-					r = r.Clone(r.Context())
+				if token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok {
+					role, username := a.identity(r.Context(), token)
+					if role == "" {
+						w.WriteHeader(401)
+						return
+					}
+					if !restrictRequest(r, role) {
+						w.WriteHeader(403)
+						return
+					}
+					r = r.Clone(context.WithValue(r.Context(), reviewerContext{}, username))
 					r.Header.Set("Authorization", "Bearer "+internal)
 				}
 			}
@@ -261,6 +276,7 @@ func (a *accounts) authenticate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
+	memberID, role := "", "owner"
 	setup := r.URL.Path == "/auth/setup"
 	if setup && a.legacy != "" && !authorized(r, a.legacy) {
 		w.WriteHeader(401)
@@ -307,16 +323,27 @@ func (a *accounts) authenticate(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(409)
 			return
 		}
+		for _, m := range u.Members {
+			if m.Username == input.Username {
+				if m.ID == "" || (m.Role != "viewer" && m.Role != "reviewer") {
+					w.WriteHeader(401)
+					return
+				}
+				memberID, role = m.ID, m.Role
+				u = &operatorAccount{Username: m.Username, Hash: m.Hash, Salt: m.Salt, Iterations: 600000}
+				break
+			}
+		}
 		hash, err := u.derive(input.Password)
 		if err != nil || subtle.ConstantTimeCompare(hash, u.Hash) != 1 || input.Username != u.Username {
 			w.WriteHeader(401)
 			return
 		}
 	}
-	token, err := a.issue(ctx)
+	token, err := a.issue(ctx, memberID)
 	if err != nil {
 		w.WriteHeader(503)
 		return
 	}
-	json.NewEncoder(w).Encode(map[string]string{"token": token})
+	json.NewEncoder(w).Encode(map[string]string{"token": token, "role": role})
 }

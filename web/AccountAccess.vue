@@ -79,7 +79,7 @@ async function submit() {
     const result = await response.json()
     if (!result.token) throw Error()
     password.value = confirm.value = operator.value = ''
-    emit('connect', result.token)
+    emit('connect', result.token, result.role)
   } catch {
     problem.value = 'Could not reach the control plane. Try again.'
   } finally {

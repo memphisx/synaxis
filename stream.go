@@ -70,7 +70,7 @@ func dashboard(w http.ResponseWriter, r *http.Request, admin string, snapshot fu
 	var recheck time.Time
 	readErr := c.ReadJSON(&key)
 	if readErr != nil || len(admin) < 24 || subtle.ConstantTimeCompare([]byte(key), []byte(admin)) != 1 {
-		if readErr == nil && accounts != nil && accounts.session(r.Context(), key, false) {
+		if readErr == nil && accounts != nil && accounts.role(r.Context(), key) != "" {
 			recheck = time.Now().Add(10 * time.Second)
 		} else {
 			c.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(4001, "Unauthorized"), time.Now().Add(time.Second))
@@ -85,7 +85,7 @@ func dashboard(w http.ResponseWriter, r *http.Request, admin string, snapshot fu
 	seen := cursors{}
 	for {
 		if !recheck.IsZero() && time.Now().After(recheck) {
-			if !accounts.session(r.Context(), key, false) {
+			if accounts.role(r.Context(), key) == "" {
 				c.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(4001, "Session expired"), time.Now().Add(time.Second))
 				return
 			}

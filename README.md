@@ -12,9 +12,13 @@ For Kubernetes, see the [installation and upgrade guide](deploy/KUBERNETES.md) a
 
 ## First sign-in
 
-Open Synaxis and create your operator account with a username and a password of at least 12 characters. **The first successful setup gets control of all clients.** Keep access restricted to the person performing setup until it finishes. Only one account can be created. New installations need no operator key. Worker registration uses separate client keys and can be configured later.
+Open Synaxis and create your operator account with a username and a password of at least 12 characters. **The first successful setup gets control of all clients.** Keep access restricted to the person performing setup until it finishes. Setup creates a single owner. New installations need no operator key. Worker registration uses separate client keys and can be configured later.
 
 Sign in with your username and password on subsequent visits. The browser keeps its session token in memory. Sign out to revoke it. Sessions expire after 12 hours. The standalone server stores the salted password hash in `.operator.json` in its history volume. PostgreSQL replicas share the account and active sign-ins. Keep the account store in backups.
+
+In **Settings → Operator access**, the owner can add up to 32 named accounts. Viewers can see all dashboard data, including terminal output, project notes and Git previews. Reviewers can also approve or reject pending tasks and decline questions. Approval can release work to an MCP client. Only the owner can edit instructions, run commands, manage accounts or answer tool permission requests. Share access only with people trusted to see the entire workspace.
+
+Removing an account blocks subsequent requests and disconnects active dashboard streams on their next authorization check. Existing local exports and browser data remain. To change a member’s role or password, remove and recreate that member. Finish upgrading every replica before using scoped accounts.
 
 **Upgrading a key-based installation** · Keep the existing `SYNAXIS_ADMIN` or `SYNAXIS_ADMIN_FILE` configuration. Enter the old key once to authorize creating your account. **Use operator key** remains available for legacy access while configured. After verifying password sign-in, remove that setting to disable key access. For PostgreSQL, follow the [cluster key transition](deploy/HA.md) first. An existing deployment without an account must retain its original admin setting during setup.
 

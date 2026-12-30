@@ -508,7 +508,9 @@ watch(
     }
   },
 )
-function signIn(token) {
+const accessRole = ref('owner')
+function signIn(token, role = 'owner') {
+  accessRole.value = role
   if (connecting) return
   key.value = token
   connect()
@@ -547,6 +549,8 @@ let terminal,
   queue = Promise.resolve(),
   connecting = false
 async function api(command) {
+  if (accessRole.value !== 'owner')
+    throw Error('This action requires the owner account.')
   const res = await fetch('/api', {
     headers: { Authorization: 'Bearer ' + key.value },
     method: 'POST',
@@ -984,6 +988,7 @@ watch(
     />
     <header>
       <template v-if="nodes">
+        <strong v-if="accessRole !== 'owner'">{{ accessRole }}</strong>
         <div class="crumb">
           Workspace <span> / </span> <strong>{{ page }}</strong>
         </div>
@@ -1034,6 +1039,7 @@ watch(
     />
     <main v-if="nodes" v-show="page !== 'Overview'">
       <Settings
+        :owner-token="accessRole === 'owner' ? key : undefined"
         v-if="page === 'Settings'"
         :view="view"
         @view="switchView"
@@ -1753,6 +1759,7 @@ watch(
         :rows="rows"
         :history-error="historyError"
         :history-ready="historyReady"
+        :role="accessRole"
         :operator-key="key"
         :connected="connected"
         :nodes="nodes"

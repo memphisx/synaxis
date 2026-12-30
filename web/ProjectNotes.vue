@@ -247,7 +247,8 @@ const decisions = computed(() =>
               publish: 'Result published',
             }[d.Action] || d.Action
           }}
-          · {{ new Date(d.At).toLocaleString() }}
+          · {{ new Date(d.At).toLocaleString()
+          }}<span v-if="d.By"> · by {{ d.By }}</span>
         </div>
       </li>
     </ol>

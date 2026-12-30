@@ -61,6 +61,7 @@ func checkFirstSetup(t *testing.T, a, b *accounts) {
 			t.Fatal("operator token scope")
 		}
 	}
+	checkScopedAccounts(t, handlers, login.Token)
 	if accountRequest(handlers[1], "/auth/logout", login.Token, "").Code != 204 || accountRequest(handlers[0], "/tasks", login.Token, "").Code != 401 {
 		t.Fatal("logout failed")
 	}
@@ -109,5 +110,43 @@ func TestKeyProtectedUpgrade(t *testing.T) {
 	}
 	if err := newAccounts(nil, dir, "").prepare(t.Context()); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func checkScopedAccounts(t *testing.T, handlers []http.Handler, owner string) {
+	t.Helper()
+	for _, role := range []string{"viewer", "reviewer"} {
+		body := `{"Action":"add","Username":"guest","Role":"` + role + `","Password":"testing fixture only"}`
+		result := accountRequest(handlers[0], "/auth/members", owner, body)
+		var list []memberView
+		if result.Code != 200 || json.Unmarshal(result.Body.Bytes(), &list) != nil || len(list) != 1 || strings.Contains(result.Body.String(), "Hash") {
+			t.Fatal("membership creation", result.Code)
+		}
+		auth := accountRequest(handlers[1], "/auth/login", "", body)
+		var person struct{ Token, Role string }
+		if json.Unmarshal(auth.Body.Bytes(), &person) != nil || person.Role != role {
+			t.Fatal("login", auth.Code)
+		}
+		call := func(path, data string, want int) {
+			t.Helper()
+			got := accountRequest(handlers[0], path, person.Token, data)
+			if got.Code != want {
+				t.Fatalf("%s %s got %d", role, path, got.Code)
+			}
+		}
+		call("/tasks", `{"Action":"list"}`, 204)
+		call("/auth/members", body, 403)
+		call("/api", `{"Action":"start"}`, 403)
+		call("/tasks", `{"Action":"approve","ID":"test","Description":"Changed"}`, 403)
+		status := 403
+		if role == "reviewer" {
+			status = 204
+		}
+		call("/tasks", `{"Action":"approve","ID":"test"}`, status)
+		removed := accountRequest(handlers[1], "/auth/members", owner, `{"Action":"remove","ID":"`+list[0].ID+`"}`)
+		if removed.Code != 200 {
+			t.Fatal("remove", removed.Code)
+		}
+		call("/tasks", `{"Action":"list"}`, 401)
 	}
 }

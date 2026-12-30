@@ -749,6 +749,35 @@ try {
   await spend.getByText('0 of 3 linked runs priced').waitFor()
   await spend.getByText('No prices available for linked runs.').waitFor()
   await nav('Settings')
+  await page.getByText('Add a dashboard account').click()
+  await page.getByLabel('New username').fill('observer')
+  await page.getByLabel('New account password').fill('testing viewer fixture')
+  await click('Create dashboard account')
+  const viewerPage = await b.newPage()
+  viewerPage.setDefaultTimeout(10000)
+  await viewerPage.goto(
+    process.env.SYNAXIS_TEST_REPLICAS === '1'
+      ? 'http://127.0.0.1:29320'
+      : 'http://127.0.0.1:29319',
+  )
+  await viewerPage.getByLabel('Username', { exact: true }).fill('observer')
+  await viewerPage
+    .getByLabel('Password', { exact: true })
+    .fill('testing viewer fixture')
+  await viewerPage.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await viewerPage
+    .locator('header')
+    .getByText('viewer', { exact: true })
+    .waitFor()
+  await click('Remove observer')
+  await click('Confirm account removal')
+  await page
+    .getByRole('button', { name: 'Remove observer' })
+    .waitFor({ state: 'hidden' })
+  await viewerPage
+    .getByRole('heading', { name: 'Sign in' })
+    .waitFor({ timeout: 18000 })
+  await viewerPage.close()
   const historyURL = 'http://127.0.0.1:29319/history'
   // Supply a deterministic price for each of the three linked CLI runs.
   await page.route(historyURL, async (route) => {

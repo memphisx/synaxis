@@ -21,6 +21,7 @@ const props = defineProps({
   page: String,
   api: Function,
   operatorKey: String,
+  role: String,
   connected: Boolean,
   nodes: Object,
 })
@@ -467,9 +468,11 @@ async function request(body, signal) {
   })
   if (!response.ok)
     throw Error(
-      response.status === 409
-        ? 'Task changed or board full. Refresh and try again.'
-        : 'Unable to update delegations.',
+      response.status === 403
+        ? 'Your account cannot perform this action.'
+        : response.status === 409
+          ? 'Task changed or board full. Refresh and try again.'
+          : 'Unable to update delegations.',
     )
   return response.status === 204 ? null : response.json()
 }
@@ -1121,6 +1124,7 @@ async function change(Action, ID, SessionID) {
                   <q-btn
                     flat
                     no-caps
+                    v-if="role === 'owner'"
                     label="Add to draft"
                     @click="includeResult(task, previous)"
                   />
@@ -1132,6 +1136,7 @@ async function change(Action, ID, SessionID) {
                   :error="tooLong(task)"
                   error-message="Use at most 4096 bytes."
                   maxlength="4096"
+                  :readonly="role !== 'owner'"
                   label="Instructions to approve"
                   :model-value="instructions[task.ID] ?? task.Description"
                   @update:model-value="
@@ -1146,6 +1151,7 @@ async function change(Action, ID, SessionID) {
                   busy ||
                   !connected ||
                   task.Workflow?.Paused ||
+                  role === 'viewer' ||
                   tooLong(task) ||
                   !(instructions[task.ID] ?? task.Description).trim()
                 "
@@ -1155,13 +1161,13 @@ async function change(Action, ID, SessionID) {
               <q-btn
                 flat
                 no-caps
-                :disable="busy || !connected"
+                :disable="busy || !connected || role === 'viewer'"
                 label="Reject"
                 @click="change('reject', task.ID)"
               />
             </template>
             <q-btn
-              v-if="task.Status === 'ready'"
+              v-if="task.Status === 'ready' && role === 'owner'"
               no-caps
               color="primary"
               label="Configure run"

@@ -117,7 +117,8 @@ function download() {
       <summary>Workflow decisions ({{ report.events.length }})</summary>
       <p v-for="(event, i) in report.events" :key="event.id + i">
         {{ new Date(event.At).toLocaleString() }} · Stage {{ event.number }} ·
-        {{ event.client }} · {{ event.Action }}
+        {{ event.client }} · {{ event.Action
+        }}<span v-if="event.By"> · by {{ event.By }}</span>
       </p>
     </details>
   </section>
