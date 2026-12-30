@@ -18,8 +18,8 @@ function select(metric) {
 }
 </script>
 <template>
-  <details @toggle="$event.target.open && select(field)">
-    <summary>Adjust limits</summary>
+  <details>
+    <summary @click="select(field)">Adjust limits</summary>
     <div class="row">
       <q-btn
         v-for="[key, label] in [
