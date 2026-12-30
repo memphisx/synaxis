@@ -1,4 +1,5 @@
 <script setup>
+import PromptFile from './PromptFile.vue'
 import { computed, ref, watch, defineAsyncComponent } from 'vue'
 import { exportFile, Notify } from 'quasar'
 import { copyText } from './copy.js'
@@ -181,6 +182,11 @@ function enter(event) {
         </template>
       </article>
     </div>
+    <PromptFile
+      v-if="oneShot && canContinue"
+      v-model="draft"
+      :disabled="disabled"
+    />
     <div class="composer" v-if="!oneShot || canContinue">
       <textarea
         ref="editor"

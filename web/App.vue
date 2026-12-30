@@ -1,4 +1,5 @@
 <script setup>
+import PromptFile from './PromptFile.vue'
 import { ref, computed, watch, nextTick } from 'vue'
 import { Notify } from 'quasar'
 import { Terminal } from '@xterm/xterm'
@@ -873,7 +874,13 @@ watch(
                 label="Prompt"
                 v-model="prompt"
                 maxlength="4096"
-                hint="Up to 4096 UTF-8 bytes. Do not include credentials."
+                hint="Do not include credentials."
+              />
+              <PromptFile
+                v-if="!runTask"
+                :key="JSON.stringify([name, tool, profile])"
+                v-model="prompt"
+                :disabled="starting"
               />
               <q-input
                 outlined

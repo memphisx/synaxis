@@ -115,9 +115,28 @@ try {
   await page.getByRole('option', { name: 'Hermes' }).click()
   await page.getByText('Structured chat').click()
   await page.getByLabel('Prompt', { exact: true }).fill('Read docs')
+  const attachment = {
+    name: 'notes.md',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('Test notes'),
+  }
+  const pick = () =>
+    page.getByLabel('Choose a text file').setInputFiles(attachment)
+  await pick()
+  await click('Insert into prompt')
+  assert.match(
+    await page.getByLabel('Prompt', { exact: true }).inputValue(),
+    /Read docs[\s\S]*File notes.md[\s\S]*Test notes/,
+  )
   await click('Start session')
   await page.getByText('First reply', { exact: true }).waitFor()
   await page.getByLabel('Message the session').fill('Continue')
+  await pick()
+  await click('Discard file')
+  assert.equal(
+    await page.getByLabel('Message the session').inputValue(),
+    'Continue',
+  )
   await click('Send')
   await page.getByText('Second reply', { exact: true }).waitFor()
   await page.getByText('First reply', { exact: true }).waitFor()
