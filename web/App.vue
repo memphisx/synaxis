@@ -109,6 +109,7 @@ const thread = computed(() => {
       id: s.ID,
       prompt: prompts.value.get(JSON.stringify([name.value, s.ID])),
       raw: s.Output,
+      recovered: s.Recovered,
       finished: s.Status !== 'running',
       parent: s.Parent,
     })
@@ -1080,6 +1081,12 @@ watch(
         </section>
         <section class="details" v-if="job">
           <h2>Session details</h2>
+          <p v-if="node.RecoveryError" role="alert" class="text-negative">
+            Client could not save conversation recovery data.
+          </p>
+          <p v-else-if="node.Recovery && job.CanContinue">
+            Encrypted recovery enabled on this client.
+          </p>
           <p v-if="job.OneShot">
             {{
               job.Tool === 'Hermes' && !job.HermesStream

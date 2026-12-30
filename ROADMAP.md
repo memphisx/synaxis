@@ -43,7 +43,8 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 ### Durable conversations
 - [ ] Opt-in transcript storage with retention, encryption, redaction, export, deletion and search. Include structured events, provider IDs, approvals and optional terminal recording.
 - [x] Shared titles, tags, pins and archiving in session history.
-- [ ] Resume across restarts, recover interrupted work, duplicate or fork and group sessions.
+- [x] Optional encrypted client recovery for completed structured turns across restarts.
+- [ ] Recover interrupted work, duplicate or fork and group sessions.
 - [ ] Graceful stop, timeouts, scheduled starts and recovery policies.
 
 ### Fleet

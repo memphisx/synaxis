@@ -108,7 +108,7 @@ Use the installed binary as your normal user. This creates one launchd LaunchAge
 ~/.local/bin/synaxis -service status
 ```
 
-The service uses the installing user's home as its working directory. Installation captures absolute PATH entries and the optional SYNAXIS_WORKSPACE_ROOT. Run from a shell where your harness commands are available. Pass `-shell` explicitly at install time only if you want remote shell access. The generated service references the key file and never embeds its contents.
+The service uses the installing user's home as its working directory. Installation captures absolute PATH entries and the optional SYNAXIS_WORKSPACE_ROOT and SYNAXIS_RESUME_KEY_FILE paths. Run from a shell where your harness commands are available. Pass `-shell` explicitly at install time only if you want remote shell access. The generated service references the key file and never embeds its contents.
 
 Stop the foreground client first. Installation starts the service and refuses to replace an existing file. If activation fails, inspect the user service manager and remove the generated service before reinstalling. Wait for running sessions to finish before using `~/.local/bin/synaxis -service uninstall`. This stops the service and removes its definition. It preserves the binary, profiles and key. Reinstall to change launch options. Service lifetime outside a login session depends on the host's user service configuration.
 
@@ -164,7 +164,21 @@ Chat renders supported records from the retained terminal window. Unsupported ev
 
 After a successful structured turn, send a follow-up from Chat if the client recognized a provider conversation ID. Each follow-up launches a new process with the original client, profile, workspace, model, effort and current resource limits. The client passes an explicit conversation ID to `codex exec resume` or the `--resume` flag of Claude Code or Hermes. Provider-side retention and CLI support are required. A failed continuation may require a fresh session. Delegated tasks and text-only Hermes runs stay single-turn.
 
-Chat shows retained turns together. Terminal and History show each turn separately. Only the latest resumable turn accepts a follow-up. The browser keeps the last 30 submitted structured prompts in tab memory. Refreshing clears them. The client loses the continuation link when the session is evicted or the client restarts. Provider CLIs may store conversations in their own profile directories.
+Chat shows retained turns together. Terminal and History show each turn separately. Only the latest resumable turn accepts a follow-up. The browser keeps the last 30 submitted structured prompts in tab memory. Refreshing clears them. Eviction removes a continuation link. By default restarting the client removes all links. Provider CLIs may store conversations in their own profile directories.
+
+### Optional conversation recovery
+
+For a dedicated client, set `SYNAXIS_RESUME_KEY_FILE` to the absolute path of a private file containing a separate 32-byte random key as 64 hexadecimal characters. Create it once in an existing private directory and keep a backup separate from the state. Keep the same path when installing the user service.
+
+```sh
+mkdir -p "$HOME/.synaxis"
+export SYNAXIS_RESUME_KEY_FILE="$HOME/.synaxis/resume.key"
+(umask 077; set -C; openssl rand -hex 32 > "$SYNAXIS_RESUME_KEY_FILE")
+```
+
+The client encrypts continuation metadata for up to 12 retained, successful, resumable structured turns using AES-256-GCM. The file at `~/.synaxis/resume-NAME.json` is bound to the client name and server URL. It contains provider session identifiers, launch settings and numeric usage. Prompts, terminal output and authentication files are excluded. A client restart restores eligible links saved within seven days, subject to installed tools, resource mode and provider retention. Pick a recovered session and send a follow-up. The client never replays a prompt automatically. Running processes cannot be recovered this way.
+
+Keep the client name, server address and key stable. A mismatch stops startup to protect the existing file. Stop the client before moving or discarding its recovery file. Unsetting the environment variable disables future saves but leaves that file in place. This option covers only the client continuation file. Control-plane history, the task board and providers have separate storage policies.
 
 ## Multiple machines
 

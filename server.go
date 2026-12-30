@@ -49,6 +49,7 @@ type runUsage struct {
 }
 
 type Session struct {
+	Recovered                 bool        `json:",omitempty"`
 	HermesStream              bool        `json:",omitempty"`
 	Parent                    string      `json:",omitempty"`
 	CanContinue               bool        `json:",omitempty"`
@@ -93,6 +94,8 @@ type workspacePage struct {
 }
 type profileResult struct{ Request, Error string }
 type Node struct {
+	Recovery        bool                     `json:",omitempty"`
+	RecoveryError   bool                     `json:",omitempty"`
 	Labels          map[string]*sessionLabel `json:",omitempty"`
 	CanEditProfiles bool                     `json:",omitempty"`
 	ProfileResult   *profileResult           `json:",omitempty"`

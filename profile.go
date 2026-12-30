@@ -204,5 +204,6 @@ func (a *agent) editProfile(c Command) string {
 		}
 	}
 	a.check = nil
+	a.checkpoint()
 	return ""
 }

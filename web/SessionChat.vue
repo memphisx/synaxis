@@ -25,6 +25,11 @@ const messages = computed(() => {
   if (props.oneShot && (props.tool !== 'Hermes' || props.hermesStream))
     return props.thread.flatMap((turn, index) => {
       const messages = []
+      if (turn.recovered)
+        messages.push({
+          label: 'Conversation recovered',
+          text: 'Send a follow-up to resume with the provider. Earlier messages were not saved by Synaxis.',
+        })
       if (!index && turn.parent)
         messages.push({
           label: 'Earlier turns',

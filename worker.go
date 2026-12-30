@@ -22,6 +22,7 @@ import (
 )
 
 type proc struct {
+	saved                     time.Time
 	thread                    string
 	cpuOver, memOver, missing int
 	group                     *os.File
@@ -32,6 +33,8 @@ type proc struct {
 	input chan string
 }
 type agent struct {
+	recovery        *recoveryStore
+	recoveryError   bool
 	profileResult   *profileResult
 	workspaceRoot   string
 	listing         bool
@@ -131,6 +134,9 @@ func (a *agent) apply(c Command) {
 		for i, p := range a.jobs {
 			if p.Status != "running" {
 				a.jobs = append(a.jobs[:i], a.jobs[i+1:]...)
+				if p.CanContinue {
+					a.checkpoint()
+				}
 				break
 			}
 		}
@@ -203,6 +209,7 @@ func (a *agent) apply(c Command) {
 	p.pid = cmd.Process.Pid
 	if parent != nil {
 		parent.CanContinue = false
+		a.checkpoint()
 	}
 	p.Status = "running"
 	go func() {
@@ -258,8 +265,10 @@ func (a *agent) apply(c Command) {
 			p.Status = "incomplete"
 		}
 		if p.Status == "exited" && (!p.HermesStream || a.hermes.resume) && c.TaskID == "" && usage.thread != "" && (thread == "" || thread == usage.thread) {
+			p.saved = time.Now().UTC()
 			p.thread = usage.thread
 			p.CanContinue = true
+			a.checkpoint()
 		}
 		p.CPU = 0
 		p.RSS = 0
@@ -434,7 +443,14 @@ func worker(name, server, key string, shell bool) {
 			taskTools = append(taskTools, tool)
 		}
 	}
-	rep := Report{Node: Node{CanEditProfiles: true, CanBrowse: a.workspaceRoot != "", HermesStream: a.hermes.stream, CanCheckProfile: true, CanAdjust: true, CanRunOnce: true, CanSetWorkDir: true, Name: name, Tools: a.tools, TaskTools: taskTools, LimitMode: a.mode}, Instance: rand.Text()}
+	a.recovery, err = openRecovery(filepath.Join(home, ".synaxis"), os.Getenv("SYNAXIS_RESUME_KEY_FILE"), name, server)
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err := a.restore(); err != nil {
+		log.Fatal(err)
+	}
+	rep := Report{Node: Node{Recovery: a.recovery != nil, CanEditProfiles: true, CanBrowse: a.workspaceRoot != "", HermesStream: a.hermes.stream, CanCheckProfile: true, CanAdjust: true, CanRunOnce: true, CanSetWorkDir: true, Name: name, Tools: a.tools, TaskTools: taskTools, LimitMode: a.mode}, Instance: rand.Text()}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	go a.monitor(ctx)
@@ -509,6 +525,7 @@ func (a *agent) stream(ctx context.Context, url, key string, rep *Report) error 
 		a.Lock()
 		n := rep.Node
 		n.Host = a.host
+		n.RecoveryError = a.recoveryError
 		n.ProfileResult = a.profileResult
 		n.Workspace = a.workspace
 		n.Check = a.check

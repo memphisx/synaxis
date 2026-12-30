@@ -1,0 +1,86 @@
+//go:build !controlplane
+
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestRecoveryRestart(t *testing.T) {
+	home := t.TempDir()
+	key := filepath.Join(home, "key")
+	if err := os.WriteFile(key, []byte(strings.Repeat("12", 32)), 0600); err != nil {
+		t.Fatal(err)
+	}
+	store, err := openRecovery(home, key, "desk", "http://synaxis")
+	if err != nil {
+		t.Fatal(err)
+	}
+	worker := func() *agent {
+		return &agent{recovery: store, root: filepath.Join(home, "profiles"), tools: []string{"Codex"}}
+	}
+	const uuid = "01912345-aaaa-4444-bbbb-123456789012"
+	fake := `#!/bin/sh
+if [ "$2" = resume ]; then
+ test "$5" = "` + uuid + `" || exit 1
+ echo "continued"
+fi
+echo 'private transcript'
+echo '{"type":"thread.started","thread_id":"` + uuid + `"}'
+`
+	if err := os.WriteFile(filepath.Join(home, "codex"), []byte(fake), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", home)
+	a := worker()
+	a.apply(Command{Action: "start", Tool: "Codex", Profile: "myprofile", ID: "first", WorkDir: home, Input: "private prompt", OneShot: &runOptions{}})
+	a.cleanup.Wait()
+	if len(a.jobs) != 1 || !a.jobs[0].CanContinue {
+		t.Fatal("run unavailable")
+	}
+	data, err := os.ReadFile(store.path)
+	if err != nil || bytes.Contains(data, []byte(uuid)) || bytes.Contains(data, []byte("myprofile")) {
+		t.Fatal("envelope", err)
+	}
+	var blob []byte
+	if err := json.Unmarshal(data, &blob); err != nil {
+		t.Fatal(err)
+	}
+	plain, err := store.cipher.Open(nil, nil, blob, store.scope)
+	if err != nil || bytes.Contains(plain, []byte("private")) {
+		t.Fatal("stored input or transcript", err)
+	}
+	other := worker()
+	other.recovery, err = openRecovery(home, key, "desk", "http://different")
+	if err != nil || other.restore() == nil {
+		t.Fatal("server binding")
+	}
+	b := worker()
+	if err := b.restore(); err != nil {
+		t.Fatal(err)
+	}
+	if len(b.jobs) != 1 || !b.jobs[0].Recovered || len(b.jobs[0].Output) != 0 {
+		t.Fatal("missing continuation")
+	}
+	b.apply(Command{Action: "start", ID: "next", Parent: "first", Input: "more"})
+	b.cleanup.Wait()
+	if len(b.jobs) != 2 || !bytes.Contains(b.jobs[1].Output, []byte("continued")) {
+		t.Fatal("resume failed")
+	}
+	c := worker()
+	if err := c.restore(); err != nil || len(c.jobs) != 1 || c.jobs[0].ID != "next" {
+		t.Fatal("consumed parent restored", err)
+	}
+	c.jobs[0].saved = time.Now().Add(-8 * 24 * time.Hour)
+	c.checkpoint()
+	d := worker()
+	if err := d.restore(); err != nil || len(d.jobs) > 0 {
+		t.Fatal("expired record restored", err)
+	}
+}
