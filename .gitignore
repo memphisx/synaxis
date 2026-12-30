@@ -5,3 +5,4 @@ web/dist/
 .env
 .DS_Store
 tests/browser/node_modules/
+/node_modules/
