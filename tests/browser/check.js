@@ -39,10 +39,20 @@ try {
   await click('Browse workspaces')
   await page.getByRole('button', { name: /Review project/ }).click()
   await page.getByText('No matching folders.').waitFor()
-  await click('Use this directory')
+  await click('Inspect Git')
+  await page
+    .locator('.repository strong')
+    .filter({ hasText: /^main$/ })
+    .waitFor()
+  await click('Show tracked diff')
+  await page.locator('.patch').getByText('+modified', { exact: true }).waitFor()
+  await page.getByText('New worktree', { exact: true }).click()
+  await page.getByLabel('Worktree name').fill('test-task')
+  await click('Create worktree')
+  await click('Use new worktree')
   assert.match(
     await page.getByLabel('Working directory', { exact: true }).inputValue(),
-    /Review project$/,
+    /Review project-test-task$/,
   )
   await click('Bookmark in browser')
   await page.getByText('Structured chat').click()

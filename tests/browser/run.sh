@@ -22,7 +22,7 @@ cat >"$tmp/codex" <<'FAKE'
 if [ "$1" = --version ]; then echo 'Codex 1.2.3';exit 0;fi
 if [ "$1" = login ] && [ "$2" = status ];then echo 'private status output';exit 0;fi
 if [ "$#" -eq 0 ];then echo 'Ready';read -r line;exit 0;fi
-test -d .git || exit 2
+test -f .git && test "$(cat fixture.txt)" = original || exit 2
 thread=01912345-aaaa-4444-bbbb-123456789012
 if [ "$2" = resume ]; then
   test "$3" = --json && test "$4" = -- && test "$5" = "$thread" && test "$6" = "Task:
@@ -93,8 +93,15 @@ for port in "${ports[@]}";do
  curl -fsS "http://127.0.0.1:$port/readyz" >/dev/null
 done
 unset SYNAXIS_DATABASE_URL
-mkdir -p "$tmp/work/Review project/.git"
-SYNAXIS_WORKSPACE_STRICT=1 SYNAXIS_WORKSPACE_ROOT="$tmp/work" HOME="$tmp" PATH="$tmp:/bin:/usr/bin" SYNAXIS_KEY=test-only-client-123456789 "$tmp/native" -client Atlas -server "http://127.0.0.1:$worker_port" &
+repo="$tmp/work/Review project"
+mkdir -p "$repo"
+git -C "$repo" init -q -b main
+echo original > "$repo/fixture.txt"
+git -C "$repo" add fixture.txt
+git -C "$repo" -c core.hooksPath=/dev/null -c commit.gpgsign=false -c user.name=Fixture -c user.email=test@example.invalid commit -qm "Initial fixture"
+echo modified > "$repo/fixture.txt"
+gitpath=$(dirname "$(command -v git)")
+SYNAXIS_WORKSPACE_GIT=worktree SYNAXIS_WORKSPACE_STRICT=1 SYNAXIS_WORKSPACE_ROOT="$tmp/work" HOME="$tmp" PATH="$tmp:/bin:/usr/bin:$gitpath" SYNAXIS_KEY=test-only-client-123456789 "$tmp/native" -client Atlas -server "http://127.0.0.1:$worker_port" &
 client=$!
 curl -fsS -H "Authorization: Bearer ${SYNAXIS_MCP_KEYS#*=}" -d '{"Action":"ask","Description":"Which build?","Choices":["Debug","Release"]}' http://127.0.0.1:29319/tasks/Atlas >/dev/null
 node tests/browser/check.js

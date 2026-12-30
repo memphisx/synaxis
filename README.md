@@ -163,6 +163,17 @@ The dashboard shows the resolved launch root. A blank working directory starts a
 
 This setting governs the initial working directory only. A process can subsequently change directories, read files and run commands with the permissions of the client account. Use OS isolation for untrusted work and keep remote shells disabled unless needed.
 
+### Inspect a repository and prepare parallel sessions
+
+Git access is disabled by default. Enable it on a client with Git installed, strict workspace mode enabled and a root containing **trusted repositories only**. Set `SYNAXIS_WORKSPACE_GIT=read` for inspection or `SYNAXIS_WORKSPACE_GIT=worktree` to also allow creating branches and checkouts. Set the variable before starting the client or installing its service.
+
+1. Under **New session → Browse workspaces**, open a repository and choose **Inspect Git**. Check the current branch, short status, local branches and last eight commits.
+2. **Show tracked diff** compares the working tree to the displayed commit, including staged and unstaged changes. The preview is limited to 32 KiB. Untracked files appear by name in status. Submodule changes are excluded.
+3. In worktree mode, choose **New worktree** on a main checkout below the workspace root. For example, naming the worktree `review` in `projects/app` creates the branch `synaxis/review` and sibling directory `projects/app-review`. It starts from the inspected commit. The original checkout keeps its changes.
+4. Choose **Use new worktree**, review the launch settings and start a session. Repeat with a different name for another agent. Worktrees share Git history and refs. Commit or preserve changes before cleaning them up locally. Synaxis does not remove worktrees automatically.
+
+Connected operators can see requested Git previews, including filenames, commit subjects and any secrets in a displayed diff. The client clears the preview after one minute. Git runs with hooks disabled, but local repository configuration can still affect operations, including checkout filters. Use a dedicated OS account for isolation. If an operation times out, inspect local branches and worktrees before trying again.
+
 ### Structured chat and one-shot prompts
 
 On an updated client, choose **Structured chat** in New session. Older Hermes versions offer **Run one prompt and exit**. Enter one prompt of at most 4096 UTF-8 bytes and optionally select a model. The model and reasoning effort must be supported by the installed CLI and provider. The client passes the prompt as a process argument, so keep secrets out of it. Existing interactive launches keep their terminal behavior.

@@ -1,0 +1,137 @@
+//go:build !controlplane
+
+package main
+
+import (
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// The Go test binary replaces main. Exercise the same directory-descriptor
+// handoff that a packaged worker uses when launching Git.
+func TestMain(m *testing.M) {
+	if len(os.Args) > 1 && os.Args[1] == "-workspace-exec" {
+		if err := workspaceExec(os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+	}
+	os.Exit(m.Run())
+}
+
+func TestWorkspaceGit(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git unavailable")
+	}
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	folder := filepath.Join(root, "repo space")
+	if err = os.Mkdir(folder, 0700); err != nil {
+		t.Fatal(err)
+	}
+	git := func(args ...string) string {
+		cmd := exec.Command("git", args...)
+		cmd.Dir = folder
+		cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + root, "GIT_CONFIG_NOSYSTEM=1"}
+		b, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatal(args, string(b), err)
+		}
+		return strings.TrimSpace(string(b))
+	}
+	git("init", "-b", "main")
+	write := func(name, text string) {
+		if err := os.WriteFile(filepath.Join(folder, name), []byte(text), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("test.txt", "initial\n")
+	git("add", "test.txt")
+	git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-m", "Initial")
+	write("test.txt", "changed\n")
+	write("private.txt", "DO NOT INCLUDE")
+	f, err := os.Open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	a := agent{workspaceRoot: root, launchRoot: f, gitMode: "read"}
+	c := Command{ID: "a", WorkDir: folder, Operation: "status"}
+	status := a.workspaceGit(c)
+	if status.Error != "" || status.Branch != "main" || status.Branches != "main" || !strings.Contains(status.History, "Initial") || !strings.Contains(status.Status, "?? private.txt") || status.Diff != "" || status.CanCreate {
+		t.Fatalf("%+v", status)
+	}
+	c.Operation = "diff"
+	diff := a.workspaceGit(c)
+	if !strings.Contains(diff.Diff, "+changed") || strings.Contains(diff.Diff, "DO NOT INCLUDE") {
+		t.Fatal(diff)
+	}
+	c.Operation = "worktree"
+	c.RequestID = status.Head
+	c.NewName = "review"
+	reject := func() {
+		if a.workspaceGit(c).Error == "" {
+			t.Fatal("accepted invalid worktree request", c)
+		}
+	}
+	reject()
+	a.gitMode = "worktree"
+	c.NewName = "../bad"
+	reject()
+	c.NewName = "review"
+	c.RequestID = strings.Repeat("0", 40)
+	reject()
+	c.RequestID = status.Head
+	created := a.workspaceGit(c)
+	if created.Error != "" || created.Created != folder+"-review" {
+		t.Fatal(created)
+	}
+	reject()
+	content, err := os.ReadFile(filepath.Join(created.Created, "test.txt"))
+	if err != nil || string(content) != "initial\n" {
+		t.Fatal(err, string(content))
+	}
+	if git("branch", "--show-current") != "main" || !strings.Contains(git("diff"), "+changed") {
+		t.Fatal("changed original checkout")
+	}
+	c.Operation = "status"
+	c.WorkDir = created.Created
+	if w := a.workspaceGit(c); w.Error != "" || w.Branch != "synaxis/review" || w.CanCreate || w.Status != "" {
+		t.Fatal(w)
+	}
+	c.WorkDir = folder
+	c.Operation = "diff"
+	write("test.txt", strings.Repeat("very long diff\n", 5000))
+	if d := a.workspaceGit(c); !d.Partial || len(d.Diff) > 32768 {
+		t.Fatal("missing diff cap", len(d.Diff))
+	}
+	c.WorkDir = filepath.Join(root, "outside")
+	if err := os.Symlink(folder, c.WorkDir); err != nil {
+		t.Fatal(err)
+	}
+	if a.workspaceGit(c).Error == "" {
+		t.Fatal("followed directory symlink")
+	}
+}
+
+func TestWorkspaceGitSettings(t *testing.T) {
+	t.Setenv("SYNAXIS_WORKSPACE_GIT", "worktree")
+	t.Setenv("SYNAXIS_WORKSPACE_STRICT", "0")
+	if _, err := workspaceGitMode(); err == nil {
+		t.Fatal("accepted unrestricted Git")
+	}
+	t.Setenv("SYNAXIS_WORKSPACE_STRICT", "1")
+	for _, mode := range []string{"", "read", "worktree", "write"} {
+		t.Setenv("SYNAXIS_WORKSPACE_GIT", mode)
+		got, err := workspaceGitMode()
+		if (err != nil) != (mode == "write") || (err == nil && got != mode) {
+			t.Fatal(mode, got, err)
+		}
+	}
+}

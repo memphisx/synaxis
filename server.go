@@ -126,13 +126,37 @@ type workspaceEntry struct {
 	Name string
 	Git  bool
 }
+type gitResult struct {
+	Request, Path, Error, Head, Branch, Status, Branches, History, Diff, Created string
+	Partial, CanCreate                                                           bool
+}
+
+var commitID = regexp.MustCompile("^[0-9a-f]{40}([0-9a-f]{24})?$")
+var treeName = regexp.MustCompile("^[a-zA-Z0-9][a-zA-Z0-9_-]{0,47}$")
+
+func (c Command) validGit(mode, root string) bool {
+	if !valid.MatchString(c.ID) || root == "" || c.WorkDir == "" || !workspaceAllowed(root, c.WorkDir) {
+		return false
+	}
+	switch c.Operation {
+	case "status", "diff":
+		return mode == "read" || mode == "worktree"
+	case "worktree":
+		return mode == "worktree" && root != c.WorkDir && treeName.MatchString(c.NewName) && commitID.MatchString(c.RequestID)
+	}
+	return false
+}
+
 type workspacePage struct {
+	Repository                     bool `json:",omitempty"`
 	Request, Path, Relative, Error string
 	Dirs                           []workspaceEntry
 	Partial                        bool
 }
 type profileResult struct{ Request, Error string }
 type Node struct {
+	GitMode         string                   `json:",omitempty"`
+	Git             *gitResult               `json:",omitempty"`
 	LaunchRoot      string                   `json:",omitempty"`
 	CanReview       bool                     `json:",omitempty"`
 	Recovery        bool                     `json:",omitempty"`
@@ -559,6 +583,12 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 				return
 			}
 			c = Command{Node: c.Node, Action: c.Action, ID: c.ID, RequestID: c.RequestID, Input: c.Input}
+		case "git":
+			if !c.validGit(p.GitMode, p.LaunchRoot) {
+				w.WriteHeader(400)
+				return
+			}
+			c = Command{Node: c.Node, Action: c.Action, ID: c.ID, Operation: c.Operation, WorkDir: c.WorkDir, NewName: c.NewName, RequestID: c.RequestID}
 		case "browse":
 			if !p.CanBrowse || len(c.WorkDir) > 4096 || !valid.MatchString(c.ID) {
 				w.WriteHeader(400)

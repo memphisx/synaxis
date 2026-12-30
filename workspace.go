@@ -61,6 +61,8 @@ func listWorkspace(root, relative, request string, pinned *os.File) *workspacePa
 	if err != nil && len(entries) == 0 && err != io.EOF {
 		return page
 	}
+	marker, statErr := tree.Lstat(filepath.Join(rel, ".git"))
+	page.Repository = statErr == nil && (marker.IsDir() || marker.Mode().IsRegular())
 	page.Path = filepath.Join(root, relative)
 	page.Relative = relative
 	page.Error = ""

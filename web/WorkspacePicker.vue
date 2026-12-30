@@ -1,4 +1,5 @@
 <script setup>
+import WorkspaceGit from './WorkspaceGit.vue'
 import { recentWorkspaces, withinRoot } from './workspaces.js'
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { Notify } from 'quasar'
@@ -146,6 +147,15 @@ function choose(dir) {
       <p v-if="issue" role="alert" class="text-negative">{{ issue }}</p>
       <template v-if="page && !pending">
         <p>{{ page.Path }}</p>
+        <WorkspaceGit
+          v-if="page.Repository && node.GitMode"
+          :key="page.Path"
+          :node="node"
+          :path="page.Path"
+          :online="online"
+          :api="api"
+          @choose="choose"
+        />
         <div class="row items-center q-gutter-sm">
           <q-btn
             v-if="page.Relative"

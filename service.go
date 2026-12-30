@@ -68,6 +68,11 @@ func (s clientService) render() (string, error) {
 	if os.Getenv("SYNAXIS_WORKSPACE_STRICT") == "1" {
 		env = append(env, [2]string{"SYNAXIS_WORKSPACE_STRICT", "1"})
 	}
+	if mode, err := workspaceGitMode(); err != nil {
+		return "", err
+	} else if mode != "" {
+		env = append(env, [2]string{"SYNAXIS_WORKSPACE_GIT", mode})
+	}
 	if s.workspace != "" {
 		env = append(env, [2]string{"SYNAXIS_WORKSPACE_ROOT", s.workspace})
 	}

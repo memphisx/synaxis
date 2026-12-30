@@ -38,6 +38,9 @@ type agent struct {
 	recoveryError   bool
 	profileResult   *profileResult
 	workspaceRoot   string
+	gitMode         string
+	gitResult       *gitResult
+	gitBusy         bool
 	launchRoot      *os.File
 	listing         bool
 	workspace       *workspacePage
@@ -72,6 +75,10 @@ func (a *agent) apply(c Command) {
 	defer a.Unlock()
 	if c.Action == "edit-profile" {
 		a.profileResult = &profileResult{Request: c.ID, Error: a.editProfile(c)}
+		return
+	}
+	if c.Action == "git" {
+		a.inspectGit(c)
 		return
 	}
 	if c.Action == "browse" {
@@ -464,6 +471,15 @@ func worker(name, server, key string, shell bool) {
 		}
 		defer a.launchRoot.Close()
 	}
+	a.gitMode, err = workspaceGitMode()
+	if err != nil {
+		log.Fatal(err)
+	}
+	if a.gitMode != "" {
+		if _, err := exec.LookPath("git"); err != nil {
+			log.Fatal("Workspace Git requires git on PATH")
+		}
+	}
 	a.groupRoot = os.Getenv("SYNAXIS_CGROUP_ROOT")
 	if a.groupRoot != "" {
 		if err := probeGroup(a.groupRoot); err != nil {
@@ -499,7 +515,7 @@ func worker(name, server, key string, shell bool) {
 	if err := a.restore(); err != nil {
 		log.Fatal(err)
 	}
-	rep := Report{Node: Node{LaunchRoot: launchRoot, CanReview: true, Recovery: a.recovery != nil, CanEditProfiles: true, CanBrowse: a.workspaceRoot != "", HermesStream: a.hermes.stream, CanCheckProfile: true, CanAdjust: true, CanRunOnce: true, CanSetWorkDir: true, Name: name, Tools: a.tools, TaskTools: taskTools, LimitMode: a.mode}, Instance: rand.Text()}
+	rep := Report{Node: Node{GitMode: a.gitMode, LaunchRoot: launchRoot, CanReview: true, Recovery: a.recovery != nil, CanEditProfiles: true, CanBrowse: a.workspaceRoot != "", HermesStream: a.hermes.stream, CanCheckProfile: true, CanAdjust: true, CanRunOnce: true, CanSetWorkDir: true, Name: name, Tools: a.tools, TaskTools: taskTools, LimitMode: a.mode}, Instance: rand.Text()}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	go a.monitor(ctx)
@@ -577,6 +593,7 @@ func (a *agent) stream(ctx context.Context, url, key string, rep *Report) error 
 		n.RecoveryError = a.recoveryError
 		n.ProfileResult = a.profileResult
 		n.Workspace = a.workspace
+		n.Git = a.gitResult
 		n.Check = a.check
 		for _, p := range a.jobs {
 			n.Sessions = append(n.Sessions, p.Session)

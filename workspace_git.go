@@ -1,0 +1,183 @@
+//go:build !controlplane
+
+package main
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+func workspaceGitMode() (string, error) {
+	mode := os.Getenv("SYNAXIS_WORKSPACE_GIT")
+	if mode == "" || ((mode == "read" || mode == "worktree") && os.Getenv("SYNAXIS_WORKSPACE_STRICT") == "1") {
+		return mode, nil
+	}
+	return "", errors.New("workspace Git requires SYNAXIS_WORKSPACE_STRICT=1 and SYNAXIS_WORKSPACE_GIT=read or worktree")
+}
+
+func (a *agent) inspectGit(c Command) {
+	if a.gitBusy || a.launchRoot == nil || !c.validGit(a.gitMode, a.workspaceRoot) {
+		return
+	}
+	a.gitBusy = true
+	go func() {
+		result := a.workspaceGit(c)
+		a.Lock()
+		a.gitResult = result
+		a.gitBusy = false
+		a.Unlock()
+		a.notify()
+		// Reports are shared with connected operators. Drop the preview after
+		// a minute instead of retransmitting its contents indefinitely.
+		time.AfterFunc(time.Minute, func() {
+			a.Lock()
+			if a.gitResult == result {
+				a.gitResult = nil
+			}
+			a.Unlock()
+			a.notify()
+		})
+	}()
+}
+
+type previewBuffer struct {
+	buf     bytes.Buffer
+	max     int
+	partial bool
+}
+
+func (b *previewBuffer) Write(p []byte) (int, error) {
+	n := min(len(p), b.max-b.buf.Len())
+	b.partial = b.partial || n < len(p)
+	_, err := b.buf.Write(p[:n])
+	return len(p), err
+}
+
+// Git metadata and checkout filters belong to the local repository.
+// Enable only for trusted repositories. Never inherit client credentials.
+func gitCommand(ctx context.Context, dir *os.File, limit int, args ...string) (string, bool, error) {
+	cmd := exec.CommandContext(ctx, "git", append([]string{"--no-pager", "--no-optional-locks", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "color.ui=false", "-c", "log.showSignature=false"}, args...)...)
+	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "LANG=C", "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_TERMINAL_PROMPT=0", "GIT_ALLOW_PROTOCOL=", "GIT_NO_LAZY_FETCH=1"}
+	cmd.WaitDelay = time.Second
+	if err := pinLaunch(cmd, dir); err != nil {
+		return "", false, err
+	}
+	out := &previewBuffer{max: limit}
+	cmd.Stdout = out
+	err := cmd.Run()
+	return strings.TrimSuffix(strings.ToValidUTF8(out.buf.String(), "�"), "\n"), out.partial, err
+}
+
+func (a *agent) workspaceGit(c Command) *gitResult {
+	r := &gitResult{Request: c.ID, Path: c.WorkDir, Error: "Choose a trusted Git repository inside the workspace root."}
+	if a.launchRoot == nil || !c.validGit(a.gitMode, a.workspaceRoot) {
+		return r
+	}
+	dir, err := openLaunchDir(a.launchRoot, a.workspaceRoot, c.WorkDir)
+	if err != nil {
+		return r
+	}
+	defer dir.Close()
+	if !sameDirectory(dir, c.WorkDir) {
+		return r
+	}
+	marker := filepath.Join(c.WorkDir, ".git")
+	info, err := os.Lstat(marker)
+	if err != nil || (!info.IsDir() && !info.Mode().IsRegular()) {
+		return r
+	}
+	if info.Mode().IsRegular() {
+		// A linked worktree can point outside the configured root.
+		if info.Size() > 8192 {
+			return r
+		}
+		raw, err := os.ReadFile(marker)
+		if err != nil {
+			return r
+		}
+		gitdir, ok := strings.CutPrefix(strings.TrimSuffix(string(raw), "\n"), "gitdir: ")
+		if !ok || !filepath.IsAbs(gitdir) || !insideRoot(a.workspaceRoot, gitdir) {
+			return r
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	run := func(limit int, args ...string) string {
+		if err != nil {
+			return ""
+		}
+		var text string
+		var partial bool
+		text, partial, err = gitCommand(ctx, dir, limit, args...)
+		r.Partial = r.Partial || partial
+		return text
+	}
+	top := run(4096, "rev-parse", "--show-toplevel")
+	common := run(4096, "rev-parse", "--path-format=absolute", "--git-common-dir")
+	if err != nil || top != c.WorkDir || !insideRoot(a.workspaceRoot, common) {
+		return r
+	}
+	r.Error = "Unable to read Git state. Check the repository and try again."
+	r.Head = run(128, "rev-parse", "--verify", "HEAD")
+	if err != nil || !commitID.MatchString(r.Head) {
+		r.Error = "A committed HEAD is required for this workspace."
+		return r
+	}
+	r.CanCreate = a.gitMode == "worktree" && info.IsDir() && c.WorkDir != a.workspaceRoot
+	if c.Operation == "worktree" {
+		r.Error = "Repository changed or cannot create a sibling checkout. Inspect Git again."
+		if !r.CanCreate || c.RequestID != r.Head {
+			return r
+		}
+		target := c.WorkDir + "-" + c.NewName
+		if !workspaceAllowed(a.workspaceRoot, target) || len(filepath.Base(target)) > 255 {
+			return r
+		}
+		r.Error = "Destination already exists or cannot be accessed."
+		if _, err := os.Lstat(target); !os.IsNotExist(err) {
+			return r
+		}
+		r.Error = "Worktree creation failed. Check the branch name and local repository before retrying."
+		run(1024, "worktree", "add", "-b", "synaxis/"+c.NewName, "--", target, r.Head)
+		if err != nil {
+			return r
+		}
+		r.Created = target
+		r.Error = ""
+		return r
+	}
+	r.Branch = run(1024, "branch", "--show-current")
+	r.Status = run(8192, "status", "--short", "--untracked-files=normal", "--ignore-submodules=all")
+	r.Branches = run(4096, "for-each-ref", "--sort=-committerdate", "--format=%(refname:short)", "refs/heads/")
+	r.History = run(4096, "log", "-8", "--format=%h %s", "HEAD")
+	if c.Operation == "diff" {
+		r.Diff = run(32768, "diff", "--no-ext-diff", "--no-textconv", "--ignore-submodules=all", "--no-color", r.Head, "--")
+	}
+	if err == nil {
+		r.Error = ""
+	}
+	return r
+}
+
+func sameDirectory(f *os.File, path string) bool {
+	a, err := f.Stat()
+	if err != nil {
+		return false
+	}
+	b, err := os.Stat(path)
+	return err == nil && os.SameFile(a, b)
+}
+func insideRoot(root, path string) bool {
+	actual, err := filepath.EvalSymlinks(path)
+	if err != nil || actual != path {
+		return false
+	}
+	rel, err := filepath.Rel(root, actual)
+	return err == nil && filepath.IsLocal(rel)
+}
