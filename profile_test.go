@@ -112,3 +112,45 @@ func TestProfileLifecycle(t *testing.T) {
 		t.Fatal("followed symlink")
 	}
 }
+
+func TestProfileDefaultsFollowDirectory(t *testing.T) {
+	a := agent{root: t.TempDir(), tools: []string{"Codex"}}
+	c := Command{ID: "request", Tool: "Codex", Profile: "team", Operation: "create"}
+	edit := func() {
+		t.Helper()
+		if msg := a.editProfile(c); msg != "" {
+			t.Fatal(msg)
+		}
+	}
+	edit()
+	d := profileDefaults{Model: "demo", Description: "For review", Color: "Teal", CPUPercent: 175, MemoryMiB: 2048, Effort: "high"}
+	c.Operation, c.Defaults = "defaults", &d
+	edit()
+	d.MemoryMiB = -1
+	if a.editProfile(c) == "" {
+		t.Fatal("accepted invalid limit")
+	}
+	d.MemoryMiB = 2048
+	c.Operation, c.Defaults, c.NewName = "rename", nil, "review"
+	edit()
+	c.Operation, c.Profile, c.NewName = "archive", "review", ""
+	edit()
+	if len(a.machineInfo().Defaults) != 0 {
+		t.Fatal("archived metadata reported")
+	}
+	c.Operation = "restore"
+	edit()
+	if got := a.machineInfo().Defaults["Codex"]["review"]; got != d {
+		t.Fatal(got)
+	}
+	path := filepath.Join(a.root, "Codex", "review", profileSettings)
+	if err := os.Rename(path, path+".old"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(path+".old", path); err != nil {
+		t.Fatal(err)
+	}
+	if len(a.machineInfo().Defaults) != 0 {
+		t.Fatal("followed metadata symlink")
+	}
+}

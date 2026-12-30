@@ -1,5 +1,6 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
+import { colors, profileDefaults } from './profileDefaults.js'
 import ProfileActions from './ProfileActions.vue'
 import { Notify } from 'quasar'
 const props = defineProps({ api: Function, nodes: Object, connected: Boolean })
@@ -16,6 +17,9 @@ const tools = computed(() =>
 )
 const tool = ref(tools.value[0])
 const profile = ref('default')
+const defaults = computed(() =>
+  profileDefaults(node.value, tool.value, profile.value),
+)
 const names = computed(() => node.value?.Machine?.Profiles?.[tool.value])
 const archives = computed(
   () => node.value?.Machine?.Archived?.[tool.value] || [],
@@ -108,7 +112,14 @@ watch(tool, () => {
               :aria-pressed="profile === name"
               @click="profile = name"
             >
-              {{ name }}
+              <span
+                aria-hidden="true"
+                v-if="colors[profileDefaults(node, tool, name)?.Color]"
+                :style="{
+                  color: colors[profileDefaults(node, tool, name).Color],
+                }"
+                >● </span
+              >{{ name }}
             </button>
           </div>
           <template v-if="archives.length">
@@ -150,6 +161,7 @@ watch(tool, () => {
           locally.
         </p>
         <p v-else>Setup creates the directory on {{ client }} if needed.</p>
+        <p v-if="defaults?.Description">{{ defaults.Description }}</p>
         <ProfileActions
           v-if="connected && node?.Online && node.CanEditProfiles"
           :key="JSON.stringify([client, tool, profile])"
@@ -195,7 +207,9 @@ watch(tool, () => {
             no-caps
             label="Prepare session"
             :disable="!connected || !node?.Online"
-            @click="$emit('open', client, null, { tool, profile })"
+            @click="
+              $emit('open', client, null, { tool, profile, defaults: true })
+            "
           />
           <div
             v-if="connected && node?.Online && sessions.length"

@@ -2,6 +2,7 @@
 import { withinRoot, projectPresets } from './workspaces.js'
 import CommandPalette from './CommandPalette.vue'
 import Dictation from './Dictation.vue'
+import { profileDefaults } from './profileDefaults.js'
 import { harnessOptions } from './harnessOptions.js'
 import PromptFile from './PromptFile.vue'
 import { ref, computed, watch, nextTick, shallowRef } from 'vue'
@@ -74,7 +75,14 @@ async function openClient(client, session, launch) {
     memoryLimit.value = String(launch.limits?.MemoryMiB || '')
     id.value = ''
   }
-  if (launch) return navigate('New session')
+  if (launch) {
+    navigate('New session')
+    if (launch.defaults) {
+      await nextTick()
+      applyDefaults()
+    }
+    return
+  }
   navigate('Sessions')
   await nextTick()
   document.querySelector('.session-panel').scrollIntoView({ block: 'nearest' })
@@ -222,6 +230,22 @@ const canRunOnce = computed(
     node.value.TaskTools?.includes(tool.value) &&
     tool.value !== 'Shell',
 )
+const selectedDefaults = computed(() =>
+  profileDefaults(node.value, tool.value, profile.value),
+)
+function applyDefaults() {
+  const d = selectedDefaults.value
+  if (!d || runTask.value) return
+  if ((d.MemoryMiB || d.CPUPercent) && !node.value.LimitMode)
+    return Notify.create('Resource limits unavailable on this client.')
+  if ((d.Model || d.Effort) && !canRunOnce.value)
+    return Notify.create('Structured chat unavailable on this client.')
+  cpuLimit.value = String(d.CPUPercent || '')
+  memoryLimit.value = String(d.MemoryMiB || '')
+  model.value = d.Model || ''
+  effort.value = d.Effort || 'Default'
+  if (model.value || d.Effort) oneShot.value = true
+}
 const options = computed(() =>
   harnessOptions(node.value, tool.value, profile.value),
 )
@@ -1067,6 +1091,19 @@ watch(
                 @click="profile = p"
               />
             </div>
+            <div v-if="selectedDefaults && !runTask">
+              <p v-if="selectedDefaults.Description">
+                {{ selectedDefaults.Description }}
+              </p>
+              <q-btn
+                flat
+                dense
+                color="primary"
+                no-caps
+                label="Apply profile defaults"
+                @click="applyDefaults"
+              />
+            </div>
             <q-toggle
               v-if="canRunOnce"
               v-model="oneShot"
@@ -1483,6 +1520,7 @@ watch(
               :turns="conversation.turns"
               :disabled="
                 !online(node) ||
+                starting ||
                 (job.OneShot ? !job.CanContinue : job.Status !== 'running') ||
                 conversation.pending
               "

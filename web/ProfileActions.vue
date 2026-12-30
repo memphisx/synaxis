@@ -1,5 +1,7 @@
 <script setup>
 import { ref, watch, onUnmounted, computed } from 'vue'
+import { harnessOptions } from './harnessOptions.js'
+import { colors, profileDefaults, parseDefaults } from './profileDefaults.js'
 import { Notify } from 'quasar'
 const props = defineProps({
   api: Function,
@@ -19,6 +21,25 @@ const canRename = computed(
   () =>
     /^[a-zA-Z0-9_-]{1,48}$/.test(next.value) &&
     next.value.toLowerCase() !== props.profile.toLowerCase(),
+)
+const draft = ref({})
+function editDefaults() {
+  const d = profileDefaults(props.node, props.tool, props.profile)
+  draft.value = {
+    Description: d?.Description || '',
+    Model: d?.Model || '',
+    Effort: d?.Effort || 'Default',
+    Color: d?.Color || 'None',
+    CPUPercent: String(d?.CPUPercent || ''),
+    MemoryMiB: String(d?.MemoryMiB || ''),
+  }
+  operation.value = 'defaults'
+}
+const levels = computed(
+  () => harnessOptions(props.node, props.tool, props.profile).efforts,
+)
+const defaults = computed(
+  () => levels.value.includes(draft.value.Effort) && parseDefaults(draft.value),
 )
 let timeout
 onUnmounted(() => clearTimeout(timeout))
@@ -59,6 +80,7 @@ async function submit(action) {
       Tool: props.tool,
       Profile: props.profile,
       Operation: action,
+      Defaults: action === 'defaults' ? defaults.value : undefined,
       NewName: action === 'rename' ? next.value : '',
     })
   } catch (e) {
@@ -95,6 +117,16 @@ async function submit(action) {
     <template v-else>
       <div class="row q-gutter-sm">
         <q-btn
+          v-if="node.CanSetDefaults"
+          flat
+          dense
+          no-caps
+          color="primary"
+          label="Profile defaults"
+          :disable="!!request"
+          @click="editDefaults"
+        />
+        <q-btn
           flat
           dense
           no-caps
@@ -111,6 +143,76 @@ async function submit(action) {
           :disable="!!request"
           @click="operation = 'archive'"
         />
+      </div>
+      <div v-if="operation === 'defaults'" class="column q-gutter-md q-my-md">
+        <p>
+          Saved on this client and visible to operators. Keep credentials out of
+          these fields. Leave fields blank to clear them.
+        </p>
+        <q-input
+          outlined
+          dense
+          label="Profile description"
+          maxlength="240"
+          v-model="draft.Description"
+        />
+        <q-select
+          outlined
+          dense
+          label="Profile colour"
+          :options="['None', ...Object.keys(colors)]"
+          v-model="draft.Color"
+        />
+        <q-input
+          outlined
+          dense
+          label="Preferred model"
+          maxlength="128"
+          v-model="draft.Model"
+        />
+        <q-select
+          v-if="levels.length > 1 || draft.Effort !== 'Default'"
+          outlined
+          dense
+          label="Preferred effort"
+          :options="levels"
+          v-model="draft.Effort"
+        />
+        <q-input
+          outlined
+          dense
+          label="Default CPU (%)"
+          inputmode="numeric"
+          v-model="draft.CPUPercent"
+        />
+        <q-input
+          outlined
+          dense
+          label="Default memory (MiB)"
+          inputmode="numeric"
+          v-model="draft.MemoryMiB"
+        />
+        <p v-if="!defaults" role="alert">
+          Check the description (240 bytes), model ID, effort and whole-number
+          limits.
+        </p>
+        <div class="row q-gutter-xs">
+          <q-btn
+            no-caps
+            color="primary"
+            label="Save defaults"
+            :disable="!defaults"
+            :loading="!!request"
+            @click="submit('defaults')"
+          />
+          <q-btn
+            no-caps
+            flat
+            label="Cancel"
+            :disable="!!request"
+            @click="cancelEdit"
+          />
+        </div>
       </div>
       <template v-if="operation === 'rename' || operation === 'archive'">
         <p>

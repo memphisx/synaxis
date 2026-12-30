@@ -4,12 +4,15 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -166,6 +169,16 @@ func (a *agent) editProfile(c Command) string {
 	if err != nil {
 		return "Profile storage unavailable"
 	}
+	if c.Operation == "defaults" {
+		path := filepath.Join(dir, c.Profile)
+		if info, err := os.Lstat(path); err != nil || !info.IsDir() {
+			return "Source profile unavailable"
+		}
+		if err := saveJSON(filepath.Join(path, profileSettings), c.Defaults); err != nil {
+			return "Unable to save profile defaults"
+		}
+		return ""
+	}
 	from, to := c.Profile, c.NewName
 	switch c.Operation {
 	case "archive":
@@ -206,4 +219,25 @@ func (a *agent) editProfile(c Command) string {
 	a.check = nil
 	a.checkpoint()
 	return ""
+}
+
+const profileSettings = ".synaxis-profile.json"
+
+func loadProfileDefaults(dir, tool string) profileDefaults {
+	path := filepath.Join(dir, profileSettings)
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Size() > 2048 {
+		return profileDefaults{}
+	}
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return profileDefaults{}
+	}
+	defer f.Close()
+	var d profileDefaults
+	raw, err := io.ReadAll(io.LimitReader(f, 2049))
+	if err != nil || len(raw) > 2048 || json.Unmarshal(raw, &d) != nil || !d.valid(tool) {
+		return profileDefaults{}
+	}
+	return d
 }

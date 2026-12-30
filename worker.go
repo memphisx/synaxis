@@ -413,9 +413,9 @@ func (a *agent) sample() {
 	}
 }
 
-// Only enumerate direct profile directories. Never inspect their contents.
+// Only read Synaxis metadata in direct profile directories.
 func (a *agent) machineInfo() *machineInfo {
-	info := &machineInfo{Archived: map[string][]string{}, OS: runtime.GOOS, Arch: runtime.GOARCH, CPUs: runtime.NumCPU(), Profiles: make(map[string][]string)}
+	info := &machineInfo{Defaults: map[string]map[string]profileDefaults{}, Archived: map[string][]string{}, OS: runtime.GOOS, Arch: runtime.GOARCH, CPUs: runtime.NumCPU(), Profiles: make(map[string][]string)}
 	for _, tool := range a.tools {
 		dir := filepath.Join(a.root, tool)
 		stat, err := os.Lstat(dir)
@@ -437,6 +437,12 @@ func (a *agent) machineInfo() *machineInfo {
 			}
 			if entry.IsDir() && valid.MatchString(entry.Name()) {
 				names = append(names, entry.Name())
+				if d := loadProfileDefaults(filepath.Join(dir, entry.Name()), tool); d != (profileDefaults{}) {
+					if info.Defaults[tool] == nil {
+						info.Defaults[tool] = map[string]profileDefaults{}
+					}
+					info.Defaults[tool][entry.Name()] = d
+				}
 				if len(names) == 64 {
 					break
 				}
@@ -527,7 +533,7 @@ func worker(name, server, key string, shell bool) {
 	if err := a.restore(); err != nil {
 		log.Fatal(err)
 	}
-	rep := Report{Node: Node{CanHandoff: a.gitMode != "", GitMode: a.gitMode, LaunchRoot: launchRoot, CanReview: true, Recovery: a.recovery != nil, CanEditProfiles: true, CanBrowse: a.workspaceRoot != "", HermesStream: a.hermes.stream, CanCheckProfile: true, CanAdjust: true, CanRunOnce: true, CanSetWorkDir: true, Name: name, Tools: a.tools, TaskTools: taskTools, LimitMode: a.mode}, Instance: rand.Text()}
+	rep := Report{Node: Node{CanHandoff: a.gitMode != "", GitMode: a.gitMode, LaunchRoot: launchRoot, CanReview: true, Recovery: a.recovery != nil, CanSetDefaults: true, CanEditProfiles: true, CanBrowse: a.workspaceRoot != "", HermesStream: a.hermes.stream, CanCheckProfile: true, CanAdjust: true, CanRunOnce: true, CanSetWorkDir: true, Name: name, Tools: a.tools, TaskTools: taskTools, LimitMode: a.mode}, Instance: rand.Text()}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	go a.monitor(ctx)

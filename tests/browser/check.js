@@ -253,6 +253,12 @@ try {
   assert.equal(await page.getByText('private status output').count(), 0)
   await page.getByLabel('Profile name', { exact: true }).fill('newprofile')
   await click('Create profile')
+  await click('Profile defaults')
+  await page.getByLabel('Profile description').fill('Code review work')
+  await page.getByLabel('Preferred model').fill('review-model')
+  await page.getByLabel('Default memory (MiB)').fill('2048')
+  await click('Save defaults')
+  await page.getByText('Code review work', { exact: true }).waitFor()
   await click('Rename profile')
   await page.getByLabel('New profile name').fill('reviewer')
   await click('Confirm rename')
@@ -261,6 +267,17 @@ try {
   await click('Confirm archive')
   await click('Restore profile')
   await page.getByRole('button', { name: 'Rename profile' }).waitFor()
+  await page.getByText('Code review work', { exact: true }).waitFor()
+  await click('Prepare session')
+  await page.getByLabel('Model (optional)').waitFor()
+  assert.equal(
+    await page.getByLabel('Model (optional)').inputValue(),
+    'review-model',
+  )
+  assert.equal(
+    await page.getByLabel('Memory (MiB)', { exact: true }).inputValue(),
+    '2048',
+  )
   await nav('Sessions')
   await click('+ New session')
   await page.getByLabel('Harness', { exact: true }).click()
@@ -289,7 +306,13 @@ try {
     (r) => r.url().endsWith('/api') && r.postDataJSON()?.Action === 'start',
   )
   await click('Run again')
-  const rerun = (await retry).postDataJSON()
+  const request = await retry
+  const retryID = (await (await request.response()).text()).trim()
+  await page
+    .locator('button[aria-pressed=true]')
+    .filter({ hasText: retryID.slice(-4) })
+    .waitFor()
+  const rerun = request.postDataJSON()
   assert.equal(rerun.Tool, 'Hermes')
   assert.equal(rerun.Parent, undefined)
   assert.match(rerun.Input, /Test notes/)

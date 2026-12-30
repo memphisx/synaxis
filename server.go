@@ -106,8 +106,25 @@ type Session struct {
 	Output                    []byte
 	Offset                    int64
 }
+type profileDefaults struct {
+	Description string
+	Model       string
+	Effort      string
+	Color       string
+	CPUPercent  int
+	MemoryMiB   int
+}
+
+func (d profileDefaults) valid(tool string) bool {
+	return len(d.Description) <= 240 && !strings.ContainsAny(d.Description, "\x00\r\n") &&
+		slices.Contains([]string{"", "Blue", "Teal", "Purple", "Amber", "Rose"}, d.Color) &&
+		(&runOptions{Model: d.Model, Effort: d.Effort}).valid(tool) &&
+		d.CPUPercent >= 0 && d.CPUPercent <= 102400 && d.MemoryMiB >= 0 && d.MemoryMiB <= 16777216
+}
+
 type machineInfo struct {
-	Archived map[string][]string `json:",omitempty"`
+	Defaults map[string]map[string]profileDefaults `json:",omitempty"`
+	Archived map[string][]string                   `json:",omitempty"`
 	OS, Arch string
 	CPUs     int
 	Profiles map[string][]string
@@ -179,6 +196,7 @@ type Node struct {
 	Recovery        bool                     `json:",omitempty"`
 	RecoveryError   bool                     `json:",omitempty"`
 	Labels          map[string]*sessionLabel `json:",omitempty"`
+	CanSetDefaults  bool                     `json:",omitempty"`
 	CanEditProfiles bool                     `json:",omitempty"`
 	ProfileResult   *profileResult           `json:",omitempty"`
 	CanBrowse       bool                     `json:",omitempty"`
@@ -215,6 +233,12 @@ func (c Command) validProfileEdit() bool {
 	if c.Tool == "Shell" || binaries[c.Tool] == "" || !valid.MatchString(c.Profile) || !valid.MatchString(c.ID) {
 		return false
 	}
+	if c.Operation == "defaults" {
+		return c.Defaults != nil && c.Defaults.valid(c.Tool) && c.NewName == ""
+	}
+	if c.Defaults != nil {
+		return false
+	}
 	switch c.Operation {
 	case "create", "archive", "restore":
 		return c.NewName == ""
@@ -225,13 +249,14 @@ func (c Command) validProfileEdit() bool {
 }
 
 type Command struct {
-	SourceTask                             string        `json:",omitempty"`
-	BaseCommit                             string        `json:",omitempty"`
-	RequestID                              string        `json:",omitempty"`
-	Label                                  *sessionLabel `json:",omitempty"`
-	Operation                              string        `json:",omitempty"`
-	NewName                                string        `json:",omitempty"`
-	Parent                                 string        `json:",omitempty"`
+	Defaults                               *profileDefaults `json:",omitempty"`
+	SourceTask                             string           `json:",omitempty"`
+	BaseCommit                             string           `json:",omitempty"`
+	RequestID                              string           `json:",omitempty"`
+	Label                                  *sessionLabel    `json:",omitempty"`
+	Operation                              string           `json:",omitempty"`
+	NewName                                string           `json:",omitempty"`
+	Parent                                 string           `json:",omitempty"`
 	Adjustment                             adjustment
 	OneShot                                *runOptions `json:",omitempty"`
 	WorkDir                                string      `json:",omitempty"`
@@ -673,11 +698,11 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 			}
 			c = Command{Node: c.Node, Action: c.Action, ID: c.ID, WorkDir: c.WorkDir}
 		case "edit-profile":
-			if !p.CanEditProfiles || !c.validProfileEdit() || !slices.Contains(p.Tools, c.Tool) {
+			if !p.CanEditProfiles || (c.Defaults != nil && !p.CanSetDefaults) || !c.validProfileEdit() || !slices.Contains(p.Tools, c.Tool) {
 				w.WriteHeader(400)
 				return
 			}
-			c = Command{Node: c.Node, Action: c.Action, ID: c.ID, Operation: c.Operation, Profile: c.Profile, Tool: c.Tool, NewName: c.NewName}
+			c = Command{Node: c.Node, Action: c.Action, ID: c.ID, Operation: c.Operation, Profile: c.Profile, Tool: c.Tool, NewName: c.NewName, Defaults: c.Defaults}
 		case "check-profile":
 			if !p.CanCheckProfile || (c.Tool != "Codex" && c.Tool != "Claude Code") || !valid.MatchString(c.Profile) || p.Machine == nil || !slices.Contains(p.Machine.Profiles[c.Tool], c.Profile) || p.Check != nil && p.Check.State == "checking" {
 				http.Error(w, "Profile unavailable or status check in progress", 409)

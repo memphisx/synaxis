@@ -54,7 +54,8 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 
 ### Profiles and workspaces
 - [x] Create, rename, archive and restore client-local profiles.
-- [ ] Permanent profile removal, defaults, descriptions, colours, configuration, model preferences, environment, MCP settings and limits.
+- [x] Client-local profile descriptions, colours, model and effort preferences and resource defaults for manual launches.
+- [ ] Permanent profile removal, provider configuration, environment and MCP settings.
 - [ ] Guided local authentication, status and expiry warnings across supported providers.
 - [x] Opt-in directory browsing, Git project markers and per-client browser bookmarks.
 - [x] Optional client-enforced launch directory restrictions for sessions, continuations and delegated work.
