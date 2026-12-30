@@ -129,6 +129,12 @@ Choose **New session** from Overview or Sessions to review the client, harness, 
 
 The client discovers `codex`, `claude` and `hermes` via PATH. Add `-shell` to offer /bin/sh. Harnesses can themselves run commands even with this flag off.
 
+### Workspace discovery
+
+To enable **Browse workspaces**, start a client with `SYNAXIS_WORKSPACE_ROOT=/absolute/path/to/projects`. The operator can browse visible directories underneath this root and select a launch path. The client skips dot directories and symlinks, checks for a Git marker without reading repository contents and returns up to 128 entries per directory. A large directory can produce a partial listing. The most recent listing is shared with connected operators. Bookmarks are stored in the current browser per client, up to 20 paths.
+
+The discovery root limits browsing only. Operators can still enter other absolute paths. Restrict the client OS account and its filesystem permissions to control actual access.
+
 ### Structured chat and one-shot prompts
 
 On an updated client, choose **Structured chat** in New session. Older Hermes versions offer **Run one prompt and exit**. Enter one prompt of at most 4096 UTF-8 bytes and optionally select a model. The model and reasoning effort must be supported by the installed CLI and provider. The client passes the prompt as a process argument, so keep secrets out of it. Existing interactive launches keep their terminal behavior.

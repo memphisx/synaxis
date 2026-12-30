@@ -12,6 +12,7 @@ import SessionChat from './SessionChat.vue'
 import Overview from './Overview.vue'
 import Activity from './Activity.vue'
 import Delegations from './Delegations.vue'
+import WorkspacePicker from './WorkspacePicker.vue'
 import WorkspaceNav, { links } from './WorkspaceNav.vue'
 import Profiles from './Profiles.vue'
 import Clients from './Clients.vue'
@@ -871,6 +872,15 @@ watch(
               This client uses its launch directory. Update the client to choose
               a different path.
             </p>
+            <WorkspacePicker
+              v-if="node.CanSetWorkDir"
+              :key="name"
+              v-model="workDir"
+              :api="api"
+              :node="node"
+              :valid="validDir"
+              :online="online(node)"
+            />
           </template>
         </section>
         <section v-if="node">

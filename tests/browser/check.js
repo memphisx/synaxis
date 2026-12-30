@@ -17,6 +17,15 @@ try {
   await click('Connect')
   await page.locator('.fleet').getByText('Atlas').first().waitFor()
   await page.locator('.fleet .q-btn').first().click()
+  await click('Browse workspaces')
+  await page.getByRole('button', { name: /Review project/ }).click()
+  await page.getByText('No matching folders.').waitFor()
+  await click('Use this directory')
+  assert.match(
+    await page.getByLabel('Working directory', { exact: true }).inputValue(),
+    /Review project$/,
+  )
+  await click('Bookmark in browser')
   await page.getByText('Structured chat').click()
   await page.getByLabel('Prompt', { exact: true }).fill('Review the tests')
   await click('Start session')

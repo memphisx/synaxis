@@ -81,7 +81,18 @@ type profileCheck struct {
 	Tool, Profile, State string
 	At                   time.Time
 }
+type workspaceEntry struct {
+	Name string
+	Git  bool
+}
+type workspacePage struct {
+	Request, Path, Relative, Error string
+	Dirs                           []workspaceEntry
+	Partial                        bool
+}
 type Node struct {
+	CanBrowse       bool                    `json:",omitempty"`
+	Workspace       *workspacePage          `json:",omitempty"`
 	HermesStream    bool                    `json:",omitempty"`
 	Check           *profileCheck           `json:",omitempty"`
 	CanCheckProfile bool                    `json:",omitempty"`
@@ -450,6 +461,12 @@ func hubWithBoard(admin string, keys map[string]string, h *history, b *board) ht
 					return
 				}
 			}
+		case "browse":
+			if !p.CanBrowse || len(c.WorkDir) > 4096 || !valid.MatchString(c.ID) {
+				w.WriteHeader(400)
+				return
+			}
+			c = Command{Node: c.Node, Action: c.Action, ID: c.ID, WorkDir: c.WorkDir}
 		case "check-profile":
 			if !p.CanCheckProfile || (c.Tool != "Codex" && c.Tool != "Claude Code") || !valid.MatchString(c.Profile) || p.Machine == nil || !slices.Contains(p.Machine.Profiles[c.Tool], c.Profile) || p.Check != nil && p.Check.State == "checking" {
 				http.Error(w, "Profile unavailable or status check in progress", 409)

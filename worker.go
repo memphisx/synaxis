@@ -32,6 +32,9 @@ type proc struct {
 	input chan string
 }
 type agent struct {
+	workspaceRoot   string
+	listing         bool
+	workspace       *workspacePage
 	hermes          hermesFeatures
 	check           *profileCheck
 	host            *hostUsage
@@ -61,6 +64,10 @@ func (p *proc) kill() {
 func (a *agent) apply(c Command) {
 	a.Lock()
 	defer a.Unlock()
+	if c.Action == "browse" {
+		a.browse(c)
+		return
+	}
 	if c.Action == "check-profile" {
 		a.checkProfile(c)
 		return
@@ -377,6 +384,20 @@ func worker(name, server, key string, shell bool) {
 		log.Fatal(err)
 	}
 	a := agent{dirty: make(chan struct{}, 1), root: filepath.Join(home, ".synaxis", "profiles")}
+	if root := os.Getenv("SYNAXIS_WORKSPACE_ROOT"); root != "" {
+		if !filepath.IsAbs(root) || !validWorkspace(root) {
+			log.Fatal("SYNAXIS_WORKSPACE_ROOT requires an absolute directory")
+		}
+		resolved, err := filepath.EvalSymlinks(root)
+		if err != nil {
+			log.Fatal(err)
+		}
+		info, err := os.Stat(resolved)
+		if err != nil || !info.IsDir() {
+			log.Fatal("SYNAXIS_WORKSPACE_ROOT unavailable")
+		}
+		a.workspaceRoot = resolved
+	}
 	a.groupRoot = os.Getenv("SYNAXIS_CGROUP_ROOT")
 	if a.groupRoot != "" {
 		if err := probeGroup(a.groupRoot); err != nil {
@@ -405,7 +426,7 @@ func worker(name, server, key string, shell bool) {
 			taskTools = append(taskTools, tool)
 		}
 	}
-	rep := Report{Node: Node{HermesStream: a.hermes.stream, CanCheckProfile: true, CanAdjust: true, CanRunOnce: true, CanSetWorkDir: true, Name: name, Tools: a.tools, TaskTools: taskTools, LimitMode: a.mode}, Instance: rand.Text()}
+	rep := Report{Node: Node{CanBrowse: a.workspaceRoot != "", HermesStream: a.hermes.stream, CanCheckProfile: true, CanAdjust: true, CanRunOnce: true, CanSetWorkDir: true, Name: name, Tools: a.tools, TaskTools: taskTools, LimitMode: a.mode}, Instance: rand.Text()}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	go a.monitor(ctx)
@@ -480,6 +501,7 @@ func (a *agent) stream(ctx context.Context, url, key string, rep *Report) error 
 		a.Lock()
 		n := rep.Node
 		n.Host = a.host
+		n.Workspace = a.workspace
 		n.Check = a.check
 		for _, p := range a.jobs {
 			n.Sessions = append(n.Sessions, p.Session)
