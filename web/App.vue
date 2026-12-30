@@ -2,6 +2,7 @@
 import { ref, computed, watch, nextTick } from 'vue'
 import { Notify } from 'quasar'
 import { Terminal } from '@xterm/xterm'
+import SessionChat from './SessionChat.vue'
 import Activity from './Activity.vue'
 import Delegations from './Delegations.vue'
 const key = ref(''),
@@ -14,6 +15,30 @@ const key = ref(''),
   screen = ref()
 const node = computed(() => nodes.value?.[name.value])
 const job = computed(() => node.value?.Sessions?.find((s) => s.ID === id.value))
+const view = ref('Terminal')
+try {
+  if (localStorage.getItem('synaxis.sessionView') === 'Chat')
+    view.value = 'Chat'
+} catch {
+  /* Storage may be disabled. */
+}
+const chat = computed(
+  () => job.value && job.value.Tool !== 'Shell' && view.value === 'Chat',
+)
+const conversations = ref(new Map())
+const conversation = computed(() =>
+  conversations.value.get(JSON.stringify([name.value, id.value])),
+)
+const rendered = ref('')
+function switchView(mode) {
+  view.value = mode
+  try {
+    localStorage.setItem('synaxis.sessionView', mode)
+  } catch {
+    /* In-memory preference only. */
+  }
+  if (mode === 'Terminal') nextTick(() => terminal?.focus())
+}
 const connected = ref(false)
 const watchNext = ref(false)
 const delegations = ref()
@@ -172,16 +197,51 @@ function send(Action, Input = '') {
     Tool: tool.value,
     Profile: profile.value,
   }
-  queue = queue
-    .then(async () => {
-      const result = await api(command)
-      if (Action === 'start' && name.value === command.Node) {
-        if (runTask.value?.ID === command.TaskID) runTask.value = null
-        id.value = result
-        watchNext.value = false
-      }
-    })
-    .catch((e) => Notify.create(e.message))
+  const request = queue.then(async () => {
+    const result = await api(command)
+    if (Action === 'start' && name.value === command.Node) {
+      if (runTask.value?.ID === command.TaskID) runTask.value = null
+      id.value = result
+      watchNext.value = false
+    }
+  })
+  queue = request.catch((e) => Notify.create(e.message))
+  return request
+}
+async function submitChat() {
+  const state = conversation.value
+  if (
+    !chat.value ||
+    !online(node.value) ||
+    job.value.Status !== 'running' ||
+    state.pending
+  )
+    return
+  const text = state.draft
+  if (!text.trim()) return
+  if (
+    /[\x00-\x09\x0b-\x1f\x7f-\x9f]/.test(text) ||
+    new TextEncoder().encode(text).length > 4096
+  )
+    return Notify.create('Use plain text up to 4096 bytes.')
+  const multiline = text.includes('\n')
+  if (multiline && !terminal.modes.bracketedPasteMode)
+    return Notify.create(
+      'This session only supports single-line chat messages.',
+    )
+  const message = multiline ? '\x1b[200~' + text + '\x1b[201~' : text
+  const before = rendered.value
+  state.pending = true
+  try {
+    await send('input', message + '\r')
+    state.turns.push({ before, text })
+    if (state.turns.length > 30) state.turns.shift()
+    state.draft = ''
+  } catch {
+    // The shared command queue reports errors. Keep the draft for retry.
+  } finally {
+    state.pending = false
+  }
 }
 function choose(n) {
   runTask.value = null
@@ -212,6 +272,11 @@ function receive(data) {
       s.Output = (previous + chunk).slice(-32768)
       s.Offset += chunk.length - s.Output.length
     }
+  }
+  for (const sessionKey of conversations.value.keys()) {
+    const [owner, session] = JSON.parse(sessionKey)
+    if (!data[owner]?.Sessions?.some((s) => s.ID === session))
+      conversations.value.delete(sessionKey)
   }
   nodes.value = data
   if (!node.value && Object.keys(data).length) choose(Object.values(data)[0])
@@ -270,6 +335,13 @@ watch(
     const s = job.value
     const sessionKey = s ? JSON.stringify([name.value, s.ID]) : ''
     if (selected !== sessionKey) {
+      rendered.value = ''
+      if (s && s.Tool !== 'Shell' && !conversations.value.has(sessionKey))
+        conversations.value.set(sessionKey, {
+          draft: '',
+          turns: [],
+          pending: false,
+        })
       terminal?.dispose()
       terminal = null
       selected = sessionKey
@@ -287,6 +359,24 @@ watch(
           },
         })
         terminal.open(screen.value)
+        const instance = terminal
+        if (s.Tool !== 'Shell')
+          terminal.onWriteParsed(() => {
+            if (instance !== terminal) return
+            const buffer = instance.buffer.active
+            const lines = []
+            for (
+              let i = Math.max(0, buffer.length - 300);
+              i < buffer.length;
+              i++
+            ) {
+              const line = buffer.getLine(i)
+              if (line.isWrapped && lines.length)
+                lines[lines.length - 1] += line.translateToString(true)
+              else lines.push(line.translateToString(true))
+            }
+            rendered.value = lines.join('\n').trimEnd()
+          })
         offset = s.Offset
         const owner = name.value
         terminal.onData((input) => {
@@ -297,7 +387,9 @@ watch(
           )
             send('input', input)
         })
-        nextTick(() => terminal?.focus())
+        nextTick(() => {
+          if (!chat.value) terminal?.focus()
+        })
       }
       if (offset < s.Offset) {
         terminal.reset()
@@ -503,7 +595,38 @@ watch(
         :state="node.Activity?.[id]"
         :update="(command) => api({ ...command, Node: name, ID: id })"
       />
-      <div class="console" ref="screen" v-show="job"></div>
+      <div
+        v-if="job && job.Tool !== 'Shell'"
+        role="group"
+        aria-label="Session view"
+        class="row q-mt-md q-gutter-xs"
+      >
+        <q-btn
+          v-for="mode in ['Terminal', 'Chat']"
+          :key="mode"
+          no-caps
+          dense
+          padding="6px 18px"
+          :flat="view !== mode"
+          color="primary"
+          :aria-pressed="view === mode"
+          :label="mode"
+          @click="switchView(mode)"
+        />
+      </div>
+      <div class="console" ref="screen" v-show="job && !chat"></div>
+      <SessionChat
+        v-if="chat && conversation"
+        :key="JSON.stringify([name, id])"
+        :tool="job.Tool"
+        :output="rendered"
+        :turns="conversation.turns"
+        :disabled="
+          !online(node) || job.Status !== 'running' || conversation.pending
+        "
+        v-model="conversation.draft"
+        @send="submitChat"
+      />
       <p v-if="!job">
         {{
           node

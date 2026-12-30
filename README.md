@@ -82,6 +82,10 @@ SYNAXIS_KEY="$client" ./synaxis -client desk
 
 Open http://127.0.0.1:8080 and enter the operator key. Select a tool, name a profile and start a session. Click the terminal to type. Stop forcibly terminates the process group. Prefer exiting normally to save work. Ctrl-C stops the foreground client. Run `kill "$server_pid"` to stop the server.
 
+For Codex, Claude Code and Hermes, switch between **Terminal** and **Chat** without restarting the session. Terminal is the default. The browser remembers the view preference. Chat shows recent rendered terminal output, so redraws or echoed prompts can repeat text. Use Terminal for interactive menus and sensitive input. Shell sessions always use Terminal.
+
+In Chat, Enter sends and Shift+Enter inserts a newline. Multiline sends require bracketed paste support. Each message is limited to 4096 UTF-8 bytes. Each session keeps its draft and up to 30 sent chat turns in page memory until reload or session removal.
+
 Clients use their launch directory as the working directory. Run the client from the project you want the harnesses to work in. It discovers `codex`, `claude` and `hermes` via PATH. Add `-shell` to offer /bin/sh. Harnesses can themselves run commands even with this flag off.
 
 ## Multiple machines
