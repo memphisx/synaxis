@@ -1,4 +1,13 @@
 // Cache fields may overlap input counts. Keep provider measurements separate.
+export function usageValue(usage, key) {
+  const n = usage?.[key]
+  if (!Number.isFinite(n) || n < 0) return
+  // A reported price (including zero) supersedes the estimate for that run.
+  if (key === 'EstimatedUSD' && Number.isFinite(usage.USD) && usage.USD >= 0)
+    return
+  return n
+}
+
 export function usageSummary(rows) {
   const totals = {}
   let runs = 0,
@@ -14,18 +23,18 @@ export function usageSummary(rows) {
       'USD',
       'EstimatedUSD',
     ]) {
-      const n = Usage[key]
-      if (!Number.isFinite(n) || n < 0) continue
+      const n = usageValue(Usage, key)
+      if (n === undefined) continue
       totals[key] = (totals[key] ?? 0) + n
       measured = true
-      if (
-        key === 'USD' ||
-        (key === 'EstimatedUSD' && !Number.isFinite(Usage.USD))
-      )
-        priced++
+      if (key === 'USD' || key === 'EstimatedUSD') priced++
     }
     if (measured) runs++
   }
+  return { runs, priced, text: usageText(totals) }
+}
+
+export function usageText(totals) {
   const parts = []
   for (const [key, label] of Object.entries({
     Input: 'input',
@@ -39,5 +48,5 @@ export function usageSummary(rows) {
   if ('EstimatedUSD' in totals)
     parts.push('$' + totals.EstimatedUSD.toFixed(4) + ' USD estimated')
   if ('USD' in totals) parts.push('$' + totals.USD.toFixed(4) + ' USD')
-  return { runs, priced, text: parts.join(' · ') }
+  return parts.join(' · ')
 }

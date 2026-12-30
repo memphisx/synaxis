@@ -2,6 +2,8 @@
 import { ref, computed, watch, nextTick } from 'vue'
 import { preferences, backgroundAlert } from './preferences.js'
 import PermissionCard from './PermissionCard.vue'
+import { projectSpend } from './projectSpend.js'
+import ProjectSpend from './ProjectSpend.vue'
 import Projects from './Projects.vue'
 import WorkflowOperations from './WorkflowOperations.vue'
 import Factory from './Factory.vue'
@@ -111,6 +113,9 @@ function tooLong(task) {
       .length > 4096
   )
 }
+const spend = computed(() =>
+  projectSpend(projects.value, tasks.value, props.rows),
+)
 const workflows = computed(() => {
   const groups = new Map()
   for (const task of tasks.value) {
@@ -483,6 +488,8 @@ async function change(Action, ID, SessionID) {
 <template>
   <Projects
     ref="projectList"
+    :spend="spend"
+    :history-error="historyError"
     v-if="page === 'Projects'"
     :projects="projects"
     :save="saveProject"
@@ -534,6 +541,11 @@ async function change(Action, ID, SessionID) {
       @create="createWorkflow"
       @control="change"
       @select="selectedFlow = $event"
+    />
+    <ProjectSpend
+      v-if="page === 'Factory' && flow?.ProjectID"
+      :total="spend.get(flow.ProjectID)"
+      :error="historyError"
     />
     <WorkflowOperations
       v-if="page === 'Factory' && flow"

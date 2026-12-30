@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { dayKey, usageGroups } from './analytics.js'
-import { usageSummary } from './usage.js'
+import { usageSummary, usageText } from './usage.js'
 import { exportFile, Notify } from 'quasar'
 const props = defineProps({
   rows: Array,
@@ -145,7 +145,7 @@ function download() {
           ></div>
         </div>
         <div>
-          {{ usageSummary([{ Usage: g.values }]).text || 'No usage reported' }}
+          {{ usageText(g.values) || 'No usage reported' }}
         </div>
       </article>
     </template>

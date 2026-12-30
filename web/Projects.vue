@@ -1,8 +1,11 @@
 <script setup>
 import { ref, computed } from 'vue'
+import ProjectSpend from './ProjectSpend.vue'
 import { Notify } from 'quasar'
 const props = defineProps({
   projects: Array,
+  spend: Map,
+  historyError: String,
   workflows: Array,
   nodes: Object,
   connected: Boolean,
@@ -261,6 +264,7 @@ async function submit() {
           {{ p.BudgetUSD ? ' · $' + p.BudgetUSD + ' target' : '' }}</small
         >
         <p>{{ p.Goal }}</p>
+        <ProjectSpend :total="spend.get(p.ID)" :error="historyError" />
         <details v-if="p.Instructions">
           <summary>Shared instructions</summary>
           <p>{{ p.Instructions }}</p>

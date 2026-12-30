@@ -338,7 +338,7 @@ const attention = computed(() =>
     ),
 )
 const expanded = computed(() =>
-    ['History', 'Analytics', 'Factory'].includes(page.value),
+    ['History', 'Analytics', 'Factory', 'Projects'].includes(page.value),
   ),
   history = ref({}),
   historyError = ref('')

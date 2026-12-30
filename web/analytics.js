@@ -1,3 +1,4 @@
+import { usageValue } from './usage.js'
 // Dates follow the operator's local calendar, including DST transitions.
 export function dayKey(date) {
   const d = new Date(date)
@@ -59,8 +60,8 @@ export function usageGroups(rows, dimension, tasks = [], projects = []) {
       'USD',
       'EstimatedUSD',
     ]) {
-      const n = row.Usage?.[k]
-      if (!Number.isFinite(n) || n < 0) continue
+      const n = usageValue(row.Usage, k)
+      if (n === undefined) continue
       used = true
       if (k === 'USD' || k === 'EstimatedUSD') priced = true
       group.values[k] = (group.values[k] ?? 0) + n

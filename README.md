@@ -342,7 +342,7 @@ Open **Projects** to add a goal, repository reference, shared instructions, opti
 
 **Plan workflow** prepares up to 12 tasks from the team. Verify destinations, role defaults and instructions before creating a workflow. Tasks use MCP-enabled clients. Each instruction must be approved separately. Use **Append project context** to include the project goal and instructions in a task. Project details and role configuration stay on the operator side unless included in task text. Role settings are copied when a workflow is created and prefill dashboard launches. An MCP claim does not configure the receiving harness.
 
-Projects are shared operator metadata in `.projects.json` or PostgreSQL. Avoid credentials in all fields. Archiving hides a project from the new-workflow picker and leaves previous workflows intact. Project costs in Analytics use retained workflow links. Budget targets are visual warnings for the chosen period and do not stop work.
+Projects are shared operator metadata in `.projects.json` or PostgreSQL. Avoid credentials in all fields. Archiving hides a project from the new-workflow picker and leaves previous workflows intact. Projects and Factory show spending across all retained workflow runs for a project, including earlier attempts. The card warns at 80% and 100% of the budget target. A reported USD amount takes precedence over an estimate for the same run. Check how many runs have prices before relying on a total. Unlinked sessions, expired history and missing prices can leave gaps. Analytics applies its date filters separately. Budget targets do not stop work.
 
 ## Factory workflows
 
