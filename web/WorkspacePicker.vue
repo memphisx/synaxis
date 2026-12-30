@@ -1,4 +1,5 @@
 <script setup>
+import { recentWorkspaces, withinRoot } from './workspaces.js'
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { Notify } from 'quasar'
 const props = defineProps({
@@ -27,6 +28,12 @@ function saved() {
   }
 }
 const bookmarks = ref(saved())
+const available = computed(() =>
+  bookmarks.value.filter((p) => withinRoot(p, props.node.LaunchRoot)),
+)
+const recent = computed(() =>
+  recentWorkspaces(props.node).filter((p) => !available.value.includes(p)),
+)
 function toggle() {
   const next = bookmarks.value.includes(path.value)
     ? bookmarks.value.filter((p) => p !== path.value)
@@ -113,12 +120,21 @@ function choose(dir) {
       />
     </div>
     <q-select
-      v-if="bookmarks.length"
+      v-if="available.length"
       dense
       outlined
       label="Bookmarked workspaces"
-      :options="bookmarks"
+      :options="available"
       :model-value="bookmarks.includes(path) ? path : null"
+      @update:model-value="choose"
+    />
+    <q-select
+      v-if="recent.length"
+      dense
+      outlined
+      label="Recent workspaces"
+      :options="recent"
+      :model-value="recent.includes(path) ? path : null"
       @update:model-value="choose"
     />
     <section v-if="open" class="directory">

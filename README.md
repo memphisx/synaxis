@@ -146,6 +146,8 @@ The client discovers `codex`, `claude` and `hermes` via PATH. Add `-shell` to of
 
 ### Workspace discovery
 
+In **New session**, **Load project role** fills in the harness, profile and workspace for a role assigned to this client. For structured runs it also prepares the model, project goal and shared instructions. Review the settings before launching. Clear an existing prompt before loading a different role. **Recent workspaces** lists up to eight distinct directories from retained sessions on the chosen machine, newest first. Bookmarked paths appear separately.
+
 To enable **Browse workspaces**, start a client with `SYNAXIS_WORKSPACE_ROOT=/absolute/path/to/projects`. The operator can browse visible directories underneath this root and select a launch path. The client skips dot directories and symlinks, checks for a Git marker without reading repository contents and returns up to 128 entries per directory. A large directory can produce a partial listing. The most recent listing is shared with connected operators. Bookmarks are stored in the current browser per client, up to 20 paths.
 
 By default the discovery root limits browsing only. Operators can still enter other absolute paths.

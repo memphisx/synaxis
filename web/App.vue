@@ -1,4 +1,5 @@
 <script setup>
+import { withinRoot, projectPresets } from './workspaces.js'
 import PromptFile from './PromptFile.vue'
 import { ref, computed, watch, nextTick } from 'vue'
 import { Notify } from 'quasar'
@@ -198,15 +199,22 @@ function resetRun() {
 watch(tool, resetRun)
 const workDir = ref('')
 const starting = ref(false)
-function withinRoot(path, root) {
-  if (!root || path === root) return true
-  return (
-    path.startsWith(root + '/') &&
-    path
-      .slice(root.length + 1)
-      .split('/')
-      .every((part) => part && !part.startsWith('.'))
-  )
+const presets = computed(() =>
+  projectPresets(delegations.value?.projects || [], node.value),
+)
+async function usePreset({ role, project }) {
+  if (prompt.value.trim() || starting.value || runTask.value) return
+  tool.value = role.Tool
+  profile.value = role.Profile
+  workDir.value = role.WorkDir || ''
+  await nextTick()
+  if (canRunOnce.value) {
+    oneShot.value = true
+    model.value = role.Model || ''
+    prompt.value = [project.Goal, project.Instructions]
+      .filter(Boolean)
+      .join('\n\n')
+  }
 }
 const validDir = computed(
   () =>
@@ -223,14 +231,7 @@ async function prepareRole(role, project) {
     profile: role.Profile,
     workDir: role.WorkDir,
   })
-  await nextTick()
-  if (canRunOnce.value) {
-    oneShot.value = true
-    model.value = role.Model
-    prompt.value = [project.Goal, project.Instructions]
-      .filter(Boolean)
-      .join('\n\n')
-  }
+  await usePreset({ role, project })
 }
 async function preparePrompt(text) {
   const s = job.value
@@ -825,6 +826,21 @@ watch(
           />
           <p v-if="!node">Waiting for a client to connect…</p>
           <template v-else>
+            <q-select
+              v-if="!runTask && presets.length"
+              outlined
+              dense
+              label="Load project role"
+              :model-value="null"
+              :options="presets"
+              :disable="!!prompt.trim() || starting"
+              :hint="
+                prompt.trim()
+                  ? 'Clear the prompt to load another role.'
+                  : 'Fill in the harness, profile, workspace and supported prompt settings.'
+              "
+              @update:model-value="usePreset"
+            />
             <template v-if="runTask">
               <b>Destination · {{ runTask.To }}</b>
               <p style="white-space: pre-wrap; overflow-wrap: anywhere">

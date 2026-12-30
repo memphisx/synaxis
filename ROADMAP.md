@@ -55,7 +55,7 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [ ] Guided local authentication, status and expiry warnings across supported providers.
 - [x] Opt-in directory browsing, Git project markers and per-client browser bookmarks.
 - [x] Optional client-enforced launch directory restrictions for sessions, continuations and delegated work.
-- [ ] Recent projects, instructions and profile bindings.
+- [x] Recent client workspaces and project roles with profile bindings, goals and instructions in New session.
 - [ ] Git discovery, clone, branches, status, diffs, history, isolated worktrees, review, conflict reporting and pull requests.
 
 ### Durable conversations

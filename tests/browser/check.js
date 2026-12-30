@@ -230,6 +230,19 @@ try {
   await click('Add role')
   await page.getByLabel('Role', { exact: true }).fill('Reviewer')
   await click('Save project')
+  await page.getByRole('button', { name: 'Plan workflow' }).waitFor()
+  await nav('Sessions')
+  await click('+ New session')
+  await page.getByLabel('Load project role').click()
+  await page.getByRole('option', { name: /Release pilot · Reviewer/ }).click()
+  assert.equal(
+    await page.getByLabel('Prompt', { exact: true }).inputValue(),
+    'Review deployment',
+  )
+  await page.getByLabel('Recent workspaces').click()
+  await page.getByRole('option', { name: /work$/ }).click()
+  assert.match(await directory.inputValue(), /work$/)
+  await nav('Projects')
   await click('Plan workflow')
   await page.getByLabel('Workflow name').waitFor()
   assert.equal(
