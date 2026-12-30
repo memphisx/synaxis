@@ -32,6 +32,7 @@ type proc struct {
 	input chan string
 }
 type agent struct {
+	hermes          hermesFeatures
 	check           *profileCheck
 	host            *hostUsage
 	mode, groupRoot string
@@ -91,7 +92,7 @@ func (a *agent) apply(c Command) {
 		for _, prev := range a.jobs {
 			if prev.ID == c.Parent {
 				next, ok := prev.followUp(c)
-				if !ok || !threadID.MatchString(prev.thread) {
+				if !ok || !validThread(prev.Tool, prev.thread) || prev.Tool == "Hermes" && !a.hermes.resume {
 					return
 				}
 				parent, thread, c = prev, prev.thread, next
@@ -148,7 +149,19 @@ func (a *agent) apply(c Command) {
 		p.Output = []byte(err.Error())
 		return
 	}
-	args, err := runArgs(c, thread)
+	p.HermesStream = c.OneShot != nil && c.Tool == "Hermes" && a.hermes.stream
+	var costDir string
+	if p.HermesStream && a.hermes.cost {
+		costDir, _ = os.MkdirTemp("", "synaxis-cost-")
+		if costDir != "" {
+			defer func() {
+				if p.tty == nil {
+					os.RemoveAll(costDir)
+				}
+			}()
+		}
+	}
+	args, err := clientArgs(c, thread, p.HermesStream, costDir)
 	if err != nil {
 		p.Output = []byte(err.Error())
 		return
@@ -190,11 +203,14 @@ func (a *agent) apply(c Command) {
 	a.cleanup.Add(1)
 	go func() {
 		defer a.cleanup.Done()
+		if costDir != "" {
+			defer os.RemoveAll(costDir)
+		}
 		var usage usageReader
 		buf := make([]byte, 8192)
 		for {
 			n, err := tty.Read(buf)
-			if c.OneShot != nil && (c.Tool == "Codex" || c.Tool == "Claude Code") {
+			if c.OneShot != nil && (c.Tool == "Codex" || c.Tool == "Claude Code" || p.HermesStream) {
 				usage.read(c.Tool, buf[:n], err != nil)
 			}
 			a.Lock()
@@ -211,6 +227,7 @@ func (a *agent) apply(c Command) {
 		}
 		tty.Close()
 		err := cmd.Wait()
+		usage.totals.EstimatedUSD = hermesCost(costDir)
 		defer releaseGroup(group)
 		a.Lock()
 		defer a.Unlock()
@@ -225,7 +242,10 @@ func (a *agent) apply(c Command) {
 		if p.stopped != "" {
 			p.Status = p.stopped
 		}
-		if p.Status == "exited" && c.TaskID == "" && usage.thread != "" && (thread == "" || thread == usage.thread) {
+		if p.HermesStream && p.Status == "exited" && !usage.hermesSuccess {
+			p.Status = "incomplete"
+		}
+		if p.Status == "exited" && (!p.HermesStream || a.hermes.resume) && c.TaskID == "" && usage.thread != "" && (thread == "" || thread == usage.thread) {
 			p.thread = usage.thread
 			p.CanContinue = true
 		}
@@ -378,11 +398,14 @@ func worker(name, server, key string, shell bool) {
 	log.Printf("%s offers %v", name, a.tools)
 	var taskTools []string
 	for _, tool := range a.tools {
+		if tool == "Hermes" {
+			a.hermes = probeHermes()
+		}
 		if tool != "Shell" {
 			taskTools = append(taskTools, tool)
 		}
 	}
-	rep := Report{Node: Node{CanCheckProfile: true, CanAdjust: true, CanRunOnce: true, CanSetWorkDir: true, Name: name, Tools: a.tools, TaskTools: taskTools, LimitMode: a.mode}, Instance: rand.Text()}
+	rep := Report{Node: Node{HermesStream: a.hermes.stream, CanCheckProfile: true, CanAdjust: true, CanRunOnce: true, CanSetWorkDir: true, Name: name, Tools: a.tools, TaskTools: taskTools, LimitMode: a.mode}, Instance: rand.Text()}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	go a.monitor(ctx)
@@ -498,9 +521,10 @@ func (a *agent) stream(ctx context.Context, url, key string, rep *Report) error 
 
 // Pass each prompt as a literal argument. Neither terminal keystrokes nor
 // shell interpolation are involved.
-func taskArgs(c Command) ([]string, error) { return runArgs(c, "") }
-func runArgs(c Command, thread string) ([]string, error) {
-	if thread != "" && (!threadID.MatchString(thread) || c.OneShot == nil || c.TaskID != "" || (c.Tool != "Codex" && c.Tool != "Claude Code")) {
+func taskArgs(c Command) ([]string, error)               { return runArgs(c, "") }
+func runArgs(c Command, thread string) ([]string, error) { return clientArgs(c, thread, false, "") }
+func clientArgs(c Command, thread string, stream bool, costDir string) ([]string, error) {
+	if thread != "" && (!validThread(c.Tool, thread) || c.OneShot == nil || c.TaskID != "" || (c.Tool != "Codex" && c.Tool != "Claude Code" && !(c.Tool == "Hermes" && stream))) {
 		return nil, fmt.Errorf("invalid continuation")
 	}
 	if c.TaskID == "" && c.OneShot == nil {
@@ -527,6 +551,15 @@ func runArgs(c Command, thread string) ([]string, error) {
 		}
 	case "Hermes":
 		args = []string{"chat", "--oneshot"}
+		if stream {
+			args = append(args, "--format", "stream-json")
+			if thread != "" {
+				args = append(args, "--resume", thread)
+			}
+			if costDir != "" {
+				args = append(args, "--usage-file", filepath.Join(costDir, "usage.json"))
+			}
+		}
 	default:
 		return nil, fmt.Errorf("unsupported task harness")
 	}

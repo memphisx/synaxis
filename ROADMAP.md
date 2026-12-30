@@ -3,9 +3,9 @@
 ## Available for local testing
 
 - Run the control plane with Compose or use the optional [Swarm deployment](deploy/HA.md). A standby takes over when the active server exits. The dashboard and workers reconnect.
-- Launch isolated profiles, check Codex and Claude Code sign-in, switch between chat and terminal, inspect host usage, and adjust supported limits on running sessions.
-- Continue successful Codex and Claude Code conversations from structured chat.
-- Filter reported token and cost totals for completed structured Codex and Claude Code runs.
+- Launch isolated profiles, check Codex, Claude Code and Hermes sign-in, switch between chat and terminal, inspect host usage, and adjust supported limits on running sessions.
+- Continue successful Codex, Claude Code and Hermes conversations from structured chat.
+- Filter reported token and cost totals for completed structured Codex, Claude Code and Hermes runs.
 - Review history and notifications, supervise sessions, and coordinate staged work across clients with approvals.
 - Install the dashboard as a PWA. Background notifications require a connected browser or a separately configured delivery service.
 
@@ -25,7 +25,8 @@ An operator assigns a feature, reviews an agent-generated plan and approves the 
 Group related milestones into releases when they are ready. Keep Go clients, the Go control plane, Quasar, Vue and Etesian Design. Preserve both Chat and Terminal. Test HA, permissions, compatibility with older clients and mobile layouts as features land. Each group below is open until its workflow works end to end.
 
 ### Harness experience
-- [ ] Hermes structured chat, resumption, streaming tool activity and reported usage. Detect CLI capabilities and supported models and effort settings.
+- [x] Hermes structured chat, resumption, streaming tool activity and reported usage with fixture tests.
+- [ ] Detect CLI capabilities and supported models and effort settings.
 - [ ] Live answers, reasoning summaries where exposed, file cards, diffs, copy, retry, edit, attachments and context usage.
 - [ ] Provider approval cards for commands, file changes, choices and text questions. Add history, notifications and policies. Preserve interactive fallback.
 

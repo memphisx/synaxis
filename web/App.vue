@@ -367,7 +367,7 @@ function send(Action, Input = '', Adjustment) {
   }
   const request = queue.then(async () => {
     const result = await api(command)
-    if (command.OneShot && !command.TaskID && command.Tool !== 'Hermes')
+    if (command.OneShot && !command.TaskID)
       rememberPrompt(command.Node, result, command.Input)
     if (
       Action === 'start' &&
@@ -796,7 +796,7 @@ watch(
               :label="
                 runTask
                   ? 'Use one-shot options'
-                  : tool === 'Hermes'
+                  : tool === 'Hermes' && !node.HermesStream
                     ? 'Run one prompt and exit'
                     : 'Structured chat'
               "
@@ -831,7 +831,7 @@ watch(
                 The client passes this prompt as a command argument. Provider
                 charges may apply.
                 {{
-                  tool === 'Hermes'
+                  tool === 'Hermes' && !node.HermesStream
                     ? 'Hermes returns terminal text.'
                     : 'Send follow-ups when the CLI supports resuming a completed turn.'
                 }}
@@ -1021,6 +1021,7 @@ watch(
               :key="JSON.stringify([name, id])"
               :tool="job.Tool"
               :one-shot="!!job.OneShot"
+              :hermes-stream="!!job.HermesStream"
               :thread="thread"
               :can-continue="!!job.CanContinue"
               :finished="job.Status !== 'running'"
@@ -1046,7 +1047,12 @@ watch(
         <section class="details" v-if="job">
           <h2>Session details</h2>
           <p v-if="job.OneShot">
-            {{ job.Tool === 'Hermes' ? 'One-shot' : 'Structured' }} ·
+            {{
+              job.Tool === 'Hermes' && !job.HermesStream
+                ? 'One-shot'
+                : 'Structured'
+            }}
+            ·
             {{ job.OneShot.Model || 'Default model' }}
             {{ job.OneShot.Effort }}
           </p>

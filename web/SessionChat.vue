@@ -5,6 +5,7 @@ import { runEvents } from './runEvents.js'
 const MessageText = defineAsyncComponent(() => import('./MessageText.vue'))
 const props = defineProps({
   oneShot: Boolean,
+  hermesStream: Boolean,
   thread: Array,
   canContinue: Boolean,
   finished: Boolean,
@@ -19,7 +20,7 @@ const feed = ref()
 const following = ref(true)
 
 const messages = computed(() => {
-  if (props.oneShot && props.tool !== 'Hermes')
+  if (props.oneShot && (props.tool !== 'Hermes' || props.hermesStream))
     return props.thread.flatMap((turn, index) => {
       const messages = []
       if (!index && turn.parent)

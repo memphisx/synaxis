@@ -34,7 +34,26 @@ echo '{"type":"item.completed","item":{"type":"command_execution","status":"comp
 printf '%s\n' '{"type":"item.completed","item":{"type":"agent_message","text":"## Review\n\n**All tests passed.**\n\n```diff\n-old\n+new\n```\n\n![remote](https://example.invalid/pixel)\n\n<script>bad()</script>"}}'
 echo '{"type":"turn.completed","usage":{"input_tokens":120,"output_tokens":34}}'
 FAKE
-chmod +x "$tmp/codex"
+cat >"$tmp/hermes" <<'FAKE'
+#!/bin/sh
+if [ "$1" = --version ]; then echo 'Hermes 1.2.3'; exit 0; fi
+if [ "$2" = --help ]; then echo '--format stream-json --resume --usage-file'; exit 0; fi
+test "$1 $2 $3 $4" = 'chat --oneshot --format stream-json' || exit 1
+shift 4
+reply="First reply"
+if [ "$1" = --resume ]; then
+  test "$2" = 20261230_120000_ab1234 || exit 1
+  reply="Second reply"
+  shift 2
+fi
+test "$1" = --usage-file && test "$3" = --query || exit 1
+echo '{"estimated_cost_usd":0.025}' > "$2"
+echo '{"type":"tool_use","name":"read_file","input":{"path":"README.md"}}'
+echo '{"type":"tool_result","name":"read_file","output":"sample"}'
+echo "{\"type\":\"text\",\"text\":\"$reply\"}"
+echo "{\"type\":\"result\",\"session_id\":\"20261230_120000_ab1234\",\"text\":\"$reply\",\"exit_code\":0,\"tokens\":{\"input\":5,\"output\":3}}"
+FAKE
+chmod +x "$tmp/codex" "$tmp/hermes"
 "$tmp/native" -listen 127.0.0.1:29319 &
 server=$!
 for _ in {1..40};do

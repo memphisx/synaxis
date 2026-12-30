@@ -43,11 +43,13 @@ func (r *runOptions) valid(tool string) bool {
 
 // Absent measurements stay distinct from a reported zero.
 type runUsage struct {
+	EstimatedUSD                      *float64 `json:",omitempty"`
 	Input, Output, Cached, CacheWrite *int64   `json:",omitempty"`
 	USD                               *float64 `json:",omitempty"`
 }
 
 type Session struct {
+	HermesStream              bool        `json:",omitempty"`
 	Parent                    string      `json:",omitempty"`
 	CanContinue               bool        `json:",omitempty"`
 	Usage                     *runUsage   `json:",omitempty"`
@@ -80,6 +82,7 @@ type profileCheck struct {
 	At                   time.Time
 }
 type Node struct {
+	HermesStream    bool                    `json:",omitempty"`
 	Check           *profileCheck           `json:",omitempty"`
 	CanCheckProfile bool                    `json:",omitempty"`
 	CanAdjust       bool                    `json:",omitempty"`
@@ -101,7 +104,7 @@ type Node struct {
 }
 
 func (s *Session) followUp(c Command) (Command, bool) {
-	if !s.CanContinue || s.Status != "exited" || s.OneShot == nil || (s.Tool != "Codex" && s.Tool != "Claude Code") || c.Parent != s.ID || c.TaskID != "" || !validInstruction(c.Input) {
+	if !s.CanContinue || s.Status != "exited" || s.OneShot == nil || (s.Tool != "Codex" && s.Tool != "Claude Code" && !(s.Tool == "Hermes" && s.HermesStream)) || c.Parent != s.ID || c.TaskID != "" || !validInstruction(c.Input) {
 		return Command{}, false
 	}
 	return Command{Action: "start", Node: c.Node, ID: c.ID, Parent: s.ID, Input: c.Input, Tool: s.Tool, Profile: s.Profile, WorkDir: s.WorkDir, Limits: s.Limits, OneShot: s.OneShot}, true

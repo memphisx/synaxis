@@ -11,10 +11,11 @@ import (
 // Assemble bounded JSON lines independently of the rolling terminal replay.
 // A long line is discarded through its delimiter, including any JSON suffix.
 type usageReader struct {
-	thread string
-	line   []byte
-	skip   bool
-	totals runUsage
+	hermesSuccess bool
+	thread        string
+	line          []byte
+	skip          bool
+	totals        runUsage
 }
 
 const usageLineLimit = 256 << 10
@@ -47,6 +48,12 @@ var threadID = regexp.MustCompile(`^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}
 
 func (r *usageReader) event(tool string) {
 	var event struct {
+		Exit   *int `json:"exit_code"`
+		Tokens struct {
+			Input, Output *int64
+			Read          *int64 `json:"cache_read"`
+			Write         *int64 `json:"cache_write"`
+		}
 		Thread  string `json:"thread_id"`
 		Session string `json:"session_id"`
 		Subtype string
@@ -73,6 +80,17 @@ func (r *usageReader) event(tool string) {
 	}
 	u := event.Usage
 	switch {
+	case tool == "Hermes" && event.Type == "result":
+		r.hermesSuccess = event.Exit != nil && *event.Exit == 0
+		if r.hermesSuccess && validThread(tool, event.Session) {
+			r.thread = event.Session
+		}
+		var result runUsage
+		addTokens(&result.Input, event.Tokens.Input)
+		addTokens(&result.Output, event.Tokens.Output)
+		addTokens(&result.Cached, event.Tokens.Read)
+		addTokens(&result.CacheWrite, event.Tokens.Write)
+		r.totals = result
 	case tool == "Codex" && event.Type == "turn.completed":
 		addTokens(&r.totals.Input, u.Input)
 		addTokens(&r.totals.Output, u.Output)

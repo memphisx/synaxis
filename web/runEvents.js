@@ -21,7 +21,40 @@ export function runEvents(raw, tool, finished = false) {
       continue
     }
     if (!e || typeof e !== 'object') continue
-    if (tool === 'Codex') {
+    if (tool === 'Hermes') {
+      if (e.type === 'text' && typeof e.text === 'string') {
+        if (rows.at(-1)?.label === tool) rows.at(-1).text += e.text
+        else rows.push({ label: tool, text: e.text, detail: false })
+      }
+      if (e.type === 'tool_use')
+        add('Tool · ' + e.name, JSON.stringify(e.input ?? {}, null, 2), true)
+      if (e.type === 'tool_result')
+        add(
+          (e.is_error ? 'Tool error · ' : 'Tool result · ') + e.name,
+          e.output || '(no output)',
+          true,
+        )
+      if (e.type === 'result') {
+        usage.input = e.tokens?.input
+        usage.output = e.tokens?.output
+        usage.cached = e.tokens?.cache_read
+        usage['cache write'] = e.tokens?.cache_write
+        if (e.exit_code !== 0)
+          add('Error', e.error || 'Hermes exited with code ' + e.exit_code)
+        if (typeof e.text === 'string' && e.text.trim()) {
+          const streamed = rows
+            .filter((r) => r.label === tool)
+            .map((r) => r.text)
+            .join('')
+          if (!streamed) add(tool, e.text)
+          else if (streamed !== e.text) {
+            for (let i = rows.length - 1; i >= 0; i--)
+              if (rows[i].label === tool) rows.splice(i, 1)
+            add(tool, e.text)
+          }
+        }
+      }
+    } else if (tool === 'Codex') {
       if (e.type === 'turn.completed' && e.usage) {
         usage.input = e.usage.input_tokens
         usage.output = e.usage.output_tokens
@@ -68,7 +101,7 @@ export function runEvents(raw, tool, finished = false) {
     }
   }
   const totals = []
-  for (const k of ['input', 'output', 'cached'])
+  for (const k of ['input', 'output', 'cached', 'cache write'])
     if (Number.isFinite(usage[k]))
       totals.push(usage[k].toLocaleString() + ' ' + k + ' tokens')
   if (Number.isFinite(usage.cost)) totals.push('$' + usage.cost.toFixed(4))

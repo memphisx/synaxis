@@ -40,3 +40,24 @@ test('Claude messages include collapsible tools and deduplicate the final result
     ['Tool · Read', 'Claude Code', 'Reported usage'],
   )
 })
+
+test('Hermes joins deltas and uses the authoritative result after a replay gap', () => {
+  const events = [
+    { type: 'tool_use', name: 'read', input: {} },
+    { type: 'tool_result', name: 'read', output: 'ok' },
+    { type: 'text', text: 'A' },
+    { type: 'text', text: ' ' },
+    { type: 'text', text: 'reply' },
+  ]
+  assert.equal(runEvents(raw(events), 'Hermes').at(-1).text, 'A reply')
+  events.push({
+    type: 'result',
+    exit_code: 0,
+    text: 'A reply restored',
+    tokens: { input: 13 },
+  })
+  assert.deepEqual(
+    runEvents(raw(events), 'Hermes').map((r) => r.text),
+    ['{}', 'ok', 'A reply restored', '13 input tokens'],
+  )
+})
