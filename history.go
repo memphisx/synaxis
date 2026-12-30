@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sync"
 	"time"
 )
 
@@ -15,14 +16,19 @@ const historyLimit = 250
 // Only lifecycle metadata crosses the storage boundary. Never serialize Report
 // or Session directly: both can contain sensitive terminal data.
 type record struct {
+	Alert                     string     `json:",omitempty"`
+	Attempts                  int        `json:",omitempty"`
+	RetryAt                   *time.Time `json:",omitempty"`
 	ID, Tool, Profile, Status string
 	FirstSeen                 time.Time
 	Ended                     *time.Time `json:",omitempty"`
 }
 
 type history struct {
-	dir  string
-	rows map[string][]record
+	mu      sync.Mutex
+	enabled bool
+	dir     string
+	rows    map[string][]record
 }
 
 func openHistory(dir string, keys map[string]string) (*history, error) {
@@ -81,9 +87,10 @@ func (h *history) observe(name string, sessions []*Session, now time.Time) error
 	old := h.rows[name]
 	rows := make([]record, 0, len(old)+len(sessions))
 	for _, s := range sessions {
-		r := record{ID: s.ID, Tool: s.Tool, Profile: s.Profile, Status: s.Status, FirstSeen: now}
+		r := record{Alert: s.Alert, ID: s.ID, Tool: s.Tool, Profile: s.Profile, Status: s.Status, FirstSeen: now}
 		for _, prev := range old {
 			if prev.ID == s.ID {
+				r.Alert, r.Attempts, r.RetryAt = prev.Alert, prev.Attempts, prev.RetryAt
 				r.FirstSeen = prev.FirstSeen
 				r.Ended = prev.Ended
 				break
@@ -108,6 +115,11 @@ func (h *history) observe(name string, sessions []*Session, now time.Time) error
 		rows = append(rows, r)
 		if len(rows) >= historyLimit {
 			break
+		}
+	}
+	for i, r := range rows {
+		if r.Alert == "watching" && r.Ended != nil {
+			rows[i].Alert = "pending"
 		}
 	}
 	if slices.Equal(old, rows) {

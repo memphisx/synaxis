@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/json"
@@ -11,11 +12,11 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
-	"sync"
 	"time"
 )
 
 type Session struct {
+	Alert                     string `json:"-"`
 	ID, Tool, Profile, Status string
 	CPU                       float64
 	RSS                       int
@@ -23,6 +24,8 @@ type Session struct {
 	Offset                    int64
 }
 type Node struct {
+	Pushover     bool
+	Alerts       map[string]string
 	HistoryError bool
 	Online       bool
 	Name         string
@@ -31,6 +34,7 @@ type Node struct {
 	Seen         time.Time
 }
 type Command struct {
+	Watch                                  bool
 	Node, Action, ID, Tool, Profile, Input string
 	Seq                                    int
 }
@@ -58,7 +62,7 @@ func hub(admin string, keys map[string]string) http.Handler {
 }
 func hubWithHistory(admin string, keys map[string]string, h *history) http.Handler {
 	mux := http.NewServeMux()
-	var mu sync.Mutex
+	mu := &h.mu
 	peers := map[string]*peer{}
 	retry := map[string]time.Time{}
 	changed := make(chan struct{})
@@ -69,6 +73,13 @@ func hubWithHistory(admin string, keys map[string]string, h *history) http.Handl
 		nodes := map[string]Node{}
 		for k, p := range peers {
 			n := p.Node
+			n.Pushover = h.enabled
+			n.Alerts = make(map[string]string)
+			for _, r := range h.rows[k] {
+				if r.Alert != "" {
+					n.Alerts[r.ID] = r.Alert
+				}
+			}
 			n.Online = time.Since(n.Seen) < 5*time.Second
 			nodes[k] = n
 		}
@@ -103,6 +114,17 @@ func hubWithHistory(admin string, keys map[string]string, h *history) http.Handl
 		mu.Lock()
 		defer mu.Unlock()
 		p := peers[name]
+		if p != nil && p.instance == report.Instance {
+			for _, cmd := range p.queue {
+				if cmd.Action == "start" && cmd.Watch {
+					for _, s := range report.Sessions {
+						if s.ID == cmd.ID {
+							s.Alert = "watching"
+						}
+					}
+				}
+			}
+		}
 		if p == nil || !sameLifecycle(p.Sessions, report.Sessions) || (!retry[name].IsZero() && time.Now().After(retry[name])) {
 			if err := h.observe(name, report.Sessions, time.Now().UTC()); err != nil {
 				log.Printf("history for %s: %v", name, err)
@@ -201,7 +223,20 @@ func hubWithHistory(admin string, keys map[string]string, h *history) http.Handl
 			http.Error(w, "Client unavailable or busy", 409)
 			return
 		}
+		if (c.Watch || c.Action == "watch") && !h.enabled {
+			http.Error(w, "Pushover is not configured", 409)
+			return
+		}
 		switch c.Action {
+		case "watch":
+			if err := h.watch(c.Node, c.ID, c.Watch); err != nil {
+				http.Error(w, "Unable to update alert", 409)
+				return
+			}
+			close(changed)
+			changed = make(chan struct{})
+			w.WriteHeader(http.StatusNoContent)
+			return
 		case "start":
 			if binaries[c.Tool] == "" || !valid.MatchString(c.Profile) {
 				w.WriteHeader(400)
@@ -254,6 +289,14 @@ func serve(listen string) {
 	history, err := openHistory(dir, keys)
 	if err != nil {
 		log.Fatal(err)
+	}
+	token, user := os.Getenv("SYNAXIS_PUSHOVER_TOKEN"), os.Getenv("SYNAXIS_PUSHOVER_USER")
+	if (token == "") != (user == "") {
+		log.Fatal("set both SYNAXIS_PUSHOVER_TOKEN and SYNAXIS_PUSHOVER_USER")
+	}
+	if token != "" {
+		history.enabled = true
+		go history.dispatch(context.Background(), newPushover(token, user))
 	}
 	log.Println("Control plane listening on", listen)
 	s := http.Server{Addr: listen, Handler: hubWithHistory(admin, keys, history), ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second}

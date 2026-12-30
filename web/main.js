@@ -1,5 +1,5 @@
 import { createApp } from 'vue'
-import { Quasar, QBtn, QInput, QSelect, QField, Notify } from 'quasar'
+import { Quasar, QBtn, QToggle, QInput, QSelect, QField, Notify } from 'quasar'
 import { EtesianQuasar, etesianQuasarOptions } from '@etesian-design/quasar'
 import 'quasar/dist/quasar.css'
 import '@etesian-design/tokens/styles/tokens.css'
@@ -13,7 +13,7 @@ createApp(App)
   .use(
     Quasar,
     etesianQuasarOptions({
-      components: { QBtn, QInput, QSelect, QField },
+      components: { QBtn, QToggle, QInput, QSelect, QField },
       plugins: { Notify },
     }),
   )

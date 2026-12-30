@@ -98,9 +98,20 @@ Upgrade the control plane before upgrading clients. The new server still accepts
 
 The dashboard sends its key in the first frame. Clients authenticate at the handshake. Terminal output travels as byte deltas with absolute offsets. The dashboard submits input and session commands over HTTP, and the server pushes them to the client. Heartbeats run every two seconds. A client is marked offline after five seconds without a report. Keep the client process running to preserve sessions through a server restart.
 
+## Optional Pushover alerts
+
+Set both variables on the control plane or in its Compose `.env` and recreate the service with `docker compose up -d --wait`.
+
+- `SYNAXIS_PUSHOVER_TOKEN` is the API token for your [Pushover application](https://pushover.net/apps/build).
+- `SYNAXIS_PUSHOVER_USER` is the destination user or group key. See the [message API](https://pushover.net/api) for account setup.
+
+Leave both empty to disable external delivery. The dashboard still shows local notifications. With delivery enabled, select **Pushover on exit** before starting a session, or toggle it next to the running session. Each launch defaults to off. The control plane sends alerts even when the browser is closed. It requires outbound HTTPS to api.pushover.net. Alerts include the client name, harness, short session ID and a general outcome. They exclude profile names, raw errors and terminal content.
+
+A watch triggers on observed exit, failed launch, forced stop or interruption. An offline client alone does not trigger it. History shows watching, pending, sent or failed. Sent means the provider accepted the message. The server retries network or server failures twice, after 10 and 20 seconds. Pending alerts resume on restart while retained in history. If the provider accepted a request but the response or local status update was lost, a retry may produce a duplicate. Re-enabling delivery sends pending alerts to the currently configured recipient.
+
 ## Session history
 
-Select **Show session history** below the terminal to search by client, tool, profile, status or session ID. The server keeps the latest 250 session records per client. It saves the session ID, tool, profile name, status and observation times. It excludes terminal input, output, credentials and resource samples. Use profile names that are safe to display. The operator can also read these records through `GET /history` with the same bearer key as `/api`.
+Select **Show session history** below the terminal to search by client, tool, profile, status or session ID. The server keeps the latest 250 session records per client. It saves the session ID, tool, profile name, status and observation times, plus alert state and retry metadata. It excludes terminal input, output, credentials and resource samples. Use profile names that are safe to display. The operator can also read these records through `GET /history` with the same bearer key as `/api`.
 
 Times describe when the server first observed a session and when it learned the session had ended. If a client goes offline, the dashboard shows its previously running sessions as **unconfirmed**. When the client reports again, a session missing from its list becomes **interrupted**. This can also happen if the client evicted a session before the server saw its final status.
 
@@ -111,4 +122,4 @@ Compose preserves the `history` volume across `docker compose down` and containe
 - Reconnect snapshots include up to 32 KiB of output per session. Replaying truncated terminal history can lose display state. Keep this to a small fleet. Each client retains up to 12 sessions and evicts finished sessions first. Extra launches at capacity are ignored.
 - Live terminal buffers and pending commands are in memory. A client reconnects with its current sessions after a server restart. Queued commands can be lost. Quasar displays exit notifications for transitions observed while the page is open.
 - CPU and resident memory are sampled every two seconds via ps by process group. Detached children and separate job-control groups can be missed. There is no limit enforcement.
-- Planned work includes durable monitoring and Pushover, platform-specific resource limits, permission-scoped MCP delegation, review and summary workflows, PWA and Android packaging.
+- Planned work includes platform-specific resource limits, permission-scoped MCP delegation, review and summary workflows, PWA and Android packaging.

@@ -13,6 +13,8 @@ const key = ref(''),
 const node = computed(() => nodes.value?.[name.value])
 const job = computed(() => node.value?.Sessions?.find((s) => s.ID === id.value))
 const connected = ref(false)
+const watchNext = ref(false)
+const alertState = computed(() => node.value?.Alerts?.[id.value] || '')
 const online = (n) => connected.value && n?.Online
 const expanded = ref(false),
   history = ref({}),
@@ -43,6 +45,7 @@ const lifecycle = computed(() =>
     Object.values(nodes.value || {}).map((n) => [
       n.Name,
       n.HistoryError,
+      n.Alerts,
       (n.Sessions || []).map((s) => [s.ID, s.Status]),
     ]),
   ),
@@ -88,6 +91,10 @@ function send(Action, Input = '') {
   if (!online(node.value)) return
   const command = {
     Action,
+    Watch:
+      Action === 'watch'
+        ? alertState.value !== 'watching'
+        : Action === 'start' && node.value.Pushover && watchNext.value,
     Input,
     Node: name.value,
     ID: id.value,
@@ -97,11 +104,15 @@ function send(Action, Input = '') {
   queue = queue
     .then(async () => {
       const result = await api(command)
-      if (Action === 'start' && name.value === command.Node) id.value = result
+      if (Action === 'start' && name.value === command.Node) {
+        id.value = result
+        watchNext.value = false
+      }
     })
     .catch((e) => Notify.create(e.message))
 }
 function choose(n) {
+  watchNext.value = false
   name.value = n.Name
   tool.value = n.Tools?.[0] || ''
   id.value = n.Sessions?.at(-1)?.ID || ''
@@ -281,6 +292,11 @@ watch(
           :options="node.Tools || []"
         />
         <q-input outlined dense label="Profile" v-model="profile" />
+        <q-toggle
+          v-if="node.Pushover"
+          v-model="watchNext"
+          label="Pushover on exit"
+        />
         <q-btn
           unelevated
           no-caps
@@ -308,6 +324,14 @@ watch(
         <h1 class="col">{{ job.Tool }} · {{ job.Profile }}</h1>
         {{ job.Status }} · {{ job.CPU.toFixed(1) }}% CPU ·
         {{ Math.round(job.RSS / 1024) }} MiB
+        <q-toggle
+          v-if="node.Pushover && job.Status === 'running'"
+          :model-value="alertState === 'watching'"
+          label="Pushover on exit"
+          :disable="!online(node)"
+          @update:model-value="send('watch')"
+        />
+        <span v-else-if="alertState">Pushover · {{ alertState }}</span>
         <q-btn
           outline
           no-caps
@@ -353,6 +377,7 @@ watch(
                 <th>Harness / profile</th>
                 <th>Session</th>
                 <th>Status</th>
+                <th>Pushover</th>
                 <th>First seen</th>
                 <th>End observed</th>
               </tr>
@@ -363,6 +388,7 @@ watch(
                 <td>{{ r.Tool }} / {{ r.Profile }}</td>
                 <td :title="r.ID">{{ r.ID.slice(-8) }}</td>
                 <td>{{ r.status }}</td>
+                <td>{{ r.Alert || '—' }}</td>
                 <td>{{ new Date(r.FirstSeen).toLocaleString() }}</td>
                 <td>
                   {{ r.Ended ? new Date(r.Ended).toLocaleString() : '—' }}

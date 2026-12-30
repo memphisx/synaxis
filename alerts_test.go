@@ -1,0 +1,146 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+func TestAlertDelivery(t *testing.T) {
+	dir := t.TempDir()
+	keys := map[string]string{"lab": strings.Repeat("k", 24)}
+	open := func() *history {
+		h, err := openHistory(dir, keys)
+		if err != nil {
+			t.Fatal(err)
+		}
+		h.enabled = true
+		return h
+	}
+	h := open()
+	now := time.Now().UTC()
+	s := &Session{ID: "demo", Tool: "Shell", Profile: "sensitive", Output: []byte("transcript"), Status: "running"}
+	if err := h.observe("lab", []*Session{s}, now); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.watch("lab", s.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	h = open()
+	s.Status = "exited"
+	if err := h.observe("lab", []*Session{s}, now); err != nil {
+		t.Fatal(err)
+	}
+	h = open()
+	var requests atomic.Int32
+	mock := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "POST" || r.FormValue("token") != "token" || r.FormValue("user") != "user" || r.FormValue("message") != "Shell demo on lab exited." {
+			t.Error("unexpected notification payload")
+		}
+		if requests.Add(1) == 1 {
+			w.WriteHeader(503)
+			return
+		}
+		fmt.Fprint(w, `{"status":1}`)
+	}))
+	defer mock.Close()
+	p := newPushover("token", "user")
+	p.endpoint = mock.URL
+	h.deliverOne(context.Background(), p, now)
+	h = open()
+	h.deliverOne(context.Background(), p, now)
+	if requests.Load() != 1 {
+		t.Fatal("retried too early")
+	}
+	h.deliverOne(context.Background(), p, now.Add(time.Minute))
+	h = open()
+	if err := h.observe("lab", []*Session{s}, now); err != nil {
+		t.Fatal(err)
+	}
+	h.deliverOne(context.Background(), p, now.Add(time.Hour))
+	if requests.Load() != 2 || h.rows["lab"][0].Alert != "sent" {
+		t.Fatal("delivery was lost or repeated")
+	}
+}
+
+func TestWatchOnStart(t *testing.T) {
+	admin, key := strings.Repeat("a", 24), strings.Repeat("b", 24)
+	keys := map[string]string{"lab": key}
+	h, _ := openHistory("", keys)
+	handler := hubWithHistory(admin, keys, h)
+	post := func(path, token string, data any, want int) string {
+		t.Helper()
+		b, _ := json.Marshal(data)
+		r := httptest.NewRequest("POST", path, strings.NewReader(string(b)))
+		r.Header.Set("Authorization", "Bearer "+token)
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, r)
+		if w.Code != want {
+			t.Fatal(w.Code, w.Body.String())
+		}
+		return w.Body.String()
+	}
+	rep := Report{Instance: "one"}
+	post("/sync/lab", key, rep, 200)
+	cmd := Command{Node: "lab", Action: "start", Tool: "Codex", Profile: "work", Watch: true}
+	post("/api", admin, cmd, 409)
+	h.enabled = true
+	id := post("/api", admin, cmd, 200)
+	rep.Ack = 1
+	rep.Sessions = []*Session{{ID: id, Tool: "Codex", Status: "failed"}}
+	post("/sync/lab", key, rep, 200)
+	if h.rows["lab"][0].Alert != "pending" {
+		t.Fatal("missed immediate exit")
+	}
+	cmd = Command{Node: "lab", ID: id, Action: "watch", Watch: false}
+	post("/api", key, cmd, 401)
+	post("/api", admin, cmd, 409)
+}
+
+func TestCancelAndInterrupt(t *testing.T) {
+	h, _ := openHistory("", nil)
+	now := time.Now()
+	if err := h.observe("lab", []*Session{{ID: "one", Status: "running"}, {ID: "two", Status: "running"}}, now); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"one", "two"} {
+		if err := h.watch("lab", id, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := h.watch("lab", "two", false); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.observe("lab", nil, now); err != nil {
+		t.Fatal(err)
+	}
+	if h.rows["lab"][0].Alert != "" || h.rows["lab"][1].Alert != "pending" {
+		t.Fatal(h.rows)
+	}
+}
+
+func TestDeliveryFailureLimits(t *testing.T) {
+	for _, tc := range []struct{ code, attempts int }{{400, 1}, {500, 3}} {
+		t.Run(fmt.Sprint(tc.code), func(t *testing.T) {
+			h, _ := openHistory("", nil)
+			h.rows["lab"] = []record{{ID: "example", Alert: "pending"}}
+			var requests atomic.Int32
+			mock := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { requests.Add(1); w.WriteHeader(tc.code) }))
+			defer mock.Close()
+			p := newPushover("token", "user")
+			p.endpoint = mock.URL
+			for i := 0; i < 6; i++ {
+				h.deliverOne(context.Background(), p, time.Now().Add(time.Duration(i)*time.Minute))
+			}
+			if int(requests.Load()) != tc.attempts || h.rows["lab"][0].Alert != "failed" {
+				t.Fatalf("requests %d rows %v", requests.Load(), h.rows)
+			}
+		})
+	}
+}
