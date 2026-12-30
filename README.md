@@ -8,14 +8,14 @@ The image contains the control plane and the built dashboard. Run clients direct
 
 ### Run a published image
 
-From the repository root, create a new `.env` once. Replace the image placeholder with your lowercase GitHub owner and repository. Use a release tag or digest to pin a deployment.
+From the repository root, create a new `.env` once. This example pins the first release. Change the tag to select a newer release or use latest to follow main.
 
 ```sh
 (
   set -euC
   umask 077
   {
-    echo 'SYNAXIS_IMAGE=ghcr.io/your-owner/synaxis:latest'
+    echo 'SYNAXIS_IMAGE=ghcr.io/memphisx/synaxis:v0.1.0'
     echo 'SYNAXIS_BIND=127.0.0.1'
     echo 'SYNAXIS_PORT=8080'
     echo "SYNAXIS_ADMIN=$(openssl rand -hex 32)"
