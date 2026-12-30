@@ -172,10 +172,11 @@ try {
   await page.getByText('Permission requested · Bash').waitFor()
   await click('Allow once')
   await nav('Approvals')
-  await page
-    .getByRole('heading', { name: 'Permission requested · Edit' })
-    .waitFor()
-  await click('Deny')
+  await page.getByRole('heading', { name: 'Approvals', exact: true }).waitFor()
+  const editRequest = page.locator('section.permission').filter({
+    has: page.getByRole('heading', { name: 'Permission requested · Edit' }),
+  })
+  await editRequest.getByRole('button', { name: 'Deny' }).click()
   await nav('Sessions')
   await page.getByText('Decisions received', { exact: true }).waitFor()
   await nav('Projects')
