@@ -500,7 +500,7 @@ Watches survive control plane restarts. Synaxis records a dispatch before sendin
 
 In a running session choose **Monitor activity**. Set a quiet alert, a summary interval, or both. Enter 10 to 86400 seconds per interval. Blank fields turn off the corresponding feature. Saving restarts both timers.
 
-- **Needs attention** links to online sessions without new terminal bytes for the configured duration. Acknowledge once to silence the request for all operators until output resumes. A quiet session may still be working. Synaxis never stops it or sends keystrokes in response to silence.
+- **Needs attention** links to online sessions without new terminal bytes for the configured duration. Acknowledge once to silence the request for all operators until activity resumes. An optional CPU threshold (1–100%) restarts the quiet timer on samples at or above the threshold. This also delays quiet-triggered supervisor reviews. A quiet session may still be working. Synaxis never stops it or sends keystrokes in response to silence.
 - **Activity summaries** report new output bytes, peak sampled CPU and peak resident memory for each completed interval. The most recent interval appears in the session. Expand the interval count in session history to see up to 12. These measurements cannot establish how much of a task is complete.
 - The control plane measures activity from client reports even when the dashboard is closed. A five-second reporting gap or server restart clears partial intervals and restarts the quiet timer. Settings and completed summaries survive restarts. Quiet notifications appear in the dashboard only.
 

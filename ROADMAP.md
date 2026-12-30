@@ -109,6 +109,7 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 ### Supervision
 - [x] Opt-in supervisor triggers for quiet alerts and outstanding tool permissions, with a per-review runtime limit.
 - [x] Detect structured provider errors, repeated failures, sign-in issues, rate limits and exhaustion. Suggest next steps and optionally trigger a bounded review.
+- [x] Optionally suppress quiet alerts and supervisor triggers while CPU activity exceeds a configured threshold.
 - [ ] Detect other blocked input and distinguish stalls from healthy quiet runs.
 - [ ] Supervisor selection, suggested interventions, controlled responses, retries, escalation, budgets, loop prevention and audit history. Support observation through explicitly bounded autonomy.
 

@@ -7,6 +7,7 @@ import (
 )
 
 type activitySettings struct {
+	BusyCPU        int `json:",omitempty"`
 	IdleSeconds    int
 	SummarySeconds int
 }
@@ -50,6 +51,9 @@ func (o *observation) view(a *activity) activityView {
 }
 
 func (s activitySettings) valid() bool {
+	if s.BusyCPU < 0 || s.BusyCPU > 100 || s.BusyCPU > 0 && s.IdleSeconds == 0 {
+		return false
+	}
 	for _, seconds := range []int{s.IdleSeconds, s.SummarySeconds} {
 		if seconds != 0 && (seconds < 10 || seconds > 86400) {
 			return false
@@ -63,7 +67,7 @@ func (o *observation) sample(s *Session, cfg activitySettings, now time.Time) *a
 	if o.last.IsZero() || now.Sub(o.last) >= 5*time.Second || now.Before(o.last) || end < o.offset {
 		*o = observation{offset: end, quietSince: now, partial: activitySummary{Start: now}}
 	}
-	if end != o.offset {
+	if end != o.offset || cfg.BusyCPU > 0 && s.CPU >= float64(cfg.BusyCPU) {
 		o.quietSince = now
 		o.acknowledged = false
 	}

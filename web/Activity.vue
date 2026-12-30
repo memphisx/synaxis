@@ -4,20 +4,33 @@ import { Notify } from 'quasar'
 const props = defineProps({ state: Object, online: Boolean, update: Function })
 const open = ref(false),
   idle = ref(''),
+  threshold = ref(''),
   summary = ref(''),
   busy = ref(false)
 const active = computed(
   () => props.state?.IdleSeconds || props.state?.SummarySeconds,
 )
-const valid = computed(() =>
-  [idle.value, summary.value].every(
-    (v) =>
-      v === '' || (/^\d+$/.test(v) && Number(v) >= 10 && Number(v) <= 86400),
-  ),
+const valid = computed(
+  () =>
+    (!idle.value ||
+      !threshold.value ||
+      (/^\d+$/.test(threshold.value) &&
+        Number(threshold.value) >= 1 &&
+        Number(threshold.value) <= 100)) &&
+    [idle.value, summary.value].every(
+      (v) =>
+        v === '' || (/^\d+$/.test(v) && Number(v) >= 10 && Number(v) <= 86400),
+    ),
 )
 watch(
-  () => [props.state?.IdleSeconds, props.state?.SummarySeconds].join('/'),
+  () =>
+    [
+      props.state?.BusyCPU,
+      props.state?.IdleSeconds,
+      props.state?.SummarySeconds,
+    ].join('/'),
   () => {
+    threshold.value = String(props.state?.BusyCPU || '')
     idle.value = String(props.state?.IdleSeconds || '')
     summary.value = String(props.state?.SummarySeconds || '')
   },
@@ -31,6 +44,7 @@ async function update(action) {
         ? {
             Action: action,
             Activity: {
+              BusyCPU: idle.value ? Number(threshold.value) : 0,
               IdleSeconds: Number(idle.value),
               SummarySeconds: Number(summary.value),
             },
@@ -65,6 +79,7 @@ async function update(action) {
           : ''
       }}
     </span>
+    <span v-if="state?.BusyCPU"> · Below {{ state.BusyCPU }}% CPU</span>
     <div v-if="open">
       <div class="settings">
         <q-input
@@ -89,13 +104,27 @@ async function update(action) {
           @click="update('monitor')"
         />
       </div>
+      <q-input
+        v-if="idle"
+        outlined
+        dense
+        label="CPU activity threshold (%)"
+        v-model="threshold"
+        maxlength="3"
+        inputmode="numeric"
+        hint="Optional, 1–100. Samples at or above this value restart the quiet timer."
+      />
       <p class="text-caption">
         Enter 10–86400 seconds. Leave a field blank to turn it off. Saving
         restarts both timers. Quiet sessions may still be working.
       </p>
     </div>
     <div v-if="online && state?.Attention" role="status">
-      No terminal output since
+      {{
+        state.BusyCPU
+          ? 'No output or CPU activity above threshold since'
+          : 'No terminal output since'
+      }}
       {{ new Date(state.QuietSince).toLocaleTimeString() }}.
       <q-btn
         outline

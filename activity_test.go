@@ -94,3 +94,22 @@ func TestActivityRetentionAndRestart(t *testing.T) {
 		t.Fatal("bad exit cleanup")
 	}
 }
+
+func TestQuietCPUThreshold(t *testing.T) {
+	cfg := activitySettings{IdleSeconds: 10, BusyCPU: 10}
+	if !cfg.valid() || (activitySettings{BusyCPU: 1}).valid() || (activitySettings{IdleSeconds: 10, BusyCPU: 101}).valid() {
+		t.Fatal("invalid threshold handling")
+	}
+	var o observation
+	start := time.Now()
+	for i := 0; i <= 20; i++ {
+		s := Session{CPU: 1}
+		if i == 10 {
+			s.CPU = 10
+		}
+		o.sample(&s, cfg, start.Add(time.Duration(i)*time.Second))
+		if o.needsAttention(cfg.IdleSeconds) != (i == 20) {
+			t.Fatal(i)
+		}
+	}
+}
