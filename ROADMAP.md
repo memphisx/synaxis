@@ -13,6 +13,7 @@
 
 - [x] Local three-replica Docker test with a worker reconnect, concurrent dispatch and duplicate suppression. Restored a PostgreSQL dump to a separate database and verified tasks and history via the API.
 
+- [x] Local Docker API rehearsal from v0.8.0 through upgrade, rollback and re-upgrade with a running worker session and pending command.
 - [ ] Run a mixed-version upgrade and rollback across multiple Swarm hosts. Confirm session continuity, pending command recovery, and service availability during host loss.
 - [ ] Test PostgreSQL failover and restore from backup with the intended database provider. Record recovery time and check for missing or repeated work.
 - [ ] Verify published images and native archives on each target architecture. Exercise real provider CLIs with disposable profiles.

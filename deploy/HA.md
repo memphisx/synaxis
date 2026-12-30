@@ -70,4 +70,14 @@ pg_dump --format=custom --no-unlogged-table-data --file=synaxis.dump 'service=sy
 pg_restore --exit-on-error --no-owner --dbname='service=synaxis_recovery' synaxis.dump
 ```
 
-Run `scripts/test-failover.sh IMAGE` to exercise concurrent operators, WebSockets, command acknowledgements, stage approval, alert claims, process loss and a separate restore with a disposable PostgreSQL 17 database. Pass a second, older image only to seed the legacy import format. This does not run old and new servers together. Run the script on a development host with Docker, Go, Python 3 and curl.
+Run `scripts/test-failover.sh IMAGE` to exercise concurrent operators, WebSockets, command acknowledgements, stage approval, alert claims, process loss and a separate restore with a disposable PostgreSQL 17 database. By default a second image only seeds the legacy import format. Run the script on a development host with Docker, Go, Python 3 and curl.
+
+For a rolling rehearsal, choose a baseline that supports the same database schema and worker protocol. Run this on a disposable Docker host.
+
+```sh
+SYNAXIS_TEST_ROLLING=1 scripts/test-failover.sh CANDIDATE_IMAGE BASELINE_IMAGE
+```
+
+The script starts three baseline servers, upgrades them one at a time, rolls back and upgrades again. It checks a surviving endpoint during each replacement and checks the session, task and history through each replacement. A command queued before the rollout must still arrive after the final upgrade. The regular failure and restore checks follow.
+
+This covers common operations across versions on one host. Keep new features disabled during a mixed rollout. Older writers may drop fields they do not understand. Test host loss, routing, database failover and the exact release images separately.

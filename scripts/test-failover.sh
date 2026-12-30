@@ -50,7 +50,12 @@ start_replica(){
 endpoint(){ echo "http://$(docker port "$group-$1" 8080/tcp |head -1)"; }
 probe(){ docker exec "$group-$1" wget -qO- "http://127.0.0.1:8080/$2" >/dev/null; }
 port=$(python3 -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));print(s.getsockname()[1])')
-for n in a b c;do start_replica "$n";done
+initial=$image
+if [[ ${SYNAXIS_TEST_ROLLING:-0} == 1 ]];then
+ [[ "$baseline" != "$image" ]] || { echo 'Pass a distinct compatible baseline as argument two' >&2; exit 1; }
+ initial=$baseline
+fi
+for n in a b c;do start_replica "$n" "$initial";done
 for n in a b c;do wait_for probe "$n" readyz;done
 url=$(endpoint b)
 api(){ curl -fsS --max-time 2 -H "Authorization: Bearer $SYNAXIS_ADMIN" "$url/$@"; }
@@ -74,6 +79,26 @@ api tasks -d '{"Action":"project","Project":{"Name":"Recovery project","Goal":"C
 api api -d "{\"Node\":\"desk\",\"Action\":\"organize\",\"ID\":\"$id\",\"Label\":{\"Title\":\"Retained label\"}}" >/dev/null
 url=$(endpoint c)
 wait_for running
+# Keep an unacknowledged command queued throughout the version changes.
+if [[ "$initial" != "$image" ]];then
+ for version in "$image" "$baseline" "$image";do
+  for slot in b c a;do
+   url=$(endpoint b)
+   if [[ "$slot" == b ]];then url=$(endpoint c);fi
+   docker rm -f "$group-$slot" >/dev/null
+   ready
+   start_replica "$slot" "$version"
+   wait_for probe "$slot" readyz
+   url=$(endpoint "$slot")
+   wait_for online
+   wait_for running
+   api tasks -d '{"Action":"list"}' |grep -q 'Persist this task'
+   api history |grep -Fq "$id"
+  done
+  echo "All three API replicas running $version"
+ done
+ url=$(endpoint c)
+fi
 docker kill "$group-b" >/dev/null
 ready
 sync_client '{"Instance":"same-process"}' |grep -Fq "$queued"
