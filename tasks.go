@@ -410,3 +410,41 @@ func (b *board) reconcile(name string, sessions []*Session, waiting []Command) e
 
 // The caller holds the board lock.
 func (b *board) insert(t task) error { return b.insertMany([]task{t}) }
+
+// A directory entry deliberately omits session IDs, profiles, host information,
+// paths and tool output. Only clients already on the MCP board are eligible.
+type agentSummary struct {
+	Client    string
+	Online    bool
+	Harnesses []string
+	Running   int
+	Available int
+}
+type agentDirectory struct{ Agents []agentSummary }
+
+func directory(keys map[string]string, peers map[string]*peer, actor string, now time.Time) agentDirectory {
+	result := agentDirectory{Agents: []agentSummary{}}
+	for name := range keys {
+		if name == actor {
+			continue
+		}
+		info := agentSummary{Client: name, Harnesses: []string{}}
+		if p := peers[name]; p != nil && now.Sub(p.Seen) < 5*time.Second {
+			info.Online = true
+			info.Available = max(0, p.slots())
+			for _, tool := range []string{"Codex", "Claude Code", "Hermes"} {
+				if p.supportsTask(tool) {
+					info.Harnesses = append(info.Harnesses, tool)
+				}
+			}
+			for _, s := range p.Sessions {
+				if s.Status == "running" {
+					info.Running++
+				}
+			}
+		}
+		result.Agents = append(result.Agents, info)
+	}
+	sort.Slice(result.Agents, func(i, j int) bool { return result.Agents[i].Client < result.Agents[j].Client })
+	return result
+}

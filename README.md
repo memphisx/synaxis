@@ -331,6 +331,10 @@ A configured agent can call `ask_operator` with a `question` (up to 4096 bytes).
 
 Questions and replies are stored on the task board. Only the operator and the requesting client identity can read them. Sessions sharing that identity can see each other's questions. Keep credentials out of both fields. Replies do not type into a terminal, approve CLI prompts or automatically resume an agent.
 
+### Find a collaborator
+
+Call `list_agents` to see other MCP-enabled client names, current availability, task harnesses, running session counts and free slots. Queued launches consume slots. Offline entries omit capability and workload details. The snapshot reserves no capacity and exposes no profiles, paths, session identifiers or output. Use `propose_task` for operator review.
+
 ### Example handoff
 
 - Ask the desk agent to use `propose_task` with `to` set to `lab` and a description such as “Review the latest build summary and report failed checks.” Review the proposal under **Delegations** in the dashboard. The destination can see it only after approval. Operators can also assign tasks directly.

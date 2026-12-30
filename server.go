@@ -318,6 +318,21 @@ type hubView struct {
 func newHub(admin string, keys map[string]string, h *history, b *board, peers map[string]*peer, retry map[string]time.Time) *hubView {
 	mux := http.NewServeMux()
 	mu := &h.mu
+	if b != nil {
+		mux.HandleFunc("GET /tasks/{client}/agents", func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Cache-Control", "no-store")
+			actor := r.PathValue("client")
+			if !authorized(r, b.keys[actor]) {
+				w.WriteHeader(401)
+				return
+			}
+			mu.Lock()
+			result := directory(b.keys, peers, actor, time.Now())
+			mu.Unlock()
+			w.Header().Set("Content-Type", "application/json")
+			json.NewEncoder(w).Encode(result)
+		})
+	}
 	changed := make(chan struct{})
 	commands := make(chan struct{})
 	enqueue := func(p *peer, c Command) error {

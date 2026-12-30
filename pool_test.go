@@ -30,7 +30,7 @@ func TestSharedReplicas(t *testing.T) {
 	var replicas []*pool
 	var servers []*httptest.Server
 	for range 3 {
-		p, err := openPool(ctx, url, admin, admin, map[string]string{"desk": client}, map[string]string{"desk": client + "-mcp"}, "", "")
+		p, err := openPool(ctx, url, admin, admin, map[string]string{"desk": client, "peer": client + "-peer"}, map[string]string{"desk": client + "-mcp", "peer": client + "-peer-mcp"}, "", "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -84,6 +84,14 @@ func TestSharedReplicas(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFor("private-terminal-text")
+	req := httptest.NewRequest("GET", "/tasks/peer/agents", nil)
+	req.Header.Set("Authorization", "Bearer "+client+"-peer-mcp")
+	directoryResponse := httptest.NewRecorder()
+	servers[2].Config.Handler.ServeHTTP(directoryResponse, req)
+	var roster agentDirectory
+	if directoryResponse.Code != 200 || json.Unmarshal(directoryResponse.Body.Bytes(), &roster) != nil || len(roster.Agents) != 1 || roster.Agents[0].Available != 11 || roster.Agents[0].Running != 1 || strings.Contains(directoryResponse.Body.String(), "private-") {
+		t.Fatal("invalid cross-replica MCP directory", directoryResponse.Code, directoryResponse.Body.String())
+	}
 	var wg sync.WaitGroup
 	const count = 6
 	for i := range count {

@@ -260,7 +260,7 @@ func (p *pool) routes() *http.ServeMux {
 			return nodes, changed
 		})
 	})
-	for _, path := range []string{"/api", "GET /history", "POST /sync/{name}", "POST /tasks", "POST /tasks/{client}"} {
+	for _, path := range []string{"/api", "GET /history", "POST /sync/{name}", "POST /tasks", "POST /tasks/{client}", "GET /tasks/{client}/agents"} {
 		mux.HandleFunc(path, p.request)
 	}
 	mux.Handle("/", http.FileServer(http.Dir("web/dist")))
@@ -309,7 +309,7 @@ func (p *pool) request(w http.ResponseWriter, r *http.Request) {
 			name = cmd.Node
 		}
 	}
-	tasks := strings.HasPrefix(r.URL.Path, "/tasks")
+	tasks := r.Method == "POST" && strings.HasPrefix(r.URL.Path, "/tasks")
 	var result *apiResult
 	err = p.run(r.Context(), name, tasks || write || r.PathValue("name") != "", !tasks && r.URL.Path != "/history", func(u *unit) error {
 		result = &apiResult{headers: make(http.Header), status: 200}

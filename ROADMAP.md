@@ -80,7 +80,8 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [ ] Profile and host budgets, concurrency, priorities and resource-aware scheduling.
 
 ### Collaboration
-- [ ] Discover agents, capabilities and workload. Add scoped MCP tools for messages, reviews, assistance, progress, decisions and artifacts with audited permissions.
+- [x] Discover participating clients, task harnesses and availability across replicas with MCP list_agents.
+- [ ] Add scoped MCP tools for messages, reviews, assistance, progress, decisions and artifacts with audited permissions.
 - [ ] Version shared artifacts and project instructions, decisions, documentation, Git context and handovers.
 
 ### Supervision
