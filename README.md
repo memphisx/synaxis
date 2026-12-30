@@ -8,6 +8,8 @@ See the [roadmap](ROADMAP.md) for release checks and planned features.
 
 For multiple control-plane replicas, use the [Docker Swarm guide](deploy/HA.md) and [stack recipe](docker-stack.yml). PostgreSQL elects an active writer and stores shared state. Two HAProxy gateways route traffic to the ready replica. Rolling replacements can briefly interrupt sockets. Client-side harnesses continue running. Unacknowledged interactive launches, task launches and stops can be delivered after failover to the same worker process.
 
+For Kubernetes, see the [installation and upgrade guide](deploy/KUBERNETES.md) and [two-pod manifest](deploy/kubernetes.yaml).
+
 ## Docker Compose
 
 The image contains the control plane and the built dashboard. Run clients directly on each host with its own CLI installations. The container runs as UID 65532 with a read-only filesystem. Compose mounts a named volume for session history at `/data`. The rest of the container filesystem is read-only. No Docker socket is needed.
