@@ -471,9 +471,17 @@ try {
   await page.getByRole('option', { name: 'High', exact: true }).click()
   await page.getByLabel('Maximum host CPU (%)').fill('75')
   await page.getByLabel('Minimum available RAM (MiB)').fill('512')
+  await page
+    .getByRole('combobox', { name: 'Workflow digest (optional)' })
+    .click()
+  await page.getByRole('option', { name: /Review component/ }).click()
   await page.getByLabel('Total runs').fill('3')
   await click('Schedule 3 runs')
   await page.getByText(/Run 3 of 3/).waitFor()
+  await page
+    .getByText(/Workflow digest · Review component/)
+    .first()
+    .waitFor()
   await page
     .getByText(/Available RAM ≥ 512 MiB/)
     .first()

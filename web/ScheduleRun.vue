@@ -1,6 +1,12 @@
 <script setup>
 import { computed, ref } from 'vue'
-const props = defineProps({ node: Object, busy: Boolean, disabled: Boolean })
+const props = defineProps({
+  flows: Array,
+  description: String,
+  node: Object,
+  busy: Boolean,
+  disabled: Boolean,
+})
 const emit = defineEmits(['schedule'])
 const tools = computed(
   () => props.node?.TaskTools?.filter((tool) => tool !== 'Shell') || [],
@@ -12,6 +18,13 @@ const runs = ref('1')
 const interval = ref(1440)
 const repeating = computed(() => Number(runs.value) > 1)
 const priority = ref(0)
+const report = ref(null)
+const reportValid = computed(
+  () =>
+    !report.value ||
+    (props.flows.some((f) => f.ID === report.value) &&
+      new TextEncoder().encode(props.description).length <= 1024),
+)
 const delay = ref('')
 const cpu = ref('')
 const ram = ref('')
@@ -28,6 +41,7 @@ const valid = computed(
       (Number(delay.value) > 0 && Number(delay.value) < interval.value)) &&
     threshold(cpu.value, 100) &&
     threshold(ram.value, 16777216) &&
+    reportValid.value &&
     tools.value.includes(tool.value) &&
     /^[a-zA-Z0-9_-]{1,48}$/.test(profile.value) &&
     Number.isFinite(date.value.getTime()) &&
@@ -47,6 +61,7 @@ function schedule() {
   emit(
     'schedule',
     {
+      ReportWorkflow: report.value || undefined,
       MaxCPU: Number(cpu.value),
       MinAvailableMiB: Number(ram.value),
       Priority: priority.value,
@@ -65,6 +80,31 @@ function schedule() {
   <div class="schedule">
     <p v-if="!tools.length">Select a destination with a task harness.</p>
     <template v-else>
+      <q-select
+        v-if="flows.length || report"
+        clearable
+        outlined
+        dense
+        label="Workflow digest (optional)"
+        :options="
+          flows.map((f) => ({
+            label: f.Name + ' · ' + f.ID.slice(-6),
+            value: f.ID,
+          }))
+        "
+        v-model="report"
+        emit-value
+        map-options
+        :error="!reportValid"
+        error-message="Use a retained workflow and at most 1024 bytes of context."
+      />
+      <p v-if="report">
+        The reporting harness receives your task description and a fresh
+        snapshot of stage numbers, destinations, status, times, latest decisions
+        and short commit IDs. Results and terminal text stay private. Choose a
+        24-hour interval for daily reports. Reports use the destination profile
+        and can incur charges outside the project budget.
+      </p>
       <q-input
         outlined
         dense

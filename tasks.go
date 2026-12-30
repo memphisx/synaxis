@@ -36,10 +36,11 @@ type taskMessage struct {
 }
 
 type scheduledRun struct {
-	MaxCPU          int `json:",omitempty"`
-	MinAvailableMiB int `json:",omitempty"`
-	Priority        int `json:",omitempty"`
-	MaxDelayMinutes int `json:",omitempty"`
+	ReportWorkflow  string `json:",omitempty"`
+	MaxCPU          int    `json:",omitempty"`
+	MinAvailableMiB int    `json:",omitempty"`
+	Priority        int    `json:",omitempty"`
+	MaxDelayMinutes int    `json:",omitempty"`
 	At              time.Time
 	Tool, Profile   string
 	TimeoutMinutes  int
@@ -253,6 +254,10 @@ func (b *board) handle(w http.ResponseWriter, r *http.Request, actor, key string
 		}
 		if (q.Action == "schedule-series") != (q.Runs > 1) || q.Runs < 0 || q.Runs > 31 || (q.Runs <= 1 && q.IntervalMinutes != 0) || (q.Runs > 1 && (q.IntervalMinutes < 60 || q.IntervalMinutes > 10080 || s.MaxDelayMinutes == 0 || s.MaxDelayMinutes >= q.IntervalMinutes)) {
 			http.Error(w, "Invalid repeat interval, count or dispatch window", 400)
+			return
+		}
+		if s.ReportWorkflow != "" && (len(q.Description) > 1024 || !slices.ContainsFunc(b.tasks, func(t task) bool { return t.Workflow != nil && t.Workflow.ID == s.ReportWorkflow })) {
+			http.Error(w, "Choose an existing workflow and up to 1024 bytes of context", 400)
 			return
 		}
 		batch := make([]task, max(1, q.Runs))

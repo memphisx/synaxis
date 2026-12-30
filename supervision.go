@@ -215,6 +215,14 @@ func (b *board) advance(name string, p *peer, history []record) ([]Command, erro
 			if (timeout > 0 && !p.CanTimeRuns) || b.keys[name] == "" || !p.supportsTask(tool) || len(p.queue)+len(launches) >= 64 || !p.canLaunch(tool, profile, launches) {
 				continue
 			}
+			if schedule != nil && schedule.ReportWorkflow != "" {
+				prompt := reportPrompt(b.tasks, schedule.ReportWorkflow, t.Description, p.Seen)
+				if !validInstruction(prompt) {
+					t.Status = "skipped"
+					break
+				}
+				t.Description = prompt
+			}
 			t.Status = "dispatched"
 			t.SessionID = rand.Text()
 			launches = append(launches, Command{Action: "start", Node: name, Tool: tool, Profile: profile, TimeoutMinutes: timeout, TaskID: t.ID, ID: t.SessionID, Input: t.Description})
@@ -268,4 +276,40 @@ func knownIssue(code string) bool {
 		return true
 	}
 	return false
+}
+
+// Generate a fresh bounded status report at dispatch without forwarding
+// instructions, results, repository names, account names or terminal content.
+func reportPrompt(tasks []task, workflow, notes string, now time.Time) string {
+	var out strings.Builder
+	fmt.Fprintf(&out, "Write a short workflow digest as of %s. Summarize progress, changes in the last 24 hours, decisions, blockers and next steps. Distinguish unknowns. Use only the status snapshot below. Do not run tools or modify anything.\nOperator context: %s\n", now.UTC().Format(time.RFC3339), notes)
+	count := 0
+	for _, t := range tasks {
+		f := t.Workflow
+		if f == nil || f.ID != workflow {
+			continue
+		}
+		count++
+		if !valid.MatchString(t.To) || !valid.MatchString(t.Status) {
+			return ""
+		}
+		fmt.Fprintf(&out, "Task %d stage %d client %s status %s updated %s", count, f.Number, t.To, t.Status, t.Updated.UTC().Format(time.RFC3339))
+		if f.Paused {
+			out.WriteString(" paused")
+		}
+		if t.Handoff != nil && commitID.MatchString(t.Handoff.Head) {
+			fmt.Fprintf(&out, " commit %.12s", t.Handoff.Head)
+		}
+		if n := len(t.Decisions); n > 0 {
+			d := t.Decisions[n-1]
+			if valid.MatchString(d.Action) {
+				fmt.Fprintf(&out, " last decision %s at %s", d.Action, d.At.UTC().Format(time.RFC3339))
+			}
+		}
+		out.WriteByte('\n')
+	}
+	if count == 0 {
+		return ""
+	}
+	return out.String()
 }

@@ -880,6 +880,8 @@ async function change(Action, ID, SessionID) {
       />
       <q-toggle label="Schedule runs" v-model="scheduling" :disable="busy" />
       <ScheduleRun
+        :flows="workflows"
+        :description="description"
         v-if="scheduling"
         :key="to"
         :node="nodes[to]"
@@ -995,6 +997,14 @@ async function change(Action, ID, SessionID) {
             >
           </p>
           <p v-if="task.Schedule">
+            <span v-if="task.Schedule.ReportWorkflow"
+              >Workflow digest ·
+              {{
+                workflows.find((f) => f.ID === task.Schedule.ReportWorkflow)
+                  ?.Name || 'Workflow unavailable'
+              }}
+              ·
+            </span>
             <span v-if="task.SeriesID"
               >Run {{ task.Occurrence }} of {{ task.TotalRuns }} · </span
             >Scheduled · {{ new Date(task.Schedule.At).toLocaleString() }} ·

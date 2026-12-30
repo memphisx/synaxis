@@ -131,7 +131,7 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [x] Pushover exit alert retries and retained per-session delivery history with outcome filters.
 - [x] Group dashboard events by category within each update, prioritize tool permission requests and link to review pages.
 - [ ] Configurable priority, server-side routing, grouping, actions and delivery history across additional channels. Web Push, webhooks and optional messaging integrations.
-- [ ] Reporting agents for updates, decisions, changes, problems, next steps and daily digests.
+- [x] Scheduled reporting agents with fresh workflow snapshots, decision summaries, change indicators, blockers and daily digests.
 - [x] Retained usage reports by harness, model, client, profile, workspace, workflow and calendar period with JSON export.
 - [x] Project and Factory spending cards with estimated amounts, pricing coverage and budget warnings at 80% and 100%.
 - [x] Opt-in project spending warnings across the connected dashboard and in background tabs.

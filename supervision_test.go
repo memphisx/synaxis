@@ -336,3 +336,22 @@ func TestIssueReview(t *testing.T) {
 		}
 	}
 }
+
+func TestReportingSchedule(t *testing.T) {
+	b, _ := openBoard(t.TempDir(), map[string]string{"reporter": "key"})
+	now := time.Now().UTC()
+	b.tasks = []task{
+		{ID: "schedule", Status: "waiting", To: "reporter", Description: "Focus on decisions", Schedule: &scheduledRun{At: now, ReportWorkflow: "flow", Tool: "Codex", Profile: "work"}},
+		{ID: "task", To: "desk", Status: "completed", Updated: now, Workflow: &factoryStage{ID: "flow", Name: "private", Number: 1}, Description: "private", Result: "private", Handoff: &stageCommit{Head: strings.Repeat("b", 40), Branch: "private"}, Decisions: []decision{{Action: "approve", At: now, By: "private"}}},
+		{ID: "missing", Status: "waiting", To: "reporter", Schedule: &scheduledRun{At: now, ReportWorkflow: "gone", Tool: "Codex", Profile: "work"}},
+	}
+	p := &peer{Node: Node{Seen: now, Tools: []string{"Codex"}, TaskTools: []string{"Codex"}}}
+	out, err := b.advance("reporter", p, nil)
+	if err != nil || len(out) != 1 || b.tasks[2].Status != "skipped" {
+		t.Fatal(err, out)
+	}
+	prompt := out[0].Input
+	if strings.Contains(prompt, "private") || !strings.Contains(prompt, "status completed") || !strings.Contains(prompt, "last decision approve") || !strings.Contains(prompt, "commit bbbbbbbbbbbb") {
+		t.Fatal(prompt)
+	}
+}
