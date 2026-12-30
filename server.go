@@ -208,6 +208,7 @@ func (l *launchPolicy) valid() bool {
 }
 
 type Node struct {
+	CanPurge         bool                     `json:",omitempty"`
 	CanLimitProfiles bool                     `json:",omitempty"`
 	Capacity         *launchPolicy            `json:",omitempty"`
 	CapacityError    bool                     `json:",omitempty"`
@@ -264,6 +265,8 @@ func (c Command) validProfileEdit() bool {
 		return false
 	}
 	switch c.Operation {
+	case "purge":
+		return c.NewName == "" && c.ConfirmProfile == c.Profile
 	case "create", "archive", "restore":
 		return c.NewName == ""
 	case "rename":
@@ -273,6 +276,7 @@ func (c Command) validProfileEdit() bool {
 }
 
 type Command struct {
+	ConfirmProfile                         string           `json:",omitempty"`
 	Capacity                               *launchPolicy    `json:",omitempty"`
 	TimeoutMinutes                         int              `json:",omitempty"`
 	Defaults                               *profileDefaults `json:",omitempty"`
@@ -749,11 +753,11 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 			}
 			c = Command{Node: c.Node, Action: c.Action, ID: c.ID, WorkDir: c.WorkDir}
 		case "edit-profile":
-			if !p.CanEditProfiles || (c.Defaults != nil && !p.CanSetDefaults) || !c.validProfileEdit() || !slices.Contains(p.Tools, c.Tool) {
+			if !p.CanEditProfiles || (c.Operation == "purge" && (!p.CanPurge || p.Machine == nil || !slices.Contains(p.Machine.Archived[c.Tool], c.Profile))) || (c.Defaults != nil && !p.CanSetDefaults) || !c.validProfileEdit() || !slices.Contains(p.Tools, c.Tool) {
 				w.WriteHeader(400)
 				return
 			}
-			c = Command{Node: c.Node, Action: c.Action, ID: c.ID, Operation: c.Operation, Profile: c.Profile, Tool: c.Tool, NewName: c.NewName, Defaults: c.Defaults}
+			c = Command{Node: c.Node, Action: c.Action, ID: c.ID, Operation: c.Operation, ConfirmProfile: c.ConfirmProfile, Profile: c.Profile, Tool: c.Tool, NewName: c.NewName, Defaults: c.Defaults}
 		case "check-profile":
 			if !p.CanCheckProfile || (c.Tool != "Codex" && c.Tool != "Claude Code") || !valid.MatchString(c.Profile) || p.Machine == nil || !slices.Contains(p.Machine.Profiles[c.Tool], c.Profile) || p.Check != nil && p.Check.State == "checking" {
 				http.Error(w, "Profile unavailable or status check in progress", 409)

@@ -276,6 +276,19 @@ try {
   await click('Check sign-in')
   await page.getByText(/CLI confirmed sign-in/).waitFor()
   assert.equal(await page.getByText('private status output').count(), 0)
+  await page.getByLabel('Profile name', { exact: true }).fill('disposable')
+  await click('Create profile')
+  await click('Archive profile')
+  await click('Confirm archive')
+  await click('Remove archive')
+  assert(
+    await page
+      .getByRole('button', { name: 'Permanently remove profile' })
+      .isDisabled(),
+  )
+  await page.getByLabel('Type the archived profile name').fill('disposable')
+  await click('Permanently remove profile')
+  await page.getByRole('button', { name: 'Create profile' }).waitFor()
   await page.getByLabel('Profile name', { exact: true }).fill('newprofile')
   await click('Create profile')
   await click('Profile defaults')
@@ -446,6 +459,10 @@ try {
   await page.getByLabel('Total runs').fill('3')
   await click('Schedule 3 runs')
   await page.getByText(/Run 3 of 3/).waitFor()
+  await page
+    .getByText(/Available RAM ≥ 512 MiB/)
+    .first()
+    .waitFor()
   await page
     .getByText(/High priority/)
     .first()

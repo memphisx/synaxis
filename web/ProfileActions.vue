@@ -13,6 +13,7 @@ const props = defineProps({
   busy: Boolean,
 })
 const emit = defineEmits(['select'])
+const confirmation = ref('')
 const next = ref(''),
   operation = ref(''),
   request = ref(''),
@@ -56,7 +57,12 @@ watch(
     operation.value = ''
   },
 )
+function prepareRemoval() {
+  cancelEdit()
+  operation.value = 'purge'
+}
 function cancelEdit() {
+  confirmation.value = ''
   operation.value = ''
   error.value = ''
 }
@@ -80,6 +86,7 @@ async function submit(action) {
       Tool: props.tool,
       Profile: props.profile,
       Operation: action,
+      ConfirmProfile: action === 'purge' ? confirmation.value : undefined,
       Defaults: action === 'defaults' ? defaults.value : undefined,
       NewName: action === 'rename' ? next.value : '',
     })
@@ -97,14 +104,59 @@ async function submit(action) {
       Close active sessions and finish sign-in checks before moving this
       profile.
     </p>
-    <q-btn
-      v-else-if="archived"
-      no-caps
-      color="primary"
-      label="Restore profile"
-      :loading="!!request"
-      @click="submit('restore')"
-    />
+    <template v-else-if="archived">
+      <template v-if="operation === 'purge'">
+        <p>
+          Permanently remove the archived {{ tool }} profile
+          <b>{{ profile }}</b> on {{ node.Name }}, including its local
+          authentication files and settings. This cannot be undone. Cancel
+          scheduled launches using this name first.
+        </p>
+        <q-input
+          outlined
+          dense
+          v-model="confirmation"
+          label="Type the archived profile name"
+          autocomplete="off"
+          :disable="!!request"
+        />
+        <div class="row q-gutter-sm q-mt-xs">
+          <q-btn
+            flat
+            no-caps
+            :disable="!!request"
+            label="Keep archive"
+            @click="cancelEdit"
+          />
+          <q-btn
+            no-caps
+            color="negative"
+            label="Permanently remove profile"
+            :disable="confirmation !== profile"
+            :loading="!!request"
+            @click="submit('purge')"
+          />
+        </div>
+      </template>
+      <div v-else class="row q-gutter-sm">
+        <q-btn
+          no-caps
+          color="primary"
+          label="Restore profile"
+          :loading="!!request"
+          @click="submit('restore')"
+        />
+        <q-btn
+          v-if="node.CanPurge"
+          no-caps
+          flat
+          color="negative"
+          label="Remove archive"
+          :disable="!!request"
+          @click="prepareRemoval"
+        />
+      </div>
+    </template>
     <q-btn
       v-else-if="!known"
       no-caps

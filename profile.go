@@ -149,7 +149,7 @@ func ensureProfile(root, tool, name string) (string, error) {
 	return path, nil
 }
 
-// Called with the agent lock held. Only move whole directories on this host.
+// Called with the agent lock held. Destructive operations are restricted to archived profiles.
 func (a *agent) editProfile(c Command) string {
 	if !c.validProfileEdit() || !slices.Contains(a.tools, c.Tool) {
 		return "Invalid profile request"
@@ -194,7 +194,20 @@ func (a *agent) editProfile(c Command) string {
 			return "Destination name is archived or unavailable"
 		}
 	}
-	if c.Operation == "create" {
+	if c.Operation == "purge" {
+		root, err := os.OpenRoot(dir)
+		if err != nil {
+			return "Profile storage unavailable"
+		}
+		defer root.Close()
+		name := archivedPrefix + c.Profile
+		if info, err := root.Lstat(name); err != nil || !info.IsDir() {
+			return "Archived profile unavailable"
+		}
+		if err := root.RemoveAll(name); err != nil {
+			return "Removal incomplete. Check profile storage."
+		}
+	} else if c.Operation == "create" {
 		if err := os.Mkdir(filepath.Join(dir, to), 0700); err != nil {
 			return "Cannot create profile. Check the name and permissions."
 		}

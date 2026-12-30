@@ -154,3 +154,38 @@ func TestProfileDefaultsFollowDirectory(t *testing.T) {
 		t.Fatal("followed metadata symlink")
 	}
 }
+
+func TestRemoveArchivedOnly(t *testing.T) {
+	a := agent{root: t.TempDir(), tools: []string{"Codex"}}
+	c := Command{Action: "edit-profile", ID: "request", Operation: "purge", Profile: "old", Tool: "Codex", ConfirmProfile: "old"}
+	dir, err := ensureProfile(a.root, c.Tool, c.Profile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.editProfile(c) == "" {
+		t.Fatal("removed active profile")
+	}
+	outside := t.TempDir()
+	if err := os.Symlink(outside, filepath.Join(dir, "link")); err != nil {
+		t.Fatal(err)
+	}
+	c.Operation = "archive"
+	if msg := a.editProfile(c); msg != "" {
+		t.Fatal(msg)
+	}
+	c.Operation = "purge"
+	c.ConfirmProfile = "wrong"
+	if a.editProfile(c) == "" {
+		t.Fatal("missing confirmation")
+	}
+	c.ConfirmProfile = "old"
+	if msg := a.editProfile(c); msg != "" {
+		t.Fatal(msg)
+	}
+	if _, err := os.Stat(outside); err != nil {
+		t.Fatal("followed link")
+	}
+	if _, err := os.Stat(filepath.Join(a.root, c.Tool, archivedPrefix+c.Profile)); !os.IsNotExist(err) {
+		t.Fatal("archive remains")
+	}
+}
