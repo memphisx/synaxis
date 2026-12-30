@@ -80,7 +80,8 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [ ] Host details, GPU and network metrics, historical charts, diagnostics, machine groups and maintenance scheduling.
 - [ ] Harness installation, environment and MCP management, health checks and capability matrix.
 - [x] Persistent per-client concurrency limits, capacity-aware supervisor dispatch and client drain and resume controls.
-- [ ] Profile and host budgets, per-profile concurrency, priorities and resource-aware scheduling.
+- [x] Per-profile concurrency limits for manual, scheduled and supervised launches.
+- [ ] Profile and host budgets, priorities and resource-aware scheduling.
 
 ### Collaboration
 - [x] Discover participating clients, task harnesses and availability across replicas with MCP list_agents.

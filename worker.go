@@ -191,13 +191,16 @@ func (a *agent) apply(c Command) {
 		if a.capacity.Drain || !a.capacity.valid() {
 			return
 		}
-		running := 0
+		running, matching := 0, 0
 		for _, job := range a.jobs {
 			if job.Status == "running" {
 				running++
+				if job.Tool == c.Tool && strings.EqualFold(job.Profile, c.Profile) {
+					matching++
+				}
 			}
 		}
-		if running >= a.capacity.Limit {
+		if running >= a.capacity.Limit || (a.capacity.PerProfile > 0 && matching >= a.capacity.PerProfile) {
 			return
 		}
 	}
@@ -613,7 +616,7 @@ func worker(name, server, key string, shell bool) {
 	if err := a.restore(); err != nil {
 		log.Fatal(err)
 	}
-	rep := Report{Node: Node{CanHandoff: a.gitMode != "", GitMode: a.gitMode, LaunchRoot: launchRoot, CanReview: true, Recovery: a.recovery != nil, CanTimeRuns: true, CanSetDefaults: true, CanEditProfiles: true, CanBrowse: a.workspaceRoot != "", HermesStream: a.hermes.stream, CanCheckProfile: true, CanAdjust: true, CanRunOnce: true, CanSetWorkDir: true, Name: name, Tools: a.tools, TaskTools: taskTools, LimitMode: a.mode}, Instance: rand.Text()}
+	rep := Report{Node: Node{CanLimitProfiles: true, CanHandoff: a.gitMode != "", GitMode: a.gitMode, LaunchRoot: launchRoot, CanReview: true, Recovery: a.recovery != nil, CanTimeRuns: true, CanSetDefaults: true, CanEditProfiles: true, CanBrowse: a.workspaceRoot != "", HermesStream: a.hermes.stream, CanCheckProfile: true, CanAdjust: true, CanRunOnce: true, CanSetWorkDir: true, Name: name, Tools: a.tools, TaskTools: taskTools, LimitMode: a.mode}, Instance: rand.Text()}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	go a.monitor(ctx)

@@ -194,48 +194,52 @@ type workspacePage struct {
 }
 type profileResult struct{ Request, Error string }
 type launchPolicy struct {
-	Limit int
-	Drain bool
+	PerProfile int `json:",omitempty"`
+	Limit      int
+	Drain      bool
 }
 
-func (l *launchPolicy) valid() bool { return l != nil && l.Limit >= 1 && l.Limit <= 12 }
+func (l *launchPolicy) valid() bool {
+	return l != nil && l.Limit >= 1 && l.Limit <= 12 && l.PerProfile >= 0 && l.PerProfile <= 12
+}
 
 type Node struct {
-	Capacity        *launchPolicy            `json:",omitempty"`
-	CapacityError   bool                     `json:",omitempty"`
-	CanTimeRuns     bool                     `json:",omitempty"`
-	CanHandoff      bool                     `json:",omitempty"`
-	GitMode         string                   `json:",omitempty"`
-	Git             *gitResult               `json:",omitempty"`
-	LaunchRoot      string                   `json:",omitempty"`
-	CanReview       bool                     `json:",omitempty"`
-	Recovery        bool                     `json:",omitempty"`
-	RecoveryError   bool                     `json:",omitempty"`
-	Labels          map[string]*sessionLabel `json:",omitempty"`
-	CanSetDefaults  bool                     `json:",omitempty"`
-	CanEditProfiles bool                     `json:",omitempty"`
-	ProfileResult   *profileResult           `json:",omitempty"`
-	CanBrowse       bool                     `json:",omitempty"`
-	Workspace       *workspacePage           `json:",omitempty"`
-	HermesStream    bool                     `json:",omitempty"`
-	Check           *profileCheck            `json:",omitempty"`
-	CanCheckProfile bool                     `json:",omitempty"`
-	CanAdjust       bool                     `json:",omitempty"`
-	Host            *hostUsage               `json:",omitempty"`
-	CanRunOnce      bool                     `json:",omitempty"`
-	CanSetWorkDir   bool                     `json:",omitempty"`
-	Machine         *machineInfo             `json:",omitempty"`
-	Activity        map[string]activityView  `json:",omitempty"`
-	TaskTools       []string
-	LimitMode       string
-	Pushover        bool
-	Alerts          map[string]string
-	HistoryError    bool
-	Online          bool
-	Name            string
-	Tools           []string
-	Sessions        []*Session
-	Seen            time.Time
+	CanLimitProfiles bool                     `json:",omitempty"`
+	Capacity         *launchPolicy            `json:",omitempty"`
+	CapacityError    bool                     `json:",omitempty"`
+	CanTimeRuns      bool                     `json:",omitempty"`
+	CanHandoff       bool                     `json:",omitempty"`
+	GitMode          string                   `json:",omitempty"`
+	Git              *gitResult               `json:",omitempty"`
+	LaunchRoot       string                   `json:",omitempty"`
+	CanReview        bool                     `json:",omitempty"`
+	Recovery         bool                     `json:",omitempty"`
+	RecoveryError    bool                     `json:",omitempty"`
+	Labels           map[string]*sessionLabel `json:",omitempty"`
+	CanSetDefaults   bool                     `json:",omitempty"`
+	CanEditProfiles  bool                     `json:",omitempty"`
+	ProfileResult    *profileResult           `json:",omitempty"`
+	CanBrowse        bool                     `json:",omitempty"`
+	Workspace        *workspacePage           `json:",omitempty"`
+	HermesStream     bool                     `json:",omitempty"`
+	Check            *profileCheck            `json:",omitempty"`
+	CanCheckProfile  bool                     `json:",omitempty"`
+	CanAdjust        bool                     `json:",omitempty"`
+	Host             *hostUsage               `json:",omitempty"`
+	CanRunOnce       bool                     `json:",omitempty"`
+	CanSetWorkDir    bool                     `json:",omitempty"`
+	Machine          *machineInfo             `json:",omitempty"`
+	Activity         map[string]activityView  `json:",omitempty"`
+	TaskTools        []string
+	LimitMode        string
+	Pushover         bool
+	Alerts           map[string]string
+	HistoryError     bool
+	Online           bool
+	Name             string
+	Tools            []string
+	Sessions         []*Session
+	Seen             time.Time
 }
 
 func (s *Session) followUp(c Command) (Command, bool) {
@@ -571,7 +575,7 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 		}
 		switch c.Action {
 		case "capacity":
-			if !p.Capacity.valid() || !c.Capacity.valid() || slices.ContainsFunc(p.queue, func(cmd Command) bool { return cmd.Action == "capacity" }) {
+			if !p.Capacity.valid() || !c.Capacity.valid() || (c.Capacity.PerProfile != 0 && !p.CanLimitProfiles) || slices.ContainsFunc(p.queue, func(cmd Command) bool { return cmd.Action == "capacity" }) {
 				http.Error(w, "Invalid or pending capacity change", 409)
 				return
 			}
@@ -667,7 +671,7 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 				w.WriteHeader(400)
 				return
 			}
-			if p.slots() <= 0 {
+			if !p.canLaunch(c.Tool, c.Profile, nil) {
 				http.Error(w, "No session slots available", 409)
 				return
 			}

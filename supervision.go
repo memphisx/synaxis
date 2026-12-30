@@ -43,6 +43,29 @@ func (p *peer) slots() int {
 	return available
 }
 
+func (p *peer) canLaunch(tool, profile string, staged []Command) bool {
+	if p.slots() <= len(staged) {
+		return false
+	}
+	if p.Capacity == nil || p.Capacity.PerProfile == 0 {
+		return true
+	}
+	left := p.Capacity.PerProfile
+	for _, s := range p.Sessions {
+		if s.Status == "running" && s.Tool == tool && strings.EqualFold(s.Profile, profile) {
+			left--
+		}
+	}
+	for _, batch := range [][]Command{p.queue, staged} {
+		for _, c := range batch {
+			if c.Action == "start" && c.Tool == tool && strings.EqualFold(c.Profile, profile) {
+				left--
+			}
+		}
+	}
+	return left > 0
+}
+
 func (p *peer) supportsTask(tool string) bool {
 	return p != nil && tool != "Shell" && binaries[tool] != "" && slices.Contains(p.TaskTools, tool) && slices.Contains(p.Tools, tool)
 }
@@ -132,7 +155,7 @@ func (b *board) advance(name string, p *peer, history []record) ([]Command, erro
 			} else {
 				tool, profile, timeout = w.Tool, w.Profile, w.TimeoutMinutes
 			}
-			if (timeout > 0 && !p.CanTimeRuns) || b.keys[name] == "" || !p.supportsTask(tool) || len(p.queue)+len(launches) >= 64 || p.slots() <= len(launches) {
+			if (timeout > 0 && !p.CanTimeRuns) || b.keys[name] == "" || !p.supportsTask(tool) || len(p.queue)+len(launches) >= 64 || !p.canLaunch(tool, profile, launches) {
 				continue
 			}
 			t.Status = "dispatched"

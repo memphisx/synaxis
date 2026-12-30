@@ -283,3 +283,26 @@ func TestClientCapacity(t *testing.T) {
 		t.Fatal("launch during pending policy change")
 	}
 }
+
+func TestPerProfileAdmission(t *testing.T) {
+	policy := &launchPolicy{Limit: 6, PerProfile: 2}
+	p := peer{Node: Node{Capacity: policy, Sessions: []*Session{{Status: "running", Tool: "Codex", Profile: "Work"}, {Status: "exited", Tool: "Codex", Profile: "work"}}}}
+	c := Command{Action: "start", Tool: "Codex", Profile: "work"}
+	if !p.canLaunch("Codex", "work", nil) || p.canLaunch("Codex", "work", []Command{c}) {
+		t.Fatal("staged admission")
+	}
+	p.queue = []Command{c}
+	if p.canLaunch("Codex", "work", nil) || !p.canLaunch("Codex", "other", nil) || !p.canLaunch("Hermes", "work", nil) {
+		t.Fatal("queued admission")
+	}
+	policy.PerProfile = 1
+	a := agent{capacity: policy, tools: []string{"Codex"}, jobs: []*proc{{Session: p.Sessions[0]}}}
+	a.apply(c)
+	if len(a.jobs) != 1 {
+		t.Fatal("worker bypassed profile cap")
+	}
+	policy.PerProfile = -1
+	if policy.valid() {
+		t.Fatal("negative cap accepted")
+	}
+}
