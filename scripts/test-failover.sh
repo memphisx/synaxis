@@ -2,12 +2,13 @@
 # Disposable two-replica integration test, independent of Swarm manager mode.
 set -euo pipefail
 image=${1:?Pass the local control plane image}
+baseline=${2:-$image}
 group="synaxis-ha-test-$$"
 tmp=$(mktemp -d)
 client_pid=
 cleanup() {
   if [[ -n $client_pid ]]; then kill "$client_pid" 2>/dev/null || true; wait "$client_pid" || true; fi
-  for n in gateway a b c db; do docker rm -fv "$group-$n" >/dev/null 2>&1 || true; done
+  for n in gateway a b c d restored db; do docker rm -fv "$group-$n" >/dev/null 2>&1 || true; done
   docker network rm "$group" >/dev/null 2>&1 || true
   rm -rf "$tmp"
 }
@@ -29,7 +30,7 @@ export SYNAXIS_DATABASE_URL="postgres://postgres:test-only@db/postgres?sslmode=d
 mkdir -p "$tmp/seed"
 printf '%s' '[{"ID":"old","Tool":"Codex","Profile":"default","Status":"exited","FirstSeen":"2025-01-01T00:00:00Z","Ended":"2025-01-01T00:01:00Z"}]' > "$tmp/seed/desk.json"
 import_files(){
- docker run --rm --network "$group" -v "$tmp/seed:/import:ro" -e SYNAXIS_DATABASE_URL "$image" -import-state /import
+ docker run --rm --network "$group" -v "$tmp/seed:/import:ro" -e SYNAXIS_DATABASE_URL "$baseline" -import-state /import
 }
 import_files
 if import_files 2>/dev/null;then echo 'Overwrote populated database' >&2;exit 1;fi
@@ -39,10 +40,10 @@ start_replica(){
  docker run -d --name "$group-$n" --network "$group" --network-alias control-plane --read-only \
   -e SYNAXIS_ADMIN -e SYNAXIS_CLIENTS="desk=$SYNAXIS_KEY,sim=simulated-outbox-key-testing" \
   -e SYNAXIS_MCP_KEYS=desk=desk-mcp-failover-test-only-key \
-  -e SYNAXIS_DATABASE_URL "$image" >/dev/null
+  -e SYNAXIS_DATABASE_URL "${2:-$image}" >/dev/null
 }
-start_replica a
-start_replica b
+start_replica a "$baseline"
+start_replica b "$baseline"
 probe(){ docker exec "$group-$1" wget -qO- "http://127.0.0.1:8080/$2" >/dev/null; }
 wait_for probe a livez
 wait_for probe b livez
@@ -91,7 +92,36 @@ wait_for ready
 if sync_client '{"Instance":"same-process","Ack":1}' |grep -Fq "$queued";then echo 'Replayed acknowledged command' >&2; exit 1;fi
 wait_for running
 api history |grep -Fq "$id"
+if [[ "$image" != "$baseline" ]]; then
+ # Only exercise the schema common to both images during rollback.
+ echo "Upgraded from $baseline to $image. Testing rollback."
+ api tasks -d '{"Action":"propose","To":"desk","Description":"After upgrade"}' >/dev/null
+ start_replica d "$baseline"
+ wait_for probe d livez
+ if probe d readyz 2>/dev/null; then echo "Rollback replica took over too early" >&2;exit 1;fi
+ docker stop -t 5 "$group-c" >/dev/null
+ wait_for probe d readyz
+ wait_for ready
+ wait_for running
+ api tasks -d '{"Action":"list"}' | grep -q 'After upgrade'
+ api history | grep -Fq "$id"
+fi
 api api -d "{\"Node\":\"desk\",\"Action\":\"input\",\"ID\":\"$id\",\"Input\":\"exit\\r\"}" >/dev/null
 ended(){ api history |grep -F "$id" |grep -q '"Status":"exited"'; }
 wait_for ended
+# Verify a logical backup through a separate server and database, without
+# joining the original gateway pool or dispatching work to the live client.
+docker exec "$group-db" pg_dump -U postgres -Fc -t public.synaxis_state postgres >"$tmp/state.dump"
+docker exec "$group-db" createdb -U postgres recovery
+docker exec -i "$group-db" pg_restore --exit-on-error --no-owner -U postgres -d recovery <"$tmp/state.dump"
+export SYNAXIS_DATABASE_URL="postgres://postgres:test-only@db/recovery?sslmode=disable&connect_timeout=4"
+docker run -d --name "$group-restored" --network "$group" --read-only -p 127.0.0.1::8080 \
+ -e SYNAXIS_ADMIN -e SYNAXIS_CLIENTS="desk=$SYNAXIS_KEY" \
+ -e SYNAXIS_MCP_KEYS=desk=desk-mcp-failover-test-only-key \
+ -e SYNAXIS_DATABASE_URL "$image" >/dev/null
+url="http://$(docker port "$group-restored" 8080/tcp |head -1)"
+wait_for ready
+ended
+api tasks -d '{"Action":"list"}' |grep -q 'Persist this task'
+echo 'PASS: PostgreSQL backup restored and verified through an isolated control plane.'
 echo 'PASS: standby promotion, task and history recovery, live session reconnect and post-failover command.'

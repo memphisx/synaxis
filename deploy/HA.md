@@ -71,3 +71,21 @@ Harness processes and profiles stay on the client machines. Clients reconnect an
 Run `scripts/test-failover.sh IMAGE` with Docker, Go, Python 3 and curl. It uses disposable containers, an isolated Docker network and a local client. It checks state import, leadership, recovery after a forced kill, a start-first replacement and a post-failover command. It does not exercise Swarm scheduling or a database primary failover. In staging, repeat the update across real Swarm nodes and test the database failover path before relying on it.
 
 References include [Swarm deployment settings](https://docs.docker.com/reference/compose-file/deploy/), [DNS round-robin discovery](https://docs.docker.com/engine/swarm/networking/) and [PostgreSQL advisory locks](https://www.postgresql.org/docs/current/explicit-locking.html#ADVISORY-LOCKS).
+
+## Version compatibility and recovery
+
+Run `scripts/test-failover.sh CANDIDATE_IMAGE PREVIOUS_IMAGE` to exercise an upgrade and rollback with a live client and the common task and history format. Supply local images including the previous release. The test also backs up the disposable PostgreSQL table and verifies the restore through a fresh isolated control plane.
+
+A successful test of shared fields does not establish full backwards compatibility. In particular v0.4.0 cannot enforce paused workflows, multiple-choice restrictions, or retain newer history metadata if it rewrites records. Avoid using these features while old replicas can take leadership. Before a downgrade, pause client activity, settle the outbox and verify schema and policy compatibility. If the old version cannot interpret current state, restore a pre-upgrade backup to a separate database and account for all later work before switching traffic.
+
+### PostgreSQL recovery drill
+
+Use the intended database provider's backup procedure in production. For a logical drill against a dedicated database, use PostgreSQL connection profiles with the database name and permissions configured outside the shell command. Create an empty recovery database first. Keep the dump private because it contains task text and recorded decisions.
+
+```sh
+umask 077
+pg_dump --format=custom --table=public.synaxis_state --file=synaxis.dump 'service=synaxis_source'
+pg_restore --exit-on-error --no-owner --dbname='service=synaxis_recovery' synaxis.dump
+```
+
+Start a matching release against the restored database on an isolated network. Keep live clients and notification services disconnected. Verify operator access, retained history and task results before considering cutover. Profile files, provider conversations, recovery keys and client checkpoints require separate client-side backups. A restore drill is separate from database primary failover testing.

@@ -11,6 +11,9 @@
 
 ## Release validation
 
+- [x] Local Docker upgrade from published v0.4.0 to a development image and rollback using shared fields. Restored a PostgreSQL dump to a separate database and verified tasks and history via the API.
+- [x] Portainer editor stack generated and parsed by Docker stack config.
+
 - [ ] Run a mixed-version upgrade and rollback across multiple Swarm hosts. Confirm session continuity, pending command recovery, and gateway availability during host loss.
 - [ ] Test PostgreSQL failover and restore from backup with the intended database provider. Record recovery time and check for missing or repeated work.
 - [ ] Verify published images and native archives on each target architecture. Exercise real provider CLIs with disposable profiles.
