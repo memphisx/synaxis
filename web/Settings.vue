@@ -1,0 +1,74 @@
+<script setup>
+import { preferences } from './preferences.js'
+defineProps({ view: String, pushover: Boolean })
+defineEmits(['view'])
+</script>
+<template>
+  <div class="settings-page">
+    <h1>Settings</h1>
+    <section>
+      <small>APPEARANCE</small>
+      <q-select
+        outlined
+        label="Theme"
+        :options="['System', 'Light', 'Dark']"
+        v-model="preferences.theme"
+      />
+      <q-select
+        outlined
+        label="Preferred session view"
+        :options="['Terminal', 'Chat']"
+        :model-value="view"
+        @update:model-value="(v) => $emit('view', v)"
+      />
+      <p>
+        Preferences apply to this browser. Switching between Chat and Terminal
+        also updates the preferred view.
+      </p>
+    </section>
+    <section>
+      <small>DASHBOARD NOTIFICATIONS</small>
+      <q-toggle
+        v-for="[key, label] in [
+          ['connections', 'Client connectivity'],
+          ['exits', 'Session exits'],
+          ['quiet', 'Quiet alerts'],
+          ['tasks', 'Questions and reviews'],
+        ]"
+        :key="key"
+        :label="label"
+        v-model="preferences[key]"
+      />
+      <p>Turn off pop-ups without removing messages from Inbox.</p>
+      <small>PUSHOVER</small>
+      <q-toggle
+        label="Watch new sessions by default"
+        :disable="!pushover"
+        v-model="preferences.pushover"
+      />
+      <p>
+        {{
+          pushover
+            ? 'Review the exit alert toggle before starting a session. Existing watches stay unchanged.'
+            : 'Configure Pushover on the control plane to enable exit alerts.'
+        }}
+      </p>
+    </section>
+  </div>
+</template>
+<style scoped>
+.settings-page {
+  grid-column: 1/-1;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+  gap: 20px;
+  align-items: start;
+}
+h1 {
+  grid-column: 1/-1;
+}
+section {
+  display: grid;
+  gap: 14px;
+}
+</style>

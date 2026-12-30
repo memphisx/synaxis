@@ -1,8 +1,14 @@
 <script setup>
 import { computed, ref } from 'vue'
+import SessionUsage from './SessionUsage.vue'
 import { fleetSnapshot } from './fleet.js'
-const props = defineProps({ nodes: Object, connected: Boolean })
-defineEmits(['open', 'launch'])
+const props = defineProps({
+  nodes: Object,
+  connected: Boolean,
+  samples: Array,
+  pending: Number,
+})
+defineEmits(['open', 'launch', 'inbox'])
 const fleet = computed(() => fleetSnapshot(props.nodes, props.connected))
 const quietOnly = ref(false)
 const visible = computed(() =>
@@ -72,6 +78,24 @@ const visible = computed(() =>
         </button>
       </section>
       <section>
+        <div class="row items-center justify-between">
+          <h2>Inbox</h2>
+          <q-btn
+            no-caps
+            flat
+            color="primary"
+            :label="pending + ' unread ›'"
+            @click="$emit('inbox')"
+          />
+        </div>
+        <template v-if="connected && fleet.online && samples.length">
+          <h2 class="q-mt-md">Fleet usage</h2>
+          <SessionUsage
+            class="fleet-chart"
+            :job="{ samples, CPU: 0, RSS: 0, Status: 'running' }"
+            :online="connected"
+          />
+        </template>
         <h2>Clients</h2>
         <p v-if="!fleet.clients.length">
           Waiting for the first client to connect…
@@ -101,6 +125,9 @@ const visible = computed(() =>
   </div>
 </template>
 <style scoped>
+.fleet-chart {
+  margin-block: 10px 24px;
+}
 .fleet {
   width: 94%;
   max-width: 1350px;

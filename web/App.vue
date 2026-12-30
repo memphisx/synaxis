@@ -2,6 +2,8 @@
 import { ref, computed, watch, nextTick } from 'vue'
 import { Notify } from 'quasar'
 import { Terminal } from '@xterm/xterm'
+import Settings from './Settings.vue'
+import { preferences, syncAppearance } from './preferences.js'
 import SessionHistory from './History.vue'
 import SessionUsage from './SessionUsage.vue'
 import { recordUsage } from './resources.js'
@@ -12,6 +14,8 @@ import Delegations from './Delegations.vue'
 import WorkspaceNav, { links } from './WorkspaceNav.vue'
 import Profiles from './Profiles.vue'
 import Clients from './Clients.vue'
+syncAppearance()
+const fleetUsage = ref([])
 function readPage() {
   if (location.hash === '#new-session') return 'New session'
   return (
@@ -93,7 +97,7 @@ function switchView(mode) {
   } catch {
     /* In-memory preference only. */
   }
-  if (mode === 'Terminal') nextTick(() => terminal?.focus())
+  if (mode === 'Terminal' && inSessions.value) nextTick(() => terminal?.focus())
 }
 const connected = ref(false)
 const watchNext = ref(false)
@@ -328,7 +332,7 @@ function choose(n) {
   runTask.value = null
   workDir.value = ''
   cpuLimit.value = memoryLimit.value = ''
-  watchNext.value = false
+  watchNext.value = preferences.pushover && !!n.Pushover
   profile.value = 'default'
   name.value = n.Name
   tool.value = n.Tools?.[0] || ''
@@ -337,15 +341,23 @@ function choose(n) {
 function receive(data) {
   for (const n of Object.values(data)) {
     const old = nodes.value?.[n.Name]
-    if (old && old.Online !== n.Online)
+    if (preferences.connections && old && old.Online !== n.Online)
       Notify.create(n.Name + (n.Online ? ' reconnected' : ' went offline'))
     for (const s of n.Sessions || []) {
       const prior = old?.Sessions?.find((o) => o.ID === s.ID)
-      if (n.Activity?.[s.ID]?.Attention && !old?.Activity?.[s.ID]?.Attention)
+      if (
+        preferences.quiet &&
+        n.Activity?.[s.ID]?.Attention &&
+        !old?.Activity?.[s.ID]?.Attention
+      )
         Notify.create(
           n.Name + ' · ' + s.Tool + ' has been quiet. Check the session.',
         )
-      if (s.Status !== 'running' && prior?.Status === 'running')
+      if (
+        preferences.exits &&
+        s.Status !== 'running' &&
+        prior?.Status === 'running'
+      )
         Notify.create(n.Name + ' · ' + s.Tool + ' · ' + s.Status)
       s.samples = recordUsage(prior?.samples, s, n)
       const chunk = atob(s.Output || '')
@@ -362,6 +374,22 @@ function receive(data) {
     if (!data[owner]?.Sessions?.some((s) => s.ID === session))
       conversations.value.delete(sessionKey)
   }
+  const total = { CPU: 0, RSS: 0, Status: 'running' }
+  let latest = 0
+  for (const client of Object.values(data)) {
+    if (!client.Online) continue
+    latest = Math.max(latest, Date.parse(client.Seen) || 0)
+    for (const s of client.Sessions || [])
+      if (s.Status === 'running') {
+        total.CPU += s.CPU
+        total.RSS += s.RSS
+      }
+  }
+  if (latest)
+    fleetUsage.value = recordUsage(fleetUsage.value, total, {
+      Online: true,
+      Seen: new Date(latest).toISOString(),
+    })
   nodes.value = data
   if (!node.value && Object.keys(data).length) choose(Object.values(data)[0])
 }
@@ -540,9 +568,18 @@ watch(
       :nodes="nodes"
       :connected="connected"
       @open="openClient"
+      :samples="fleetUsage"
+      :pending="delegations?.pending || 0"
+      @inbox="navigate('Inbox')"
       @launch="newSession"
     />
     <main v-if="nodes" v-show="page !== 'Overview'">
+      <Settings
+        v-if="page === 'Settings'"
+        :view="view"
+        @view="switchView"
+        :pushover="Object.values(nodes).some((n) => n.Pushover)"
+      />
       <Profiles
         v-if="page === 'Profiles'"
         :nodes="nodes"

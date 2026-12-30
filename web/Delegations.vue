@@ -1,5 +1,6 @@
 <script setup>
 import { ref, computed, watch, nextTick } from 'vue'
+import { preferences } from './preferences.js'
 import { inboxItems } from './inbox.js'
 import { Notify } from 'quasar'
 const props = defineProps({
@@ -255,7 +256,7 @@ async function refresh(signal) {
     if (!data) return
     const initial = !revision
     revision = data.Revision
-    if (!initial) {
+    if (!initial && preferences.tasks) {
       const previous = new Map(
         tasks.value.map((task) => [task.ID, task.Status]),
       )

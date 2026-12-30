@@ -82,7 +82,9 @@ SYNAXIS_KEY="$client" ./synaxis -client desk
 
 Open http://127.0.0.1:8080 and enter the operator key. Use the sidebar on desktop or the bottom bar on mobile. The workspace pages support browser back and forward navigation. Switching pages keeps the selected session and its chat draft available. The Inbox badge counts unread items on this browser. Use More on phones for additional pages.
 
-Overview shows running sessions across online clients. Quiet alerts appear first. Session memory sums the reported resident memory of those running sessions. Choose a session to inspect it, or choose a client to open its launch controls. Select a tool, name a profile and start a session. Click the terminal to type. Stop forcibly terminates the process group. Prefer exiting normally to save work. Ctrl-C stops the foreground client. Run `kill "$server_pid"` to stop the server.
+**Settings** saves the theme, session view and dashboard notification preferences in this browser. You can enable Pushover by default for new manual launches when the server supports it. Existing watches stay unchanged.
+
+Overview shows running sessions across online clients and two-minute usage charts for the fleet. Quiet alerts appear first. Session memory sums the reported resident memory of those running sessions. Choose a session to inspect it, or choose a client to open its launch controls. Select a tool, name a profile and start a session. Click the terminal to type. Stop forcibly terminates the process group. Prefer exiting normally to save work. Ctrl-C stops the foreground client. Run `kill "$server_pid"` to stop the server.
 
 On **Sessions**, select a client and switch between its sessions using the horizontal tabs. The details panel shows CPU and resident memory with independent scales and peak values. Charts keep the last two minutes of reports in browser memory, grouped into two-second intervals. Offline and completed sessions retain their last samples until reload or session removal. On phones the panel appears below the conversation or terminal.
 
@@ -216,7 +218,7 @@ Set both variables on the control plane or in its Compose `.env` and recreate th
 - `SYNAXIS_PUSHOVER_TOKEN` is the API token for your [Pushover application](https://pushover.net/apps/build).
 - `SYNAXIS_PUSHOVER_USER` is the destination user or group key. See the [message API](https://pushover.net/api) for account setup.
 
-Leave both empty to disable external delivery. The dashboard still shows local notifications. With delivery enabled, select **Pushover on exit** before starting a session, or toggle it next to the running session. Each launch defaults to off. The control plane sends alerts even when the browser is closed. It requires outbound HTTPS to api.pushover.net. Alerts include the client name, harness, short session ID and a general outcome. They exclude profile names, raw errors and terminal content.
+Leave both empty to disable external delivery. The dashboard still shows local notifications. With delivery enabled, select **Pushover on exit** before starting a session, or toggle it next to the running session. The initial browser preference is off. The control plane sends alerts even when the browser is closed. It requires outbound HTTPS to api.pushover.net. Alerts include the client name, harness, short session ID and a general outcome. They exclude profile names, raw errors and terminal content.
 
 A watch triggers on observed exit, failed launch, forced stop or interruption. An offline client alone does not trigger it. History shows watching, pending, sent or failed. Sent means the provider accepted the message. The server retries network or server failures twice, after 10 and 20 seconds. Pending alerts resume on restart while retained in history. If the provider accepted a request but the response or local status update was lost, a retry may produce a duplicate. Re-enabling delivery sends pending alerts to the currently configured recipient.
 

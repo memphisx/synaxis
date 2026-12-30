@@ -7,6 +7,7 @@ export const links = [
   ['Delegations', 'sharing', '#009e9f'],
   ['Supervision', 'security', '#7153c8'],
   ['Profiles', 'security', '#4981bb'],
+  ['Settings', 'tiles', '#718798'],
   ['History', 'clock', '#5583be'],
 ]
 </script>
@@ -181,7 +182,7 @@ b {
   nav.expanded .extra {
     display: flex;
     order: -1;
-    flex: 0 0 25%;
+    flex: 0 0 33.33%;
     margin-bottom: 8px;
   }
   .more {
