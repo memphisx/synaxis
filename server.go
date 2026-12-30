@@ -184,6 +184,7 @@ type gitCheckout struct {
 	Path, Branch, Head string
 }
 type gitResult struct {
+	CanClone                                                                     bool          `json:",omitempty"`
 	CanImport                                                                    bool          `json:",omitempty"`
 	SessionID                                                                    string        `json:",omitempty"`
 	Repository                                                                   string        `json:",omitempty"`
@@ -205,7 +206,7 @@ func (c Command) validGit(mode, root string) bool {
 		return mode == "worktree" && c.Parent != "" && commitID.MatchString(c.RequestID)
 	case "status", "diff":
 		return mode == "read" || mode == "worktree"
-	case "worktree", "stage-worktree":
+	case "worktree", "stage-worktree", "clone-local":
 		return mode == "worktree" && root != c.WorkDir && treeName.MatchString(c.NewName) && commitID.MatchString(c.RequestID)
 	}
 	return false

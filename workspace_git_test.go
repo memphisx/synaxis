@@ -83,7 +83,26 @@ func TestWorkspaceGit(t *testing.T) {
 		}
 	}
 	reject()
+	c.Operation = "clone-local"
+	reject()
 	a.gitMode = "worktree"
+	c.NewName = "independent"
+	clone := a.workspaceGit(c)
+	if clone.Error != "" || clone.Created != folder+"-independent" {
+		t.Fatal(clone)
+	}
+	reject()
+	cloned := a.workspaceGit(Command{ID: "c", Operation: "status", WorkDir: clone.Created})
+	if cloned.Error != "" || cloned.Head != status.Head || cloned.Branch != "synaxis/independent" || cloned.Status != "" || cloned.Repository != clone.Created {
+		t.Fatal(cloned)
+	}
+	if _, err := os.Stat(filepath.Join(clone.Created, "private.txt")); !os.IsNotExist(err) {
+		t.Fatal("untracked file copied")
+	}
+	if remotes, err := exec.Command("git", "-C", clone.Created, "remote").Output(); err != nil || len(remotes) != 0 {
+		t.Fatal("clone still has a remote")
+	}
+	c.Operation = "worktree"
 	c.NewName = "../bad"
 	reject()
 	c.NewName = "review"

@@ -79,10 +79,9 @@ async function request(action) {
   timeout = setTimeout(() => {
     pending.value = ''
     result.value = null
-    issue.value =
-      action === 'worktree'
-        ? 'Result unavailable. Check the directory before retrying.'
-        : 'Git request timed out.'
+    issue.value = ['worktree', 'clone-local'].includes(action)
+      ? 'Result unavailable. Check the directory before retrying.'
+      : 'Git request timed out.'
   }, 22000)
   try {
     await props.api({
@@ -96,7 +95,7 @@ async function request(action) {
       Node: props.node.Name,
       WorkDir: props.path,
       ID: id,
-      ...(action === 'worktree'
+      ...(['worktree', 'clone-local'].includes(action)
         ? { NewName: name.value, RequestID: result.value.Head }
         : {}),
     })
@@ -126,16 +125,27 @@ async function request(action) {
     </div>
     <p v-if="pending" role="status">
       {{
-        operation === 'worktree' ? 'Creating worktree…' : 'Reading repository…'
+        operation === 'clone-local'
+          ? 'Cloning local repository…'
+          : operation === 'worktree'
+            ? 'Creating worktree…'
+            : 'Reading repository…'
       }}
     </p>
     <p v-if="issue" role="alert" class="text-negative">{{ issue }}</p>
     <template v-if="result?.Created">
-      <p>Worktree created at {{ result.Created }}</p>
+      <p>
+        {{
+          operation === 'clone-local' ? 'Independent clone' : 'Worktree'
+        }}
+        created at {{ result.Created }}
+      </p>
       <q-btn
         no-caps
         color="primary"
-        label="Use new worktree"
+        :label="
+          operation === 'clone-local' ? 'Use new clone' : 'Use new worktree'
+        "
         @click="emit('choose', result.Created, source, result.Head)"
       />
     </template>
@@ -237,6 +247,34 @@ async function request(action) {
           />
         </template>
       </div>
+      <details v-if="!inspectOnly && result.CanClone && !launch">
+        <summary>Independent local clone</summary>
+        <p>
+          Copy committed files and Git history into a separate repository with
+          no remotes. Local edits and untracked files stay here.
+        </p>
+        <q-input
+          dense
+          outlined
+          label="Clone name"
+          v-model="name"
+          maxlength="48"
+          hint="Start with a letter or digit. Use letters, digits, - or _."
+          :disable="!!pending"
+        />
+        <p v-if="validName">
+          Create <code>synaxis/{{ name }}</code> at
+          <code>{{ path }}-{{ name }}</code> from
+          {{ result.Head.slice(0, 12) }}.
+        </p>
+        <q-btn
+          no-caps
+          color="primary"
+          label="Create independent clone"
+          :disable="!online || !!pending || !validName"
+          @click="request('clone-local')"
+        />
+      </details>
       <details v-if="!inspectOnly && result.CanCreate">
         <summary>New worktree</summary>
         <q-select

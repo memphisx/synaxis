@@ -158,8 +158,9 @@ func (a *agent) workspaceGit(c Command) *gitResult {
 		r.Repository = filepath.Dir(common)
 	}
 	r.CanCreate = a.gitMode == "worktree" && info.IsDir() && c.WorkDir != a.workspaceRoot
+	r.CanClone = r.CanCreate
 	r.CanImport = r.CanCreate && a.gitSources[c.WorkDir] != ""
-	if c.Operation == "worktree" || c.Operation == "stage-worktree" {
+	if c.Operation == "worktree" || c.Operation == "stage-worktree" || c.Operation == "clone-local" {
 		r.Error = "Repository changed or cannot create a sibling checkout. Inspect Git again."
 		if !r.CanCreate || c.RequestID != r.Head {
 			return r
@@ -193,6 +194,34 @@ func (a *agent) workspaceGit(c Command) *gitResult {
 		}
 		r.Error = "Destination already exists or cannot be accessed."
 		if _, err := os.Lstat(target); !os.IsNotExist(err) {
+			return r
+		}
+		if c.Operation == "clone-local" {
+			// Reserve the directory before invoking Git. Never reuse an existing target.
+			if err := os.Mkdir(target, 0700); err != nil {
+				return r
+			}
+			r.Error = "Clone incomplete. Inspect the new directory before retrying."
+			dst, e := openLaunchDir(a.launchRoot, a.workspaceRoot, target)
+			if e != nil {
+				return r
+			}
+			defer dst.Close()
+			if !sameDirectory(dst, target) || !sameDirectory(dir, c.WorkDir) {
+				return r
+			}
+			if _, _, e = runGit(ctx, dst, 1024, "file", "clone", "--no-local", "--no-checkout", "--no-tags", "--", c.WorkDir, "."); e != nil {
+				return r
+			}
+			if _, _, e = gitCommand(ctx, dst, 1024, "checkout", "-b", "synaxis/"+c.NewName, base, "--"); e != nil {
+				return r
+			}
+			if _, _, e = gitCommand(ctx, dst, 1024, "remote", "remove", "origin"); e != nil {
+				return r
+			}
+			r.Created = target
+			r.Repository = target
+			r.Error = ""
 			return r
 		}
 		r.Error = "Worktree creation failed. Check the branch name and local repository before retrying."
