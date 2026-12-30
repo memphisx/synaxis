@@ -58,6 +58,7 @@ type task struct {
 	Created, Updated                          time.Time
 }
 type taskRequest struct {
+	Version                                                  int           `json:",omitempty"`
 	Schedule                                                 *scheduledRun `json:",omitempty"`
 	Roles                                                    []string      `json:",omitempty"`
 	Project                                                  *project      `json:",omitempty"`
@@ -182,6 +183,19 @@ func (b *board) handle(w http.ResponseWriter, r *http.Request, actor, key string
 			return
 		}
 		json.NewEncoder(w).Encode(map[string]string{"ID": q.ID})
+		return
+	}
+	if q.Action == "note" {
+		if actor != "" {
+			w.WriteHeader(403)
+			return
+		}
+		note, err := b.saveNote(q, now)
+		if err != nil {
+			w.WriteHeader(409)
+			return
+		}
+		json.NewEncoder(w).Encode(note)
 		return
 	}
 	if q.Action == "project" {

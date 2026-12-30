@@ -372,6 +372,8 @@ Open **Projects** to add a goal, repository reference, shared instructions, opti
 
 Projects are shared operator metadata in `.projects.json` or PostgreSQL. Avoid credentials in all fields. Archiving hides a project from the new-workflow picker and leaves previous workflows intact. Projects and Factory show spending across all retained workflow runs for a project, including earlier attempts. The card warns at 80% and 100% of the budget target. A reported USD amount takes precedence over an estimate for the same run. Check how many runs have prices before relying on a total. Unlinked sessions, expired history and missing prices can leave gaps. Analytics applies its date filters separately. Budget targets do not stop work.
 
+Use **Project notes** for handovers and decisions. Each project keeps up to eight titles and the five latest revisions of each (4,096 bytes per revision). Restoring an older revision creates a new one. In Factory, **Append note revision** copies that text into one stage’s instructions. Later changes leave that copy intact. The project’s **Workflow decisions** timeline lists decisions from retained stages. Keep secrets out of notes and instructions.
+
 Enable **Project budget warnings** in Settings to receive alerts anywhere in the connected dashboard. Each browser remembers the highest threshold shown for the current target. Enabling warnings also checks existing spending. Archived projects are excluded. With background notifications enabled, a hidden tab can send a generic prompt to open Projects without showing project names or amounts. Closing the dashboard stops these checks.
 
 ## Factory workflows

@@ -96,7 +96,8 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [x] Review committed stage changes separately from uncommitted edits.
 - [x] Optional commit handoff from a reviewed stage to an isolated downstream worktree, including revision and cleanliness checks at launch.
 - [x] Persistent projects with goals, repository reference, team roles, instructions, workflow links and budget targets.
-- [ ] Shared project artifacts, decision timeline and enforced budgets.
+- [x] Versioned project notes, explicit stage snapshots and a workflow decision timeline.
+- [ ] Shared file artifacts and enforced budgets.
 - [x] Pause and resume new assignments or cancel remaining work while preserving active runs.
 - [x] Visual workflow map with parallel stage groups, drag-and-drop task swaps and client assignment.
 - [ ] Custom dependencies, conditions, loops, automatic retries, dynamic tasks, context transfer and checkpoints.

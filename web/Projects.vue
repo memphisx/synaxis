@@ -1,5 +1,6 @@
 <script setup>
 import { ref, computed } from 'vue'
+import ProjectNotes from './ProjectNotes.vue'
 import ProjectSpend from './ProjectSpend.vue'
 import { Notify } from 'quasar'
 const props = defineProps({
@@ -10,6 +11,7 @@ const props = defineProps({
   nodes: Object,
   connected: Boolean,
   save: Function,
+  saveNote: Function,
 })
 defineEmits(['launch', 'plan', 'inspect'])
 const draft = ref(null),
@@ -89,6 +91,7 @@ async function submit() {
   try {
     await props.save({
       ...draft.value,
+      Notes: undefined,
       BudgetUSD: Number(draft.value.BudgetUSD),
     })
     archived.value = !!draft.value.Archived
@@ -265,6 +268,12 @@ async function submit() {
         >
         <p>{{ p.Goal }}</p>
         <ProjectSpend :total="spend.get(p.ID)" :error="historyError" />
+        <ProjectNotes
+          :project="p"
+          :flows="workflows.filter((w) => w.ProjectID === p.ID)"
+          :save="saveNote"
+          :connected="connected"
+        />
         <details v-if="p.Instructions">
           <summary>Shared instructions</summary>
           <p>{{ p.Instructions }}</p>

@@ -16,7 +16,14 @@ import (
 type projectRole struct {
 	Role, Client, Tool, Profile, WorkDir, Model string
 }
+type projectNote struct {
+	Title, Text string
+	Version     int
+	At          time.Time
+}
+
 type project struct {
+	Notes                                    []projectNote `json:",omitempty"`
 	ID, Name, Goal, Repository, Instructions string
 	Team                                     []projectRole
 	BudgetUSD                                float64
@@ -66,6 +73,11 @@ func (b *board) saveProject(p project) (project, error) {
 	if i < 0 || rows[i].Revision != p.Revision {
 		return project{}, errors.New("project changed")
 	}
+	// Project edits cannot replace or forge the independently versioned notes.
+	p.Notes = rows[i].Notes
+	return b.commitProject(rows, i, p)
+}
+func (b *board) commitProject(rows []project, i int, p project) (project, error) {
 	p.Revision++
 	p.Updated = time.Now().UTC()
 	rows[i] = p
@@ -81,4 +93,43 @@ func (b *board) saveProject(p project) (project, error) {
 	b.projects = rows
 	b.revision = rand.Text()
 	return p, nil
+}
+
+// Updates use the latest version of the selected title for conflict detection.
+// Retain five snapshots per title, newest first, with up to eight titles.
+func (b *board) saveNote(q taskRequest, now time.Time) (projectNote, error) {
+	title := strings.TrimSpace(q.Description)
+	if title == "" || len(title) > 80 || strings.ContainsAny(title, "\r\n\x00") || !validInstruction(q.Result) {
+		return projectNote{}, errors.New("invalid note")
+	}
+	rows := slices.Clone(b.projects)
+	i := slices.IndexFunc(rows, func(p project) bool { return p.ID == q.ProjectID && !p.Archived })
+	if i < 0 {
+		return projectNote{}, errors.New("project unavailable")
+	}
+	p := rows[i]
+	note := projectNote{Title: title, Text: q.Result, At: now, Version: 1}
+	next := []projectNote{{}}
+	count, titles := 0, map[string]bool{}
+	for _, old := range p.Notes {
+		titles[old.Title] = true
+		if strings.EqualFold(old.Title, title) {
+			count++
+			if count == 1 {
+				note.Version = old.Version + 1
+				note.Title = old.Title
+			}
+			if count >= 5 {
+				continue
+			}
+		}
+		next = append(next, old)
+	}
+	if (count == 0 && len(titles) >= 8) || note.Version-1 != q.Version {
+		return projectNote{}, errors.New("note changed or limit reached")
+	}
+	next[0] = note
+	p.Notes = next
+	_, err := b.commitProject(rows, i, p)
+	return note, err
 }

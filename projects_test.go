@@ -50,3 +50,46 @@ func TestProjectLifecycle(t *testing.T) {
 		t.Fatal("archived project accepted")
 	}
 }
+
+func TestProjectNotes(t *testing.T) {
+	dir := t.TempDir()
+	keys := map[string]string{"alpha": strings.Repeat("a", 24)}
+	b, _ := openBoard(dir, keys)
+	p, err := b.saveProject(project{Name: "Work", Goal: "Ship"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := taskRequest{ProjectID: p.ID, Description: "Review", Result: "internal-only"}
+	for v := range 6 {
+		q.Version = v
+		note, err := b.saveNote(q, time.Now())
+		if err != nil || note.Version != v+1 {
+			t.Fatal(note, err)
+		}
+	}
+	if _, err = b.saveNote(q, time.Now()); err == nil {
+		t.Fatal("stale version accepted")
+	}
+	b, err = openBoard(dir, keys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p = b.projects[0]
+	if len(p.Notes) != 5 || p.Notes[4].Version != 2 {
+		t.Fatal(p.Notes)
+	}
+	p.Notes = nil
+	p, err = b.saveProject(p)
+	if err != nil || len(p.Notes) != 5 {
+		t.Fatal("metadata edit lost versions")
+	}
+	for _, action := range []string{"list", "note"} {
+		r := httptest.NewRequest("POST", "/tasks/alpha", strings.NewReader(`{"Action":"`+action+`"}`))
+		r.Header.Set("Authorization", "Bearer "+keys["alpha"])
+		w := httptest.NewRecorder()
+		b.handle(w, r, "alpha", keys["alpha"])
+		if strings.Contains(w.Body.String(), "internal-only") || (action == "note" && w.Code != 403) {
+			t.Fatal(w.Code, w.Body.String())
+		}
+	}
+}

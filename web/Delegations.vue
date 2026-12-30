@@ -26,6 +26,10 @@ const props = defineProps({
 })
 const emit = defineEmits(['inspect', 'navigate', 'launch-role'])
 const projects = ref([])
+async function saveNote(body) {
+  await request(body)
+  await refresh()
+}
 async function saveProject(Project) {
   await request({ Action: 'project', Project })
   await refresh()
@@ -627,6 +631,7 @@ async function change(Action, ID, SessionID) {
     v-if="page === 'Projects'"
     :projects="projects"
     :save="saveProject"
+    :save-note="saveNote"
     :nodes="nodes"
     :connected="connected"
     :workflows="workflows"

@@ -528,6 +528,16 @@ try {
   await page.getByLabel('Role', { exact: true }).fill('Reviewer')
   await directory.fill(mainCheckout)
   await click('Save project')
+  await page.getByText(/Project notes · 0/).click()
+  await click('Add project note')
+  await page.getByLabel('Note title').fill('Acceptance')
+  await page.getByLabel('Note text').fill('Check mobile layout')
+  await click('Save note')
+  await page.getByText('Acceptance', { exact: true }).click()
+  await click('Revise note')
+  await page.getByLabel('Note text').fill('Check both layouts')
+  await click('Save revision')
+  await page.getByText('Revision 2', { exact: true }).waitFor()
   await page.getByRole('button', { name: 'Plan workflow' }).waitFor()
   await nav('Sessions')
   await click('+ New session')
@@ -542,6 +552,12 @@ try {
   assert.match(await directory.inputValue(), /work$/)
   await nav('Projects')
   await click('Plan workflow')
+  await page.getByLabel('Append note revision').first().click()
+  await page.getByRole('option', { name: 'Acceptance · v1' }).click()
+  assert.match(
+    await page.getByLabel('Instructions', { exact: true }).first().inputValue(),
+    /Check mobile layout/,
+  )
   await page.getByLabel('Workflow name').waitFor()
   assert.equal(
     await page.getByLabel('Workflow name').inputValue(),
@@ -633,6 +649,11 @@ try {
   await click('Publish result')
   await nav('Projects')
   await page.getByRole('button', { name: 'Release pilot · 2/2' }).waitFor()
+  await page.getByText(/Workflow decisions ·/).click()
+  await page
+    .getByText(/Result published ·/)
+    .first()
+    .waitFor()
   const spend = page.getByRole('group', { name: 'Project spending' })
   await spend.getByText('0 of 3 linked runs priced').waitFor()
   await spend.getByText('No prices available for linked runs.').waitFor()

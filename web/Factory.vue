@@ -6,6 +6,20 @@ const projectID = ref('')
 const selectedProject = computed(() =>
   props.projects.find((p) => p.ID === projectID.value),
 )
+function includeNote(step, note) {
+  if (!note) return
+  const next = [
+    step.Description,
+    note.Title + ' · revision ' + note.Version + '\n' + note.Text,
+  ]
+    .filter(Boolean)
+    .join('\n\n')
+  if (size(next) > 4096)
+    return Notify.create(
+      'The note would exceed the 4096-byte instruction limit.',
+    )
+  step.Description = next
+}
 function addContext(step) {
   const p = selectedProject.value
   step.Description = [step.Description, p.Goal, p.Instructions]
@@ -337,6 +351,16 @@ const valid = computed(
           dense
           label="Append project context"
           @click="addContext(step)"
+        />
+        <q-select
+          v-if="selectedProject?.Notes?.length"
+          outlined
+          dense
+          label="Append note revision"
+          :model-value="null"
+          :options="selectedProject.Notes"
+          :option-label="(n) => n.Title + ' · v' + n.Version"
+          @update:model-value="includeNote(step, $event)"
         />
         <q-select
           dense
