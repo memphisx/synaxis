@@ -224,6 +224,10 @@ try {
   await page.getByText('Operator decision').waitFor()
   await nav('Clients')
   await page.getByText(/Codex 1.2.3/).waitFor()
+  await page.getByText('Client capabilities').click()
+  await page.getByRole('table', { name: 'Harness capabilities' }).waitFor()
+  await page.getByText(/Connected replica/).waitFor()
+  await page.getByText('Client capabilities').click()
   const capacitySummary = page
     .locator('summary')
     .filter({ hasText: 'Session capacity' })

@@ -16,6 +16,12 @@ import (
 	"time"
 )
 
+var buildRevision = "development"
+
+func printVersion() {
+	fmt.Println("Synaxis", buildRevision)
+}
+
 func validWorkspace(dir string) bool {
 	return dir == "" || (filepath.IsAbs(dir) && len(dir) <= 4096 && !strings.ContainsAny(dir, "\x00\n\r"))
 }
@@ -225,7 +231,9 @@ func (l *launchPolicy) blockedAt(now time.Time) bool {
 }
 
 type Node struct {
-	CanScheduleMaintenance bool `json:",omitempty"`
+	ClientBuild            string `json:",omitempty"`
+	ServerBuild            string `json:",omitempty"`
+	CanScheduleMaintenance bool   `json:",omitempty"`
 
 	CanPurge         bool                     `json:",omitempty"`
 	CanLimitProfiles bool                     `json:",omitempty"`
@@ -396,6 +404,7 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 		nodes := map[string]Node{}
 		for k, p := range peers {
 			n := p.Node
+			n.ServerBuild = buildRevision
 			n.Labels = map[string]*sessionLabel{}
 			n.Pushover = h.enabled
 			n.Alerts = make(map[string]string)

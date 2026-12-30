@@ -80,11 +80,12 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 
 ### Fleet
 - [x] Generate, install, inspect and remove systemd user services and launchd agents.
-- [ ] Live login and logout checks, guided pairing, version compatibility, verified client and harness upgrades.
+- [x] Compare client and connected replica build revisions and show the harness capability matrix.
+- [ ] Live login and logout checks, guided pairing, protocol compatibility, verified client and harness upgrades.
 - [x] Aggregate network rates and recent CPU and memory charts with accessible sample tables.
 - [x] Client groups, capability lists and client-enforced maintenance windows.
 - [ ] Additional host details, GPU metrics, persistent history and diagnostics.
-- [ ] Harness installation, environment and MCP management, health checks and per-harness capability matrix.
+- [ ] Harness installation, environment and MCP management, health checks.
 - [x] Persistent per-client concurrency limits, capacity-aware supervisor dispatch and client drain and resume controls.
 - [x] Per-profile concurrency limits for manual, scheduled and supervised launches.
 - [x] Queue priorities and optional deadlines for scheduled dispatch.

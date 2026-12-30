@@ -11,6 +11,11 @@ out=${1:-.cache/release}
 mkdir -p "$out"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-CGO_ENABLED=1 go build -trimpath -ldflags="-s -w" -o "$tmp/synaxis" .
+revision=${GITHUB_SHA:-development}
+case "$revision" in development) ;; *[!a-fA-F0-9]*) echo 'Invalid build revision' >&2;exit 1;; esac
+CGO_ENABLED=1 go build -trimpath -ldflags="-s -w -X main.buildRevision=$revision" -o "$tmp/synaxis" .
+if [ "$arch" = "$(go env GOHOSTARCH)" ] && [ "$os" = "$(go env GOHOSTOS)" ];then
+    test "$("$tmp/synaxis" -version)" = "Synaxis $revision"
+fi
 cp README.md "$tmp/"
 tar -czf "$out/synaxis-$os-$arch.tar.gz" -C "$tmp" synaxis README.md

@@ -166,6 +166,7 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
+          build-args: REVISION=${{ github.sha }}
           load: true
           tags: synaxis:smoke
           secrets: |
@@ -178,6 +179,7 @@ jobs:
         run: |
           trap 'docker compose down' EXIT
           docker compose up --pull never --wait --wait-timeout 60
+          test "$(docker run --rm synaxis:smoke -version)" = "Synaxis $GITHUB_SHA"
           curl -fsS http://127.0.0.1:8080/ | grep -q Synaxis
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/api)" = 401
           curl -fsS -H "Authorization: Bearer $SYNAXIS_ADMIN" http://127.0.0.1:8080/api
@@ -220,6 +222,7 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
+          build-args: REVISION=${{ github.sha }}
           platforms: linux/amd64,linux/arm64
           push: true
           tags: ${{ steps.meta.outputs.tags }}

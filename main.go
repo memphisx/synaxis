@@ -25,7 +25,12 @@ func main() {
 	importDir := flag.String("import-state", "", "import file state into an empty PostgreSQL database and exit")
 	service := flag.String("service", "", "manage the current user client service: print, install, status or uninstall")
 	hook := flag.Bool("permission-hook", false, "respond to a local provider permission request")
+	version := flag.Bool("version", false, "print Synaxis build revision and exit")
 	flag.Parse()
+	if *version {
+		printVersion()
+		return
+	}
 	if *hook {
 		permissionHook(os.Stdin, os.Stdout)
 		return

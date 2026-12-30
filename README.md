@@ -501,7 +501,7 @@ Choose a client and enter CPU percent or memory in MiB before launch. Leave a fi
 
 **Fit width** resizes the session PTY to the current terminal panel (24–240 columns, 30 rows). This affects every operator attached to that session. Use it again after rotating a phone or switching displays.
 
-**Clients → Client capabilities** lists the last reported features and available task harnesses for each worker. Set a **Machine group** in **Session capacity** to filter Clients by a shared label. This label does not change permissions.
+**Clients → Client capabilities** compares the worker build with the replica serving your dashboard connection. Release packages show the source revision. Run `synaxis -version` to see the full revision on either binary. Local builds default to `development`. A difference is a rollout hint. Each tool’s reported features determine which controls are available. The harness table shows detection, task support, structured chat and local sign-in checks. Detection alone cannot confirm an active provider login. Set a **Machine group** in **Session capacity** to filter Clients by a shared label. This label does not change permissions.
 
 Set **Maintenance starts** and **Maintenance ends** in the browser’s local time and choose **Save capacity** to schedule a single launch pause of up to 31 days. Keep worker and server clocks synchronized. The worker persists the window across restarts. Running sessions continue and launches resume at the end unless manual drain remains on. To cancel the scheduled pause, choose **Clear window** and save. Waiting tasks can still expire during maintenance.
 

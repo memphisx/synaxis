@@ -136,6 +136,76 @@ const clients = computed(() =>
       </p>
       <details>
         <summary>Client capabilities</summary>
+        <p>
+          Client build ·
+          {{ nodes[client.name].ClientBuild?.slice(0, 12) || 'Unknown'
+          }}<br />Connected replica ·
+          {{ nodes[client.name].ServerBuild?.slice(0, 12) || 'Unknown' }}
+        </p>
+        <p
+          v-if="
+            nodes[client.name].ClientBuild &&
+            nodes[client.name].ServerBuild &&
+            nodes[client.name].ClientBuild !== nodes[client.name].ServerBuild
+          "
+        >
+          Different builds. Check reported capabilities before assigning work.
+        </p>
+        <div class="table-wrap">
+          <table>
+            <caption>
+              Harness capabilities
+            </caption>
+            <thead>
+              <tr>
+                <th>Provider</th>
+                <th>Installed</th>
+                <th>Tasks</th>
+                <th>Structured chat</th>
+                <th>Sign-in check</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="tool in ['Codex', 'Claude Code', 'Hermes']"
+                :key="tool"
+              >
+                <th scope="row">{{ tool }}</th>
+                <td>
+                  {{
+                    client.tools.includes(tool)
+                      ? client.host?.Versions?.[tool] || 'Detected'
+                      : 'Unavailable'
+                  }}
+                </td>
+                <td>
+                  {{
+                    nodes[client.name].TaskTools?.includes(tool) ? 'Yes' : '—'
+                  }}
+                </td>
+                <td>
+                  {{
+                    client.tools.includes(tool) &&
+                    nodes[client.name].TaskTools?.includes(tool) &&
+                    nodes[client.name].CanRunOnce &&
+                    (tool !== 'Hermes' || nodes[client.name].HermesStream)
+                      ? 'Yes'
+                      : '—'
+                  }}
+                </td>
+                <td>
+                  {{
+                    client.tools.includes(tool) &&
+                    nodes[client.name].CanCheckProfile &&
+                    tool !== 'Hermes'
+                      ? 'Yes'
+                      : '—'
+                  }}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
         <dl class="features">
           <template
             v-for="[feature, enabled] in [
@@ -258,6 +328,25 @@ const clients = computed(() =>
   </div>
 </template>
 <style scoped>
+.table-wrap {
+  overflow: auto;
+}
+table {
+  width: 100%;
+  text-align: left;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+caption {
+  font-weight: bold;
+  text-align: left;
+}
+th,
+td {
+  padding: 6px;
+  border-bottom: 1px solid var(--hd-c-divider);
+}
+
 summary {
   cursor: pointer;
   color: var(--hd-c-link);
