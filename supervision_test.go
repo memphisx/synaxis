@@ -286,3 +286,35 @@ func TestSchedulePriorityAndExpiry(t *testing.T) {
 		t.Fatalf("%v %+v %+v", err, out, b.tasks)
 	}
 }
+
+func TestScheduledResources(t *testing.T) {
+	p := &peer{Node: Node{Seen: time.Now()}}
+	s := scheduledRun{}
+	if !s.resourcesReady(p) {
+		t.Fatal("legacy client blocked")
+	}
+	s.MaxCPU = 60
+	s.MinAvailableMiB = 500
+	if s.resourcesReady(p) {
+		t.Fatal("missing metrics")
+	}
+	cpu := 60.0
+	p.Host = &hostUsage{CPU: &cpu, Sampled: p.Seen, Available: 500 << 20}
+	if !s.resourcesReady(p) {
+		t.Fatal("threshold")
+	}
+	p.Host.Available--
+	if s.resourcesReady(p) {
+		t.Fatal("insufficient RAM")
+	}
+	p.Host.Available++
+	cpu++
+	if s.resourcesReady(p) {
+		t.Fatal("high CPU")
+	}
+	cpu--
+	p.Host.Sampled = p.Seen.Add(-31 * time.Second)
+	if s.resourcesReady(p) {
+		t.Fatal("stale metrics")
+	}
+}

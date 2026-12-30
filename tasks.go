@@ -35,6 +35,8 @@ type taskMessage struct {
 }
 
 type scheduledRun struct {
+	MaxCPU          int `json:",omitempty"`
+	MinAvailableMiB int `json:",omitempty"`
 	Priority        int `json:",omitempty"`
 	MaxDelayMinutes int `json:",omitempty"`
 	At              time.Time
@@ -238,7 +240,7 @@ func (b *board) handle(w http.ResponseWriter, r *http.Request, actor, key string
 			return
 		}
 		s := q.Schedule
-		if s == nil || s.Priority < -1 || s.Priority > 1 || s.MaxDelayMinutes < 0 || s.MaxDelayMinutes > maxRunMinutes || !s.At.After(now) || b.keys[q.To] == "" || !validInstruction(q.Description) || binaries[s.Tool] == "" || s.Tool == "Shell" || !valid.MatchString(s.Profile) || s.TimeoutMinutes < 0 || s.TimeoutMinutes > maxRunMinutes {
+		if s == nil || s.MaxCPU < 0 || s.MaxCPU > 100 || s.MinAvailableMiB < 0 || s.MinAvailableMiB > 16777216 || s.Priority < -1 || s.Priority > 1 || s.MaxDelayMinutes < 0 || s.MaxDelayMinutes > maxRunMinutes || !s.At.After(now) || b.keys[q.To] == "" || !validInstruction(q.Description) || binaries[s.Tool] == "" || s.Tool == "Shell" || !valid.MatchString(s.Profile) || s.TimeoutMinutes < 0 || s.TimeoutMinutes > maxRunMinutes {
 			http.Error(w, "Invalid task or scheduled time", 400)
 			return
 		}

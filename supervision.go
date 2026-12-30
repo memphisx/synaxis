@@ -66,6 +66,25 @@ func (p *peer) canLaunch(tool, profile string, staged []Command) bool {
 	return left > 0
 }
 
+// Thresholds gate admission on recent measurements. They do not reserve RAM.
+func (s scheduledRun) resourcesReady(p *peer) bool {
+	if s.MaxCPU == 0 && s.MinAvailableMiB == 0 {
+		return true
+	}
+	h := p.Host
+	if h == nil || h.Sampled.IsZero() {
+		return false
+	}
+	age := p.Seen.Sub(h.Sampled)
+	if age < -5*time.Second || age > 30*time.Second {
+		return false
+	}
+	if s.MaxCPU > 0 && (h.CPU == nil || *h.CPU > float64(s.MaxCPU)) {
+		return false
+	}
+	return s.MinAvailableMiB == 0 || h.Available>>20 >= uint64(s.MinAvailableMiB)
+}
+
 func (p *peer) supportsTask(tool string) bool {
 	return p != nil && tool != "Shell" && binaries[tool] != "" && slices.Contains(p.TaskTools, tool) && slices.Contains(p.Tools, tool)
 }
@@ -178,6 +197,9 @@ func (b *board) advance(name string, p *peer, history []record) ([]Command, erro
 				if schedule.MaxDelayMinutes > 0 && p.Seen.After(schedule.At.Add(time.Duration(schedule.MaxDelayMinutes)*time.Minute)) {
 					t.Status = "skipped"
 					break
+				}
+				if !schedule.resourcesReady(p) {
+					continue
 				}
 				tool, profile, timeout = schedule.Tool, schedule.Profile, schedule.TimeoutMinutes
 			} else {

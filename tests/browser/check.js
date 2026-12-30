@@ -441,6 +441,8 @@ try {
   await page.getByLabel('Maximum delay (minutes)').fill('20')
   await page.getByRole('combobox', { name: 'Queue priority' }).click()
   await page.getByRole('option', { name: 'High', exact: true }).click()
+  await page.getByLabel('Maximum host CPU (%)').fill('75')
+  await page.getByLabel('Minimum available RAM (MiB)').fill('512')
   await page.getByLabel('Total runs').fill('3')
   await click('Schedule 3 runs')
   await page.getByText(/Run 3 of 3/).waitFor()

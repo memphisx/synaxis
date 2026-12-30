@@ -968,6 +968,12 @@ async function change(Action, ID, SessionID) {
               >Run {{ task.Occurrence }} of {{ task.TotalRuns }} · </span
             >Scheduled · {{ new Date(task.Schedule.At).toLocaleString() }} ·
             {{ task.Schedule.Tool }} / {{ task.Schedule.Profile }}
+            <span v-if="task.Schedule.MaxCPU">
+              · CPU ≤ {{ task.Schedule.MaxCPU }}%</span
+            >
+            <span v-if="task.Schedule.MinAvailableMiB">
+              · Available RAM ≥ {{ task.Schedule.MinAvailableMiB }} MiB</span
+            >
             <span v-if="task.Schedule.Priority">
               · {{ task.Schedule.Priority > 0 ? 'High' : 'Low' }} priority</span
             >

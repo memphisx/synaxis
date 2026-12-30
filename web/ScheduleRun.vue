@@ -13,6 +13,11 @@ const interval = ref(1440)
 const repeating = computed(() => Number(runs.value) > 1)
 const priority = ref(0)
 const delay = ref('')
+const cpu = ref('')
+const ram = ref('')
+function threshold(value, max) {
+  return !value || (/^[1-9][0-9]*$/.test(value) && Number(value) <= max)
+}
 const minutes = ref('')
 const invalid = ref(false)
 const date = computed(() => new Date(at.value))
@@ -21,6 +26,8 @@ const valid = computed(
     /^([1-9]|[12][0-9]|3[01])$/.test(runs.value) &&
     (!repeating.value ||
       (Number(delay.value) > 0 && Number(delay.value) < interval.value)) &&
+    threshold(cpu.value, 100) &&
+    threshold(ram.value, 16777216) &&
     tools.value.includes(tool.value) &&
     /^[a-zA-Z0-9_-]{1,48}$/.test(profile.value) &&
     Number.isFinite(date.value.getTime()) &&
@@ -40,6 +47,8 @@ function schedule() {
   emit(
     'schedule',
     {
+      MaxCPU: Number(cpu.value),
+      MinAvailableMiB: Number(ram.value),
       Priority: priority.value,
       MaxDelayMinutes: Number(delay.value),
       At: date.value.toISOString(),
@@ -90,6 +99,28 @@ function schedule() {
         inputmode="numeric"
         v-model="minutes"
       />
+      <q-input
+        dense
+        outlined
+        label="Maximum host CPU (%)"
+        v-model="cpu"
+        inputmode="numeric"
+        hint="Optional · 1 to 100"
+        :error="!threshold(cpu, 100)"
+      />
+      <q-input
+        dense
+        outlined
+        label="Minimum available RAM (MiB)"
+        v-model="ram"
+        inputmode="numeric"
+        hint="Optional · 1 to 16777216"
+        :error="!threshold(ram, 16777216)"
+      />
+      <p v-if="cpu || ram">
+        Dispatch waits for a recent host sample meeting these conditions. This
+        does not reserve resources. Set a maximum delay to skip stale runs.
+      </p>
       <q-select
         dense
         outlined
