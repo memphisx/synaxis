@@ -2,6 +2,7 @@
 import { withinRoot, projectPresets } from './workspaces.js'
 import CommandPalette from './CommandPalette.vue'
 import Dictation from './Dictation.vue'
+import { harnessOptions } from './harnessOptions.js'
 import PromptFile from './PromptFile.vue'
 import { ref, computed, watch, nextTick, shallowRef } from 'vue'
 import { Notify } from 'quasar'
@@ -221,10 +222,14 @@ const canRunOnce = computed(
     node.value.TaskTools?.includes(tool.value) &&
     tool.value !== 'Shell',
 )
+const options = computed(() =>
+  harnessOptions(node.value, tool.value, profile.value),
+)
 const validRun = computed(
   () =>
     !oneShot.value ||
     (canRunOnce.value &&
+      options.value.efforts.includes(effort.value) &&
       (!model.value ||
         /^[a-zA-Z0-9][a-zA-Z0-9._:/+-]{0,127}$/.test(model.value)) &&
       (runTask.value ||
@@ -1063,13 +1068,41 @@ watch(
                 maxlength="128"
                 hint="Leave blank to use the harness default."
               />
+              <template
+                v-for="[label, choices] in [
+                  ['CLI suggestions', options.models],
+                  ['Recent on this profile', options.recent],
+                ]"
+                :key="label"
+              >
+                <div
+                  v-if="choices.length"
+                  class="row items-center q-gutter-xs"
+                  role="group"
+                  :aria-label="label"
+                >
+                  <small>{{ label }}</small>
+                  <q-btn
+                    v-for="choice in choices"
+                    :key="choice"
+                    dense
+                    no-caps
+                    outline
+                    color="primary"
+                    :label="choice"
+                    :aria-pressed="model === choice"
+                    @click="model = model === choice ? '' : choice"
+                    style="max-width: 100%; overflow-wrap: anywhere"
+                  />
+                </div>
+              </template>
               <q-select
-                v-if="tool !== 'Hermes'"
+                v-if="options.efforts.length > 1 || effort !== 'Default'"
                 dense
                 outlined
                 label="Reasoning effort"
                 v-model="effort"
-                :options="['Default', 'low', 'medium', 'high']"
+                :options="options.efforts"
               />
               <template v-if="tool === 'Claude Code' && node.CanReview">
                 <q-toggle
@@ -1091,7 +1124,10 @@ watch(
                     : 'Send follow-ups when the CLI supports resuming a completed turn.'
                 }}
               </div>
-              <p v-if="!validRun" class="text-negative">
+              <p v-if="!options.efforts.includes(effort)" class="text-negative">
+                Choose a reasoning effort supported by this client.
+              </p>
+              <p v-else-if="!validRun" class="text-negative">
                 Check the prompt length and model identifier.
               </p>
             </template>

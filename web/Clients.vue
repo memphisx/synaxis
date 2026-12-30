@@ -135,6 +135,12 @@ const clients = computed(() =>
             "
           />
         </div>
+        <p
+          v-if="client.host?.Options?.[tool]?.Efforts?.length"
+          class="text-caption"
+        >
+          Reasoning effort · {{ client.host.Options[tool].Efforts.join(' · ') }}
+        </p>
         <template v-if="client.machine?.Profiles?.[tool]">
           <div v-if="client.machine.Profiles[tool].length" class="profiles">
             <span>Use profile</span>

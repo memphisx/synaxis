@@ -18,10 +18,11 @@ import (
 // query is slow. Publish an immutable snapshot without mount or device names.
 func (a *agent) monitorHost(ctx context.Context, home string) {
 	var versions map[string]string
+	var options map[string]toolOptions
 	ticks := time.NewTicker(10 * time.Second)
 	defer ticks.Stop()
 	for {
-		usage := &hostUsage{Versions: versions}
+		usage := &hostUsage{Versions: versions, Options: options}
 		if v, err := cpu.PercentWithContext(ctx, 200*time.Millisecond, false); err == nil && len(v) == 1 {
 			usage.CPU = &v[0]
 		}
@@ -39,7 +40,9 @@ func (a *agent) monitorHost(ctx context.Context, home string) {
 		a.notify()
 		if versions == nil {
 			versions = toolVersions(ctx, a.tools)
+			options = probeOptions(ctx, a.tools)
 			next := *usage
+			next.Options = options
 			next.Versions = versions
 			a.Lock()
 			a.host = &next

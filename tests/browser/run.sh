@@ -80,6 +80,7 @@ FAKE
 cat >"$tmp/claude" <<'FAKE'
 #!/bin/sh
 if [ "$1" = --version ];then echo "Claude Code 2.0.0";exit 0;fi
+if [ "$1" = --help ];then printf '%s\n' "--model <model> alias 'fixture-model'" "--effort <level> (low, medium, high, xhigh, max)";exit 0;fi
 test "$1" = --settings || exit 1
 case "$2" in *PermissionRequest*) ;; *) exit 2;; esac
 decision=$(echo '{"hook_event_name":"PermissionRequest","tool_name":"Bash","tool_input":{"command":"go test ./..."},"cwd":"/project"}' | native -permission-hook)

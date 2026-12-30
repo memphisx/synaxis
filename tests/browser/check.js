@@ -348,6 +348,13 @@ try {
   await page.getByLabel('Harness', { exact: true }).click()
   await page.getByRole('option', { name: 'Claude Code' }).click()
   await page.getByText('Structured chat').click()
+  await click('fixture-model')
+  assert.equal(
+    await page.getByLabel('Model (optional)').inputValue(),
+    'fixture-model',
+  )
+  await page.getByLabel('Reasoning effort').click()
+  await page.getByRole('option', { name: 'xhigh', exact: true }).click()
   await page.getByText('Review Claude permission requests').click()
   await page.getByLabel('Prompt', { exact: true }).fill('Run tests')
   await click('Start session')

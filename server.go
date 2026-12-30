@@ -63,7 +63,7 @@ func (r *runOptions) valid(tool string) bool {
 	}
 	switch tool {
 	case "Codex", "Claude Code":
-		return r.Effort == "" || r.Effort == "low" || r.Effort == "medium" || r.Effort == "high"
+		return r.Effort == "" || r.Effort == "low" || r.Effort == "medium" || r.Effort == "high" || r.Effort == "xhigh" || r.Effort == "max" && tool == "Claude Code"
 	case "Hermes":
 		return r.Effort == ""
 	}
@@ -113,8 +113,13 @@ type machineInfo struct {
 	Profiles map[string][]string
 }
 
+type toolOptions struct {
+	Models  []string `json:",omitempty"`
+	Efforts []string `json:",omitempty"`
+}
 type hostUsage struct {
-	CPU                           *float64 `json:",omitempty"`
+	Options                       map[string]toolOptions `json:",omitempty"`
+	CPU                           *float64               `json:",omitempty"`
 	Memory, Available, Disk, Free uint64
 	Versions                      map[string]string `json:",omitempty"`
 }
@@ -563,6 +568,17 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 				}
 				if !ok || slices.ContainsFunc(p.queue, func(q Command) bool { return q.Parent == c.Parent }) {
 					http.Error(w, "Conversation unavailable or already continued", 409)
+					return
+				}
+			}
+			if r := c.OneShot; c.Parent == "" && r != nil && r.Effort != "" {
+				var options toolOptions
+				var known bool
+				if p.Host != nil {
+					options, known = p.Host.Options[c.Tool]
+				}
+				if (known || r.Effort == "max" || r.Effort == "xhigh") && !slices.Contains(options.Efforts, r.Effort) {
+					http.Error(w, "Reasoning effort unavailable on client", 400)
 					return
 				}
 			}
