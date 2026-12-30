@@ -15,10 +15,11 @@ import (
 )
 
 type task struct {
+	SessionID                                 string
 	ID, From, To, Description, Status, Result string
 	Created, Updated                          time.Time
 }
-type taskRequest struct{ Action, ID, To, Description, Result, Revision string }
+type taskRequest struct{ Action, ID, To, Description, Result, Revision, SessionID string }
 type taskList struct {
 	Revision string
 	Clients  []string
@@ -96,7 +97,7 @@ func (b *board) handle(w http.ResponseWriter, r *http.Request, actor, key string
 	now := time.Now().UTC()
 	var updated task
 	if q.Action == "propose" {
-		if b.keys[q.To] == "" || actor == q.To || len(q.Description) > 4096 || strings.TrimSpace(q.Description) == "" {
+		if b.keys[q.To] == "" || actor == q.To || len(q.Description) > 4096 || strings.TrimSpace(q.Description) == "" || strings.ContainsRune(q.Description, 0) {
 			w.WriteHeader(400)
 			return
 		}
@@ -129,7 +130,13 @@ func (b *board) handle(w http.ResponseWriter, r *http.Request, actor, key string
 			t.Status = "ready"
 		case actor == "" && q.Action == "reject" && t.Status == "pending":
 			t.Status = "rejected"
-		case actor == "" && q.Action == "cancel" && (t.Status == "ready" || t.Status == "claimed"):
+		case actor == "" && q.Action == "publish" && q.SessionID == t.SessionID && t.Status == "review" && strings.TrimSpace(q.Result) != "" && len(q.Result) <= 8192:
+			t.Result = q.Result
+			t.Status = "completed"
+		case actor == "" && q.Action == "reopen" && slices.Contains([]string{"failed", "interrupted", "review"}, t.Status):
+			t.Status = "ready"
+			t.SessionID = ""
+		case actor == "" && q.Action == "cancel" && slices.Contains([]string{"ready", "claimed", "failed", "interrupted", "review"}, t.Status):
 			t.Status = "cancelled"
 		case actor == t.To && q.Action == "claim" && t.Status == "ready":
 			t.Status = "claimed"
@@ -143,11 +150,80 @@ func (b *board) handle(w http.ResponseWriter, r *http.Request, actor, key string
 		t.Updated = now
 		updated = *t
 	}
-	if err := saveJSON(b.path, rows); err != nil {
+	if err := b.commit(rows); err != nil {
 		w.WriteHeader(500)
 		return
 	}
+	json.NewEncoder(w).Encode(updated)
+}
+
+// Persist the reservation before queueing a command. A concurrent MCP claim
+// and an operator launch must never both win for the same task.
+func (b *board) reserve(c *Command) error {
+	b.Lock()
+	defer b.Unlock()
+	rows := slices.Clone(b.tasks)
+	for i, t := range rows {
+		if t.ID != c.TaskID || t.To != c.Node || t.Status != "ready" || b.keys[t.To] == "" {
+			continue
+		}
+		rows[i].Status = "dispatched"
+		rows[i].SessionID = c.ID
+		rows[i].Updated = time.Now().UTC()
+		c.Input = t.Description
+		return b.commit(rows)
+	}
+	return errors.New("task unavailable")
+}
+
+func (b *board) commit(rows []task) error {
+	if err := saveJSON(b.path, rows); err != nil {
+		return err
+	}
 	b.tasks = rows
 	b.revision = rand.Text()
-	json.NewEncoder(w).Encode(updated)
+	return nil
+}
+
+// Only a fresh client report can establish that a session disappeared.
+// Ignore commands still waiting for acknowledgement.
+func (b *board) reconcile(name string, sessions []*Session, waiting []Command) error {
+	b.Lock()
+	defer b.Unlock()
+	var rows []task
+	for i, t := range b.tasks {
+		if t.To != name || (t.Status != "dispatched" && t.Status != "running") {
+			continue
+		}
+		if slices.ContainsFunc(waiting, func(c Command) bool { return c.ID == t.SessionID && c.Action == "start" }) {
+			continue
+		}
+		status := "interrupted"
+		for _, s := range sessions {
+			if s.ID != t.SessionID {
+				continue
+			}
+			switch s.Status {
+			case "running":
+				status = "running"
+			case "exited":
+				status = "review"
+			default:
+				status = "failed"
+			}
+			break
+		}
+		if status == t.Status {
+			continue
+		}
+		if rows == nil {
+			rows = slices.Clone(b.tasks)
+		}
+		rows[i].Status = status
+		rows[i].Updated = time.Now().UTC()
+	}
+	if rows == nil {
+		return nil
+	}
+	return b.commit(rows)
 }

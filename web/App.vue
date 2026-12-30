@@ -15,6 +15,27 @@ const node = computed(() => nodes.value?.[name.value])
 const job = computed(() => node.value?.Sessions?.find((s) => s.ID === id.value))
 const connected = ref(false)
 const watchNext = ref(false)
+const runTask = ref(null)
+const tools = computed(() =>
+  runTask.value
+    ? (node.value?.TaskTools || []).filter((t) => t !== 'Shell')
+    : node.value?.Tools || [],
+)
+function inspectTask(task, launch) {
+  const destination = nodes.value?.[task.To]
+  if (!destination) return
+  choose(destination)
+  if (launch) {
+    runTask.value = task
+    tool.value = tools.value[0] || ''
+    profile.value = 'default'
+    id.value = ''
+    document.querySelector('aside').scrollIntoView()
+  } else {
+    id.value = task.SessionID
+    document.querySelector('main > section').scrollIntoView()
+  }
+}
 const cpuLimit = ref(''),
   memoryLimit = ref('')
 const hasLimits = computed(() => !!(cpuLimit.value || memoryLimit.value))
@@ -117,6 +138,7 @@ function send(Action, Input = '') {
   if (!online(node.value) || (Action === 'start' && !limitsValid.value)) return
   const command = {
     Action,
+    TaskID: Action === 'start' ? runTask.value?.ID : undefined,
     Limits:
       Action === 'start' && hasLimits.value
         ? {
@@ -139,6 +161,7 @@ function send(Action, Input = '') {
     .then(async () => {
       const result = await api(command)
       if (Action === 'start' && name.value === command.Node) {
+        if (runTask.value?.ID === command.TaskID) runTask.value = null
         id.value = result
         watchNext.value = false
       }
@@ -146,6 +169,7 @@ function send(Action, Input = '') {
     .catch((e) => Notify.create(e.message))
 }
 function choose(n) {
+  runTask.value = null
   cpuLimit.value = memoryLimit.value = ''
   watchNext.value = false
   name.value = n.Name
@@ -318,13 +342,25 @@ watch(
         {{ online(n) ? 'online' : 'offline' }}</q-btn
       >
       <template v-if="node">
-        <small>NEW SESSION</small>
+        <small>{{ runTask ? 'RUN DELEGATED TASK' : 'NEW SESSION' }}</small>
+        <template v-if="runTask">
+          <b>Destination · {{ runTask.To }}</b>
+          <p style="white-space: pre-wrap; overflow-wrap: anywhere">
+            {{ runTask.Description }}
+          </p>
+          <q-btn
+            flat
+            no-caps
+            label="Back to normal session"
+            @click="runTask = null"
+          />
+        </template>
         <q-select
           outlined
           dense
           v-model="tool"
           label="Harness"
-          :options="node.Tools || []"
+          :options="tools"
         />
         <q-input outlined dense label="Profile" v-model="profile" />
         <template v-if="node.LimitMode">
@@ -369,10 +405,11 @@ watch(
           unelevated
           no-caps
           color="primary"
-          label="+ Start session"
+          :label="runTask ? 'Run task on ' + runTask.To : '+ Start session'"
           :disable="
             !online(node) ||
-            !node.Tools?.includes(tool) ||
+            !tools.includes(tool) ||
+            (runTask && runTask.To !== name) ||
             !profile ||
             !limitsValid
           "
@@ -428,7 +465,12 @@ watch(
         }}
       </p>
     </section>
-    <Delegations :operator-key="key" :connected="connected" />
+    <Delegations
+      :operator-key="key"
+      :connected="connected"
+      :nodes="nodes"
+      @inspect="inspectTask"
+    />
     <section class="history">
       <q-btn
         flat

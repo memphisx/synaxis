@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -25,6 +26,7 @@ type Session struct {
 	Offset                    int64
 }
 type Node struct {
+	TaskTools    []string
 	LimitMode    string
 	Pushover     bool
 	Alerts       map[string]string
@@ -36,6 +38,7 @@ type Node struct {
 	Seen         time.Time
 }
 type Command struct {
+	TaskID                                 string
 	Limits                                 Limits
 	Watch                                  bool
 	Node, Action, ID, Tool, Profile, Input string
@@ -48,9 +51,10 @@ type Report struct {
 }
 type peer struct {
 	Node
-	instance string
-	seq      int
-	queue    []Command
+	instance  string
+	seq       int
+	queue     []Command
+	taskRetry bool
 }
 
 var valid = regexp.MustCompile("^[a-zA-Z0-9_-]{1,48}$")
@@ -64,6 +68,9 @@ func hub(admin string, keys map[string]string) http.Handler {
 	return hubWithHistory(admin, keys, h)
 }
 func hubWithHistory(admin string, keys map[string]string, h *history) http.Handler {
+	return hubWithBoard(admin, keys, h, nil)
+}
+func hubWithBoard(admin string, keys map[string]string, h *history, b *board) http.Handler {
 	mux := http.NewServeMux()
 	mu := &h.mu
 	peers := map[string]*peer{}
@@ -117,6 +124,7 @@ func hubWithHistory(admin string, keys map[string]string, h *history) http.Handl
 		mu.Lock()
 		defer mu.Unlock()
 		p := peers[name]
+		reconcile := p == nil || p.instance != report.Instance || !sameLifecycle(p.Sessions, report.Sessions) || len(p.queue) > 0 || p.taskRetry
 		if p != nil && p.instance == report.Instance {
 			for _, cmd := range p.queue {
 				if cmd.Action == "start" && cmd.Watch {
@@ -149,6 +157,13 @@ func hubWithHistory(admin string, keys map[string]string, h *history) http.Handl
 		p.Seen = time.Now()
 		for len(p.queue) > 0 && p.queue[0].Seq <= report.Ack {
 			p.queue = p.queue[1:]
+		}
+		if b != nil && reconcile {
+			err := b.reconcile(name, p.Sessions, p.queue)
+			p.taskRetry = err != nil
+			if err != nil {
+				log.Printf("updating task for %s: %v", name, err)
+			}
 		}
 		close(changed)
 		changed = make(chan struct{})
@@ -249,7 +264,29 @@ func hubWithHistory(admin string, keys map[string]string, h *history) http.Handl
 				w.WriteHeader(400)
 				return
 			}
+			active := 0
+			for _, s := range p.Sessions {
+				if s.Status == "running" {
+					active++
+				}
+			}
+			for _, queued := range p.queue {
+				if queued.Action == "start" {
+					active++
+				}
+			}
+			if active >= 12 {
+				http.Error(w, "No session slots available", 409)
+				return
+			}
 			c.ID = fmt.Sprintf("%x", rand.Text()[:12])
+			c.Input = ""
+			if c.TaskID != "" {
+				if b == nil || c.Tool == "Shell" || !slices.Contains(p.TaskTools, c.Tool) || !slices.Contains(p.Tools, c.Tool) || b.reserve(&c) != nil {
+					http.Error(w, "Task or harness unavailable", 409)
+					return
+				}
+			}
 		case "input", "stop":
 			if !valid.MatchString(c.ID) {
 				w.WriteHeader(400)
@@ -322,7 +359,7 @@ func serve(listen string) {
 	}
 	routes := http.NewServeMux()
 	board.register(routes, admin)
-	routes.Handle("/", hubWithHistory(admin, keys, history))
+	routes.Handle("/", hubWithBoard(admin, keys, history, board))
 	log.Println("Control plane listening on", listen)
 	s := http.Server{Addr: listen, Handler: routes, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second}
 	log.Fatal(s.ListenAndServe())

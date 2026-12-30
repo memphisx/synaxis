@@ -95,3 +95,86 @@ func TestTaskReview(t *testing.T) {
 		t.Fatal("lost result")
 	}
 }
+
+func TestTaskLaunchLifecycle(t *testing.T) {
+	dir := t.TempDir()
+	key, admin := strings.Repeat("k", 24), strings.Repeat("o", 24)
+	keys := map[string]string{"lab": key}
+	b, _ := openBoard(dir, keys)
+	h, _ := openHistory("", keys)
+	mux := http.NewServeMux()
+	b.register(mux, admin)
+	mux.Handle("/", hubWithBoard(admin, keys, h, b))
+	post := func(path, token string, data any, want int) string {
+		t.Helper()
+		payload, _ := json.Marshal(data)
+		req := httptest.NewRequest("POST", path, bytes.NewReader(payload))
+		req.Header.Set("Authorization", "Bearer "+token)
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, req)
+		if w.Code != want {
+			t.Fatalf("%s %v got %d: %s", path, data, w.Code, w.Body.String())
+		}
+		return w.Body.String()
+	}
+	rep := Report{Instance: "host", Node: Node{Tools: []string{"Codex", "Shell"}}}
+	sync := func() string { return post("/sync/lab", key, rep, 200) }
+	sync()
+	var created task
+	if err := json.Unmarshal([]byte(post("/tasks", admin, taskRequest{Action: "propose", To: "lab", Description: "review docs"}, 200)), &created); err != nil {
+		t.Fatal(err)
+	}
+	c := Command{Action: "start", Node: "lab", Tool: "Codex", TaskID: created.ID, Profile: "default", Input: "override"}
+	post("/api", admin, c, 409)
+	rep.TaskTools = []string{"Codex", "Shell"}
+	sync()
+	c.Tool = "Shell"
+	post("/api", admin, c, 409)
+	c.Tool = "Codex"
+	id := post("/api", admin, c, 200)
+	post("/api", admin, c, 409)
+	post("/tasks/lab", key, taskRequest{Action: "claim", ID: created.ID}, 409)
+	var commands []Command
+	if err := json.Unmarshal([]byte(sync()), &commands); err != nil || len(commands) != 1 || commands[0].Input != "review docs" {
+		t.Fatal(commands, err)
+	}
+	if b.tasks[0].Status != "dispatched" {
+		t.Fatal(b.tasks)
+	}
+	rep.Ack = commands[0].Seq
+	rep.Sessions = []*Session{{ID: id, Status: "running"}}
+	sync()
+	if b.tasks[0].Status != "running" {
+		t.Fatal(b.tasks)
+	}
+	rep.Sessions[0].Status = "exited"
+	rep.Sessions[0].Output = []byte("private output")
+	sync()
+	if b.tasks[0].Status != "review" || b.tasks[0].Result != "" {
+		t.Fatal(b.tasks)
+	}
+	post("/tasks/lab", key, taskRequest{Action: "complete", ID: created.ID, Result: "bypass"}, 409)
+	post("/tasks", admin, taskRequest{Action: "publish", ID: created.ID, SessionID: "previous", Result: "stale summary"}, 409)
+	post("/tasks", admin, taskRequest{Action: "publish", ID: created.ID, SessionID: id, Result: "approved summary"}, 200)
+	restored, err := openBoard(dir, keys)
+	if err != nil || restored.tasks[0].Result != "approved summary" {
+		t.Fatal(restored, err)
+	}
+}
+
+func TestLostDispatchCanBeReopened(t *testing.T) {
+	keys := map[string]string{"desk": strings.Repeat("d", 24)}
+	b, _ := openBoard(t.TempDir(), keys)
+	b.tasks = []task{{ID: "work", To: "desk", Status: "dispatched", SessionID: "missing"}}
+	if err := b.reconcile("desk", nil, nil); err != nil || b.tasks[0].Status != "interrupted" {
+		t.Fatal(b.tasks, err)
+	}
+	admin := strings.Repeat("a", 24)
+	req := httptest.NewRequest("POST", "/tasks", strings.NewReader(`{"Action":"reopen","ID":"work"}`))
+	req.Header.Set("Authorization", "Bearer "+admin)
+	w := httptest.NewRecorder()
+	b.handle(w, req, "", admin)
+	if w.Code != 200 || b.tasks[0].Status != "ready" || b.tasks[0].SessionID != "" {
+		t.Fatal(b.tasks, w.Code)
+	}
+}

@@ -1,7 +1,13 @@
 <script setup>
 import { ref, computed, watch } from 'vue'
 import { Notify } from 'quasar'
-const props = defineProps({ operatorKey: String, connected: Boolean })
+const props = defineProps({
+  operatorKey: String,
+  connected: Boolean,
+  nodes: Object,
+})
+const emit = defineEmits(['inspect'])
+const results = ref({})
 const tasks = ref([]),
   clients = ref([]),
   to = ref(''),
@@ -64,15 +70,21 @@ watch(
   },
   { immediate: true },
 )
-async function change(Action, ID) {
+async function change(Action, ID, SessionID) {
   busy.value = true
   try {
     await request(
       Action === 'propose'
         ? { Action, To: to.value, Description: description.value }
-        : { Action, ID },
+        : {
+            Action,
+            ID,
+            SessionID,
+            Result: Action === 'publish' ? results.value[SessionID] : undefined,
+          },
     )
     if (Action === 'propose') description.value = ''
+    if (SessionID) delete results.value[SessionID]
   } catch (e) {
     Notify.create(e.message)
   } finally {
@@ -147,7 +159,59 @@ async function change(Action, ID) {
             />
           </template>
           <q-btn
-            v-if="['ready', 'claimed'].includes(task.Status)"
+            v-if="task.Status === 'ready'"
+            no-caps
+            color="primary"
+            label="Configure run"
+            :disable="
+              busy ||
+              !connected ||
+              !nodes[task.To]?.Online ||
+              !nodes[task.To]?.TaskTools?.length
+            "
+            @click="emit('inspect', task, true)"
+          />
+          <q-btn
+            v-if="
+              task.SessionID &&
+              nodes[task.To]?.Sessions?.some((s) => s.ID === task.SessionID)
+            "
+            no-caps
+            flat
+            label="View session"
+            @click="emit('inspect', task, false)"
+          />
+          <template v-if="task.Status === 'review'">
+            <q-input
+              outlined
+              dense
+              autogrow
+              label="Summary to share with requester"
+              v-model="results[task.SessionID]"
+              maxlength="8192"
+            />
+            <q-btn
+              color="primary"
+              no-caps
+              label="Publish result"
+              :disable="busy || !connected || !results[task.SessionID]?.trim()"
+              @click="change('publish', task.ID, task.SessionID)"
+            />
+          </template>
+          <q-btn
+            v-if="['failed', 'interrupted', 'review'].includes(task.Status)"
+            flat
+            no-caps
+            label="Return to inbox"
+            :disable="busy || !connected"
+            @click="change('reopen', task.ID)"
+          />
+          <q-btn
+            v-if="
+              ['ready', 'claimed', 'review', 'failed', 'interrupted'].includes(
+                task.Status,
+              )
+            "
             flat
             no-caps
             :disable="busy || !connected"

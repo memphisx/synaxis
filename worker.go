@@ -108,7 +108,12 @@ func (a *agent) apply(c Command) {
 		p.Output = []byte(err.Error())
 		return
 	}
-	cmd := exec.Command(binaries[c.Tool])
+	args, err := taskArgs(c)
+	if err != nil {
+		p.Output = []byte(err.Error())
+		return
+	}
+	cmd := exec.Command(binaries[c.Tool], args...)
 	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "LANG=en_US.UTF-8", "TERM=xterm-256color", "HOME=" + dir, "CODEX_HOME=" + dir, "CLAUDE_CONFIG_DIR=" + dir, "HERMES_HOME=" + dir, "XDG_CONFIG_HOME=" + dir + "/config", "XDG_DATA_HOME=" + dir + "/data"}
 	var group *os.File
 	if c.Limits.Mode == "cgroup" {
@@ -282,7 +287,13 @@ func worker(name, server, key string, shell bool) {
 		}
 	}
 	log.Printf("%s offers %v", name, a.tools)
-	rep := Report{Node: Node{Name: name, Tools: a.tools, LimitMode: a.mode}, Instance: rand.Text()}
+	var taskTools []string
+	for _, tool := range a.tools {
+		if tool != "Shell" {
+			taskTools = append(taskTools, tool)
+		}
+	}
+	rep := Report{Node: Node{Name: name, Tools: a.tools, TaskTools: taskTools, LimitMode: a.mode}, Instance: rand.Text()}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	go a.monitor(ctx)
@@ -383,4 +394,25 @@ func (a *agent) stream(ctx context.Context, url, key string, rep *Report) error 
 			return err
 		}
 	}
+}
+
+// The task is one literal positional argument. Do not write peer text into a
+// terminal, where control characters could be interpreted as keystrokes.
+func taskArgs(c Command) ([]string, error) {
+	if c.TaskID == "" {
+		return nil, nil
+	}
+	if !valid.MatchString(c.TaskID) || len(c.Input) > 4096 || strings.TrimSpace(c.Input) == "" || strings.ContainsRune(c.Input, 0) {
+		return nil, fmt.Errorf("invalid task")
+	}
+	prompt := "Delegated task:\n" + c.Input
+	switch c.Tool {
+	case "Codex":
+		return []string{"exec", "--", prompt}, nil
+	case "Claude Code":
+		return []string{"--print", "--", prompt}, nil
+	case "Hermes":
+		return []string{"chat", "--oneshot", "--query", prompt}, nil
+	}
+	return nil, fmt.Errorf("unsupported task harness")
 }

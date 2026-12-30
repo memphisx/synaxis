@@ -125,3 +125,16 @@ func TestLimitsNeverDowngraded(t *testing.T) {
 		}
 	}
 }
+
+func TestTaskPromptIsOneArgument(t *testing.T) {
+	prompt := "--flag\nreview 'quoted' $HOME; $(ignored)"
+	for _, tool := range []string{"Codex", "Claude Code", "Hermes"} {
+		args, err := taskArgs(Command{Tool: tool, TaskID: "task", Input: prompt})
+		if err != nil || args[len(args)-1] != "Delegated task:\n"+prompt {
+			t.Fatal(tool, args, err)
+		}
+	}
+	if _, err := taskArgs(Command{Tool: "Shell", TaskID: "task", Input: prompt}); err == nil {
+		t.Fatal("shell allowed")
+	}
+}

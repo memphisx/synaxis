@@ -124,7 +124,18 @@ Use the lab name and its own key on lab. Store keys in private configuration out
 
 - Ask the desk agent to use `propose_task` with `to` set to `lab` and a description such as “Review the latest build summary and report failed checks.” Review the proposal under **Delegations** in the dashboard. The destination can see it only after approval. Operators can also assign tasks directly.
 - Ask the lab agent to call `list_tasks`, inspect a ready item with `get_task`, and use `claim_task` with its ID before working. Only one claim can succeed. The destination calls `complete_task` with `id` and `result` to send back a summary. The original requester can retrieve the result with `get_task`.
-- Agents must check their inbox. Approval does not launch a harness or inject a prompt. Cancelling a task closes it on the board but cannot stop work already running on another machine.
+- Agents using the MCP tools check their own inbox. Approval alone does not launch a harness. Cancelling an MCP claim closes it on the board but cannot stop work already running on another machine.
+
+### Run an approved task from the dashboard
+
+An operator can start a dedicated session on the destination instead of waiting for an MCP claim. Use matching server and client builds. The destination needs a configured MCP identity, a connected client and at least one supported harness. The dedicated session does not need an MCP bridge of its own.
+
+1. In **Delegations**, choose **Configure run** on a ready task. Review its full description and destination. The harness runs in the destination client's working directory with the permissions and credentials of the chosen profile.
+2. Choose a harness and an already authenticated profile. Set optional resource controls and exit alerts. Select **Run task on …**. This reserves the task against competing launches and claims.
+3. Use **View session** to inspect the output or **Stop** to terminate the session. The board refreshes every five seconds. A successful process exit moves the task to **review**. Write a summary and select **Publish result** to share that text with the requester. Synaxis does not copy the transcript into the task.
+4. For a failed or interrupted task, check for partial changes before using **Return to inbox** to make it available again. Unfinished launches are never automatically retried. If the control plane restarts, it waits for the destination to report its sessions before marking a missing run interrupted.
+
+The client invokes `codex exec`, `claude --print`, or [Hermes chat with the one-shot query flags](https://hermesagent.com/docs/reference/cli-commands). The prompt is a single process argument, so other users with access to process listings may see it. Shell sessions cannot be used for task runs. Review third-party instructions before launch. Provider usage and tool calls can incur costs or change files before result review.
 
 Treat peer-provided text as untrusted. Descriptions (up to 4096 bytes) and results (up to 8192 bytes) are stored in plaintext under the history directory and travel over the configured connection. Never include credentials. The board stores up to 250 tasks and removes the oldest closed task first. When every slot is active, resolve a task before adding another.
 
@@ -159,7 +170,7 @@ Compose preserves the `history` volume across `docker compose down` and containe
 
 ## Prototype boundaries
 
-- Reconnect snapshots include up to 32 KiB of output per session. Replaying truncated terminal history can lose display state. Keep this to a small fleet. Each client retains up to 12 sessions and evicts finished sessions first. Extra launches at capacity are ignored.
+- Reconnect snapshots include up to 32 KiB of output per session. Replaying truncated terminal history can lose display state. Keep this to a small fleet. Each client retains up to 12 sessions and evicts finished sessions first. The server rejects new launches when all slots are occupied.
 - Live terminal buffers and pending commands are in memory. A client reconnects with its current sessions after a server restart. Queued commands can be lost. Quasar displays exit notifications for transitions observed while the page is open.
 - CPU and resident memory are sampled every two seconds via ps by process group. Detached children and separate job-control groups can be missed. Reported process-group usage can differ from kernel cgroup accounting.
 - Planned work includes automated review and summary workflows, PWA and Android packaging.
