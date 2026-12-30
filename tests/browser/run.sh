@@ -3,10 +3,12 @@
 set -euo pipefail
 tmp=$(mktemp -d)
 client=
+reviewer=
+unset SYNAXIS_FIXTURE_REVIEW_REPO SYNAXIS_FIXTURE_START
 servers=()
 database=
 cleanup(){
- for pid in "$client" "${servers[@]-}"; do
+ for pid in "$client" "$reviewer" "${servers[@]-}"; do
   if [[ -n $pid ]]; then kill "$pid" 2>/dev/null || true;wait "$pid" || true;fi
  done
  if [[ -n $database ]];then docker rm -fv "$database" >/dev/null || true;fi
@@ -94,6 +96,8 @@ if [[ ${SYNAXIS_TEST_REPLICAS:-0} == 1 ]]; then
  export SYNAXIS_DATABASE_URL="postgres://postgres:fixture-only@$(docker port "$database" 5432/tcp |head -1)/postgres?sslmode=disable"
  ports+=(29320 29321)
  worker_port=29320
+ SYNAXIS_CLIENTS+=,Zephyr=test-only-second-client-123456789
+ SYNAXIS_MCP_KEYS+=,Zephyr=test-only-second-mcp-123456789
 fi
 for port in "${ports[@]}";do
  "$tmp/native" -listen "127.0.0.1:$port" &
@@ -117,5 +121,21 @@ echo modified > "$repo/fixture.txt"
 gitpath=$(dirname "$(command -v git)")
 SYNAXIS_WORKSPACE_GIT=worktree SYNAXIS_WORKSPACE_STRICT=1 SYNAXIS_WORKSPACE_ROOT="$tmp/work" HOME="$tmp" PATH="$tmp:/bin:/usr/bin:$gitpath" SYNAXIS_KEY=test-only-client-123456789 "$tmp/native" -client Atlas -server "http://127.0.0.1:$worker_port" &
 client=$!
-curl -fsS -H "Authorization: Bearer ${SYNAXIS_MCP_KEYS#*=}" -d '{"Action":"ask","Description":"Which build?","Choices":["Debug","Release"]}' http://127.0.0.1:29319/tasks/Atlas >/dev/null
+if [[ ${SYNAXIS_TEST_REPLICAS:-0} == 1 ]]; then
+ # Share fixture objects so the published commit is locally available without a network remote.
+ review="$tmp/review-home/repositories/Review copy"
+ mkdir -p "$(dirname "$review")"
+ git -c core.hooksPath=/dev/null clone -q --shared "$repo" "$review"
+ export SYNAXIS_FIXTURE_REVIEW_REPO="$(cd "$review" && pwd -P)"
+ export SYNAXIS_FIXTURE_START="$tmp/start-reviewer"
+ (
+  while [[ ! -e "$SYNAXIS_FIXTURE_START" ]];do sleep .2;done
+  export SYNAXIS_WORKSPACE_GIT=worktree SYNAXIS_WORKSPACE_STRICT=1 SYNAXIS_WORKSPACE_ROOT="$tmp/review-home/repositories"
+  export HOME="$tmp/review-home" PATH="$tmp:/bin:/usr/bin:$gitpath" SYNAXIS_KEY=test-only-second-client-123456789
+  exec "$tmp/native" -client Zephyr -server http://127.0.0.1:29321
+ ) &
+ reviewer=$!
+fi
+atlasMCP=${SYNAXIS_MCP_KEYS%%,*}
+curl -fsS -H "Authorization: Bearer ${atlasMCP#*=}" -d '{"Action":"ask","Description":"Which build?","Choices":["Debug","Release"]}' http://127.0.0.1:29319/tasks/Atlas >/dev/null
 node tests/browser/check.js

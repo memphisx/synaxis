@@ -1,5 +1,5 @@
 import { chromium } from 'playwright-core'
-import { readFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 const b = await chromium.launch({ executablePath: process.env.CHROME })
 try {
@@ -251,6 +251,13 @@ try {
   await review.waitFor()
   assert.equal(await review.getAttribute('aria-checked'), 'true')
   await nav('Projects')
+  const remote = process.env.SYNAXIS_TEST_REPLICAS === '1'
+  if (remote) {
+    await writeFile(process.env.SYNAXIS_FIXTURE_START, '')
+    await nav('Clients')
+    await page.getByText('Zephyr', { exact: true }).first().waitFor()
+    await nav('Projects')
+  }
   await click('New project')
   await page.getByLabel('Project name').fill('Release pilot')
   await page.getByLabel('Project goal').fill('Review deployment')
@@ -277,6 +284,10 @@ try {
     await page.getByLabel('Workflow name').inputValue(),
     'Release pilot',
   )
+  if (remote) {
+    await page.getByLabel('Destination client', { exact: true }).nth(1).click()
+    await page.getByRole('option', { name: 'Zephyr', exact: true }).click()
+  }
   await click('Create workflow')
   await page.getByText('Release pilot · Active').waitFor()
   await page.getByText(/Launch defaults · Reviewer/).waitFor()
@@ -284,7 +295,15 @@ try {
   await click('Configure run')
   const runStage = async (suffix, reply) => {
     await page.getByText('Use one-shot options').waitFor()
-    assert.equal(await directory.inputValue(), mainCheckout)
+    const second = remote && suffix === 'independent-review'
+    const checkout = second
+      ? process.env.SYNAXIS_FIXTURE_REVIEW_REPO
+      : mainCheckout
+    if (second) {
+      assert.equal(await directory.inputValue(), '')
+      await directory.fill(checkout)
+    }
+    assert.equal(await directory.inputValue(), checkout)
     await click('Inspect Git')
     await page.getByText('New worktree', { exact: true }).click()
     await page.getByLabel('Worktree name').fill(suffix)
@@ -292,13 +311,13 @@ try {
       await page.getByText(/Published result · Ready to review/).waitFor()
     await click('Create worktree')
     await click('Use new worktree')
-    assert.equal(await directory.inputValue(), mainCheckout + '-' + suffix)
+    assert.equal(await directory.inputValue(), checkout + '-' + suffix)
     if (suffix === 'independent-review')
       await page.getByText(/Required commit ·/).waitFor()
     const toggle = page.getByRole('switch', { name: 'Use one-shot options' })
     if ((await toggle.getAttribute('aria-checked')) !== 'true')
       await toggle.click()
-    await click('Run task on Atlas')
+    await click(second ? 'Run task on Zephyr' : 'Run task on Atlas')
     await page.getByText(reply, { exact: true }).waitFor()
     await nav('Factory')
     await page.getByLabel('Summary to share with requester').waitFor()
