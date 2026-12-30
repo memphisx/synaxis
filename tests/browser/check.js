@@ -68,6 +68,18 @@ try {
     page.getByRole('button', { name, exact: true }).click()
   await click('Create account')
   await page.locator('.fleet').waitFor()
+  if (process.env.SYNAXIS_FIXTURE_ATLAS) {
+    await click('Pair your first client')
+    await page.getByLabel('New client name').waitFor()
+    await page.getByText(/synaxis -client desk/).waitFor()
+    await writeFile(process.env.SYNAXIS_FIXTURE_ATLAS, 'start')
+    await page
+      .locator('.clients strong')
+      .filter({ hasText: 'Atlas' })
+      .first()
+      .waitFor()
+    await page.getByRole('link', { name: 'Overview', exact: true }).click()
+  }
   await click('Sign out')
   await page.getByRole('heading', { name: 'Sign in' }).waitFor()
   await login()

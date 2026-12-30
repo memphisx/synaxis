@@ -1,7 +1,7 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { copyText } from './copy.js'
-const props = defineProps({ token: String })
+const props = defineProps({ token: String, empty: Boolean })
 const install = ref(false)
 const name = ref('desk'),
   rows = ref([]),
@@ -68,7 +68,7 @@ onUnmounted(() => {
 </script>
 <template>
   <section class="pair" aria-label="Client pairing">
-    <details>
+    <details :open="empty">
       <summary>Pair a client</summary>
       <p>
         Choose a unique name and run this command on the machine with Synaxis

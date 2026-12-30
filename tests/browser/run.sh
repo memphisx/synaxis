@@ -131,7 +131,12 @@ git -C "$repo" add fixture.txt
 git -C "$repo" -c core.hooksPath=/dev/null -c commit.gpgsign=false -c user.name=Fixture -c user.email=test@example.invalid commit -qm "Initial fixture"
 echo modified > "$repo/fixture.txt"
 gitpath=$(dirname "$(command -v git)")
-SYNAXIS_WORKSPACE_GIT=worktree SYNAXIS_WORKSPACE_STRICT=1 SYNAXIS_WORKSPACE_ROOT="$tmp/work" HOME="$tmp" PATH="$tmp:/bin:/usr/bin:$gitpath" SYNAXIS_KEY=test-only-client-123456789 "$tmp/native" -client Atlas -server "http://127.0.0.1:$worker_port" &
+export SYNAXIS_FIXTURE_ATLAS="$tmp/start-atlas"
+(
+ while [[ ! -e "$SYNAXIS_FIXTURE_ATLAS" ]];do sleep .2;done
+ export SYNAXIS_WORKSPACE_GIT=worktree SYNAXIS_WORKSPACE_STRICT=1 SYNAXIS_WORKSPACE_ROOT="$tmp/work" HOME="$tmp" PATH="$tmp:/bin:/usr/bin:$gitpath" SYNAXIS_KEY=test-only-client-123456789
+ exec "$tmp/native" -client Atlas -server "http://127.0.0.1:$worker_port"
+) &
 client=$!
 if [[ ${SYNAXIS_TEST_REPLICAS:-0} == 1 ]]; then
  # The reviewer must import the later commit into an independent object store.

@@ -60,7 +60,11 @@ const clients = computed(() =>
 <template>
   <div class="clients">
     <h1>Clients</h1>
-    <PairClients v-if="ownerToken" :token="ownerToken" />
+    <PairClients
+      v-if="ownerToken"
+      :token="ownerToken"
+      :empty="!clients.length"
+    />
     <p v-if="!clients.length">Waiting for a client to connect…</p>
     <q-select
       v-if="groups.length"

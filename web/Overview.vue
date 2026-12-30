@@ -90,16 +90,14 @@ const visible = computed(() =>
             host resources in Clients.
           </p>
           <p v-else>
-            Install the Synaxis client on the machine running your CLI. Use the
-            client name and matching key from <code>SYNAXIS_CLIENTS</code>. Set
-            <code>SYNAXIS_KEY</code> on that machine, then run the client with
-            <code>-client NAME -server URL</code>. Use a server URL reachable
-            from that machine.
+            Open Clients and copy the pairing command. Run it on the machine
+            with Synaxis and your harnesses installed. The owner can approve the
+            request after comparing the code with the terminal.
           </p>
           <q-btn
             flat
             no-caps
-            label="Check clients"
+            :label="fleet.online ? 'Check clients' : 'Pair your first client'"
             @click="$emit('navigate', 'Clients')"
           />
         </li>
