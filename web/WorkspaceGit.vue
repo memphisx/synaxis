@@ -5,6 +5,7 @@ const props = defineProps({
   path: String,
   api: Function,
   online: Boolean,
+  inspectOnly: Boolean,
 })
 const emit = defineEmits(['choose'])
 const pending = ref(''),
@@ -113,7 +114,7 @@ async function request(action) {
         <pre>{{ result.Conflicts }}</pre>
         Review these files before continuing work in this checkout.
       </div>
-      <details v-if="result.Checkouts?.length">
+      <details v-if="!inspectOnly && result.Checkouts?.length">
         <summary>Other worktrees ({{ result.Checkouts.length }})</summary>
         <div v-for="tree in result.Checkouts" :key="tree.Path" class="checkout">
           <div>
@@ -165,7 +166,7 @@ async function request(action) {
         v-if="result.Diff"
         class="patch"
       ><span v-for="(line,i) in result.Diff.split('\n')" :key="i" :class="{added:line.startsWith('+'),removed:line.startsWith('-')}">{{line+'\n'}}</span></pre>
-      <details v-if="result.CanCreate">
+      <details v-if="!inspectOnly && result.CanCreate">
         <summary>New worktree</summary>
         <q-input
           dense

@@ -17,6 +17,7 @@ import Overview from './Overview.vue'
 import Activity from './Activity.vue'
 import Delegations from './Delegations.vue'
 import WorkspacePicker from './WorkspacePicker.vue'
+import WorkspaceGit from './WorkspaceGit.vue'
 import WorkspaceNav, { links } from './WorkspaceNav.vue'
 import Profiles from './Profiles.vue'
 import Clients from './Clients.vue'
@@ -1187,6 +1188,23 @@ watch(
         </section>
         <section class="details" v-if="job">
           <h2>Session details</h2>
+          <details
+            v-if="node?.GitMode && job.WorkDir"
+            :key="JSON.stringify([name, job.ID])"
+          >
+            <summary>Review workspace changes</summary>
+            <p>
+              Current checkout at {{ job.WorkDir }}. Changes from other sessions
+              using this directory are included.
+            </p>
+            <WorkspaceGit
+              :node="node"
+              :path="job.WorkDir"
+              :online="online(node)"
+              :api="api"
+              inspect-only
+            />
+          </details>
           <p v-if="job.LastPermission">
             Last permission · {{ job.LastPermission.Tool }} ·
             {{ job.LastPermission.Decision }}

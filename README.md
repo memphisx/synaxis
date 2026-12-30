@@ -172,6 +172,8 @@ Git access is disabled by default. Enable it on a client with Git installed, str
 3. In worktree mode, choose **New worktree** on a main checkout below the workspace root. For example, naming the worktree `review` in `projects/app` creates the branch `synaxis/review` and sibling directory `projects/app-review`. It starts from the inspected commit. The original checkout keeps its changes.
 4. Choose **Use new worktree**, review the launch settings and start a session. Repeat with a different name for another agent. Worktrees share Git history and refs. Commit or preserve changes before cleaning them up locally. Synaxis does not remove worktrees automatically.
 
+In **Sessions → Session details → Review workspace changes**, inspect a running or retained session whose launch directory is the repository root. The diff reflects the current checkout, including edits made by other processes. It is a live review aid and does not preserve historical patches.
+
 Connected operators can see requested Git previews, including filenames, commit subjects and any secrets in a displayed diff. The client clears the preview after one minute. Git runs with hooks disabled, but local repository configuration can still affect operations, including checkout filters. Use a dedicated OS account for isolation. If an operation times out, inspect local branches and worktrees before trying again.
 
 ### Structured chat and one-shot prompts
