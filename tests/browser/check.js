@@ -530,6 +530,10 @@ try {
   await nav('Delegations')
   await page.getByLabel('Destination', { exact: true }).click()
   await page.getByRole('option', { name: 'Atlas', exact: true }).click()
+  // Wait for Quasar to remove the destination menu before opening the pool.
+  await page.getByRole('option', { name: 'Atlas', exact: true }).waitFor({
+    state: 'detached',
+  })
   await page.getByLabel('Task description').fill('Scheduled fixture')
   await page.getByText('Schedule runs').click()
   if (process.env.SYNAXIS_TEST_REPLICAS === '1') {
