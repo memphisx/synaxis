@@ -14,6 +14,7 @@ expireSnapshots()
 const expiryTimer = setInterval(expireSnapshots, 60000)
 onUnmounted(() => clearInterval(expiryTimer))
 import { withinRoot, projectPresets } from './workspaces.js'
+import CodexThreads from './CodexThreads.vue'
 import CommandPalette from './CommandPalette.vue'
 import Dictation from './Dictation.vue'
 import { profileDefaults } from './profileDefaults.js'
@@ -460,6 +461,16 @@ async function preparePrompt(text) {
   model.value = s.OneShot.Model || ''
   effort.value = s.OneShot.Effort || 'Default'
   prompt.value = text
+}
+async function prepareCodex(row) {
+  const client = name.value
+  if (!online(node.value)) return
+  await openClient(client, null, { tool: 'Codex', profile: row.Profile })
+  await nextTick()
+  if (name.value !== client || profile.value !== row.Profile) return
+  openMode.value = row.State === 'idle' ? 'resume' : 'agents'
+  await nextTick()
+  if (openMode.value === 'resume') providerID.value = row.ID
 }
 function newSession() {
   if (node.value) choose(node.value)
@@ -1605,6 +1616,12 @@ watch(
             @click="newSession"
           />
         </div>
+        <CodexThreads
+          v-if="online(node) && node.LoadedCodex"
+          :key="name"
+          :inventory="node.LoadedCodex"
+          @prepare="prepareCodex"
+        />
         <div v-if="attention.length" class="quiet-links">
           <small>NEEDS ATTENTION</small>
           <q-btn

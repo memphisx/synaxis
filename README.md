@@ -321,6 +321,16 @@ A link grants operators and jobs using that profile access to run the provider w
 
 To unlink, stop active sessions and cancel pending work using this alias, then run `synaxis -client desk -unlink claude work`. This removes the reference and leaves provider files alone. Avoid reusing an alias for another account while jobs or continuations reference it. Set `-server URL` on every command for a remote control plane.
 
+### Find open Codex threads
+
+Open **Sessions**, select the client, then expand **Codex · loaded**. The client checks the shared Codex daemons of its managed and locally linked profiles every five seconds. To include the usual `~/.codex` directory, use **Profiles → Link an existing profile → Use system default** or run `synaxis -client desk -server http://control-plane.local:8080 -link codex personal` on the client. Use the same server URL as the running client. Linking also allows operators to launch sessions with that account.
+
+The list shows up to 100 threads loaded in memory, including idle ones. It can include subagents. It does not count terminal windows, discover private app servers or search unrelated home directories. Each row reports the profile, a shortened ID, runtime state and last update when available. **Copy ID** copies the complete thread UUID. All dashboard users with access to the client can see this metadata. Synaxis discards titles, paths and previews from the Codex response. The inventory never requests turns, starts a daemon, sends a prompt or approves an action.
+
+**Prepare resume** fills in the idle thread and profile. Verify the original working directory and confirm the session has no other writers before starting. **Browse in Codex** prepares the native agent browser for active threads. Select the thread inside Codex. Existing threads do not consume Synaxis launch slots or generate managed exit alerts merely by appearing in the inventory.
+
+This requires a shared local [Codex app server](https://learn.chatgpt.com/docs/app-server) with the default Unix socket and `thread/loaded/list` support. Tested with Codex CLI 0.180.0. The panel disappears when no threads are loaded. Incomplete results display a warning.
+
 ### Open provider conversations
 
 In **New session**, choose Codex or Claude Code, the original profile and the original project directory. Under **Conversation**, choose one of these options.

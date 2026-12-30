@@ -291,6 +291,21 @@ try {
     .first()
     .waitFor()
   await nav('Sessions')
+  await page.getByText(/Codex · 2 loaded/).click()
+  await page
+    .getByText(/Waiting for approval/)
+    .first()
+    .waitFor()
+  await click('Prepare resume')
+  assert.equal(
+    await page.getByLabel('Conversation UUID (optional)').inputValue(),
+    '01912345-aaaa-4444-bbbb-123456789013',
+  )
+  assert.equal(
+    await page.getByLabel('Profile', { exact: true }).inputValue(),
+    'ext-fixture',
+  )
+  await nav('Sessions')
   await click('+ New session')
   await click('ext-fixture')
   await page

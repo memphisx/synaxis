@@ -37,6 +37,7 @@ type proc struct {
 	input chan string
 }
 type agent struct {
+	loadedCodex     *codexInventory
 	links           string
 	capacity        *launchPolicy
 	capacityPath    string
@@ -649,6 +650,12 @@ func worker(name, server, key string, shell, local bool) {
 			log.Fatal("Local terminal unavailable: ", err)
 		}
 	}
+	for _, tool := range a.tools {
+		if tool == "Codex" {
+			go a.monitorCodex(ctx)
+			break
+		}
+	}
 	go a.monitor(ctx)
 	go a.monitorHost(ctx, home, name, server)
 	url := strings.Replace(strings.TrimRight(server, "/"), "http", "ws", 1) + "/stream/" + name
@@ -743,6 +750,7 @@ func (a *agent) stream(ctx context.Context, url, key string, rep *Report) error 
 		a.Lock()
 		n := rep.Node
 		n.Host = a.host
+		n.LoadedCodex = a.loadedCodex
 		n.Capacity, n.CapacityError = a.capacity, a.capacityError
 		n.RecoveryError = a.recoveryError
 		n.ProfileResult = a.profileResult

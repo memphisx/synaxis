@@ -57,6 +57,7 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 
 ### Profiles and workspaces
 - [x] Link existing or default provider directories with a client-local grant.
+- [x] Show loaded Codex threads from linked and managed shared daemons in Sessions with live state and resume preparation.
 - [x] Open Codex and Claude native pickers, resume by UUID, and attach supported Claude background sessions.
 - [x] Launch, detach and reattach interactive sessions from a local terminal while the dashboard remains connected.
 - [ ] Validate provider session browsers and background attachment against live accounts on macOS and Linux.

@@ -249,14 +249,24 @@ func (l *launchPolicy) blockedAt(now time.Time) bool {
 	return m != nil && !now.Before(m.Start) && now.Before(m.End)
 }
 
+// Loaded provider threads are observations, not worker jobs or admission slots.
+type codexThread struct {
+	ID, Profile, State string
+	Updated            int64 `json:",omitempty"`
+}
+type codexInventory struct {
+	Threads []codexThread
+	Partial bool `json:",omitempty"`
+}
 type Node struct {
-	LocalTerminal          bool   `json:",omitempty"`
-	CanOpenProvider        bool   `json:",omitempty"`
-	CanSetBudgets          bool   `json:",omitempty"`
-	CanReportIssues        bool   `json:",omitempty"`
-	ClientBuild            string `json:",omitempty"`
-	ServerBuild            string `json:",omitempty"`
-	CanScheduleMaintenance bool   `json:",omitempty"`
+	LoadedCodex            *codexInventory `json:",omitempty"`
+	LocalTerminal          bool            `json:",omitempty"`
+	CanOpenProvider        bool            `json:",omitempty"`
+	CanSetBudgets          bool            `json:",omitempty"`
+	CanReportIssues        bool            `json:",omitempty"`
+	ClientBuild            string          `json:",omitempty"`
+	ServerBuild            string          `json:",omitempty"`
+	CanScheduleMaintenance bool            `json:",omitempty"`
 
 	CanPurge         bool                     `json:",omitempty"`
 	CanLimitProfiles bool                     `json:",omitempty"`

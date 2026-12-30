@@ -3,12 +3,13 @@
 set -euo pipefail
 tmp=$(mktemp -d)
 client=
+daemon=
 reviewer=
 unset SYNAXIS_GIT_SOURCES SYNAXIS_FIXTURE_REVIEW_REPO SYNAXIS_FIXTURE_START
 servers=()
 database=
 cleanup(){
- for pid in "$client" "$reviewer" "${servers[@]-}"; do
+ for pid in "$daemon" "$client" "$reviewer" "${servers[@]-}"; do
   if [[ -n $pid ]]; then kill "$pid" 2>/dev/null || true;wait "$pid" || true;fi
  done
  if [[ -n $database ]];then docker rm -fv "$database" >/dev/null || true;fi
@@ -16,6 +17,11 @@ cleanup(){
 }
 trap cleanup EXIT
 go build -o "$tmp/native" .
+go build -o "$tmp/daemon" tests/browser/codex-daemon.go
+mkdir -p "$tmp/.codex/app-server-control"
+ln -s "$tmp/mock.sock" "$tmp/.codex/app-server-control/app-server-control.sock"
+"$tmp/daemon" "$tmp/mock.sock" &
+daemon=$!
 unset SYNAXIS_ADMIN SYNAXIS_CLUSTER_KEY_FILE SYNAXIS_EXIT_WEBHOOK SYNAXIS_EXIT_WEBHOOK_FILE
 export SYNAXIS_CLUSTER_KEY=test-only-cache-key-12345678 SYNAXIS_CLIENTS=Atlas=test-only-client-123456789 SYNAXIS_HISTORY_DIR="$tmp/data"
 export SYNAXIS_MCP_KEYS=Atlas=test-only-mcp-1234567890123
