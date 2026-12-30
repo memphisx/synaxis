@@ -27,7 +27,8 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 ### Harness experience
 - [x] Hermes structured chat, resumption, streaming tool activity and reported usage with fixture tests.
 - [ ] Detect CLI capabilities and supported models and effort settings.
-- [ ] Live answers, reasoning summaries where exposed, file cards, diffs, copy, retry, edit, attachments and context usage.
+- [x] Search retained chat, export matching messages, copy messages and code, reuse drafts and edit prompts as new runs.
+- [ ] Live answers across all providers, reasoning summaries where exposed, file cards, diffs, retry, attachments and context usage.
 - [ ] Provider approval cards for commands, file changes, choices and text questions. Add history, notifications and policies. Preserve interactive fallback.
 
 ### Profiles and workspaces

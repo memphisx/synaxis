@@ -1,4 +1,5 @@
 import { chromium } from 'playwright-core'
+import { readFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 const b = await chromium.launch({ executablePath: process.env.CHROME })
 try {
@@ -23,6 +24,21 @@ try {
   await page.getByText(/120 input tokens/).waitFor()
   assert.equal(await page.locator('.message img,.message script').count(), 0)
   assert.equal(await page.locator('.message .hljs-addition').count(), 1)
+  await page.getByRole('button', { name: 'Copy code' }).waitFor()
+  await page.getByLabel('Find in chat').fill('Review the tests')
+  assert.equal(await page.locator('.feed article').count(), 1)
+  const download = page.waitForEvent('download')
+  await click('Export matches')
+  const file = await download
+  assert.equal(
+    await readFile(await file.path(), 'utf8'),
+    '[You]\nReview the tests\n',
+  )
+  await click('Reuse prompt')
+  assert.equal(
+    await page.getByLabel('Message the session').inputValue(),
+    'Review the tests',
+  )
   await page.getByLabel('Message the session').fill('Explain why')
   await click('Send')
   await page.getByText('The assertions passed.').waitFor()
@@ -68,6 +84,11 @@ try {
   await click('Send')
   await page.getByText('Second reply', { exact: true }).waitFor()
   await page.getByText('First reply', { exact: true }).waitFor()
+  await page.getByRole('button', { name: 'Edit as new' }).last().click()
+  assert.equal(
+    await page.getByLabel('Prompt', { exact: true }).inputValue(),
+    'Continue',
+  )
   await nav('Factory')
   await click('New workflow')
   await page.getByLabel('Workflow name').fill('Review component')

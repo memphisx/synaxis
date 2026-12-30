@@ -188,6 +188,22 @@ const validDir = computed(
       !/[\0\r\n]/.test(workDir.value) &&
       new TextEncoder().encode(workDir.value).length <= 4096),
 )
+async function preparePrompt(text) {
+  const s = job.value
+  if (!s || !online(node.value))
+    return Notify.create('Connect the original client to prepare this prompt.')
+  await openClient(name.value, null, {
+    tool: s.Tool,
+    profile: s.Profile,
+    workDir: s.WorkDir,
+    limits: s.Limits,
+  })
+  await nextTick()
+  oneShot.value = true
+  model.value = s.OneShot.Model || ''
+  effort.value = s.OneShot.Effort || 'Default'
+  prompt.value = text
+}
 function newSession() {
   if (node.value) choose(node.value)
   navigate('New session')
@@ -1034,6 +1050,7 @@ watch(
               "
               v-model="conversation.draft"
               @send="submitChat"
+              @restart="preparePrompt"
             />
             <p v-if="!job">
               {{

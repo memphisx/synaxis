@@ -16,3 +16,24 @@ export function chatMessages(turns, output) {
   append(output)
   return rows
 }
+
+export function filterChat(messages, query) {
+  const needle = query.trim().toLowerCase()
+  if (!needle) return messages
+  return messages.filter(({ label, text, mine }) =>
+    [mine ? 'You' : label, text].some((value) =>
+      value?.toLowerCase().includes(needle),
+    ),
+  )
+}
+
+export function chatExport(messages, tool) {
+  return (
+    messages
+      .map(
+        ({ mine, label, text }) =>
+          '[' + (mine ? 'You' : label || tool) + ']\n' + text,
+      )
+      .join('\n\n') + '\n'
+  )
+}

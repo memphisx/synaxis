@@ -20,5 +20,21 @@ test('a redraw keeps the replacement screen and an unchanged screen adds nothing
   const turns = [{ before: 'Loading', text: 'Explain' }]
   const waiting = [{ text: 'Loading' }, { mine: true, text: 'Explain' }]
   assert.deepEqual(chatMessages(turns, 'Loading'), waiting)
-  assert.deepEqual(chatMessages(turns, 'Result'), [...waiting, { text: 'Result' }])
+  assert.deepEqual(chatMessages(turns, 'Result'), [
+    ...waiting,
+    { text: 'Result' },
+  ])
+})
+
+import { filterChat, chatExport } from './chat.js'
+test('chat export respects search and includes tool details only for matched messages', () => {
+  const rows = [
+    { mine: true, text: 'private' },
+    { label: 'Tool result', text: 'File complete' },
+  ]
+  assert.equal(
+    chatExport(filterChat(rows, ' COMPLETE '), 'Hermes'),
+    '[Tool result]\nFile complete\n',
+  )
+  assert.deepEqual(filterChat(rows, 'You'), [rows[0]])
 })

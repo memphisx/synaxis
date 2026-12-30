@@ -1,6 +1,8 @@
 <script setup>
 import { computed, ref, watch, defineAsyncComponent } from 'vue'
-import { chatMessages } from './chat.js'
+import { exportFile, Notify } from 'quasar'
+import { copyText } from './copy.js'
+import { chatMessages, filterChat, chatExport } from './chat.js'
 import { runEvents } from './runEvents.js'
 const MessageText = defineAsyncComponent(() => import('./MessageText.vue'))
 const props = defineProps({
@@ -15,7 +17,7 @@ const props = defineProps({
   disabled: Boolean,
 })
 const draft = defineModel()
-const emit = defineEmits(['send'])
+const emit = defineEmits(['send', 'restart'])
 const feed = ref()
 const following = ref(true)
 
@@ -34,6 +36,34 @@ const messages = computed(() => {
     })
   return chatMessages(props.turns, props.output)
 })
+const query = ref('')
+const editor = ref()
+const visible = computed(() => filterChat(messages.value, query.value))
+function download() {
+  if (
+    exportFile(
+      'synaxis-chat.txt',
+      chatExport(visible.value, props.tool),
+      'text/plain;charset=utf-8',
+    ) !== true
+  )
+    Notify.create('Download unavailable.')
+}
+function reuse(text) {
+  if (draft.value.trim())
+    return Notify.create('Clear your draft before reusing a prompt.')
+  query.value = ''
+  draft.value = text
+  editor.value?.focus()
+}
+watch(
+  query,
+  () => {
+    if (feed.value)
+      feed.value.scrollTop = query.value ? 0 : feed.value.scrollHeight
+  },
+  { flush: 'post' },
+)
 function track() {
   const el = feed.value
   following.value = el.scrollHeight - el.scrollTop - el.clientHeight < 40
@@ -41,7 +71,7 @@ function track() {
 watch(
   [messages, feed],
   () => {
-    if (feed.value && following.value)
+    if (feed.value && following.value && !query.value)
       feed.value.scrollTop = feed.value.scrollHeight
   },
   { flush: 'post' },
@@ -55,6 +85,28 @@ function enter(event) {
 
 <template>
   <div class="conversation">
+    <div class="chat-tools">
+      <q-input
+        v-model="query"
+        dense
+        outlined
+        type="search"
+        label="Find in chat"
+        maxlength="256"
+      />
+      <small v-if="query" role="status"
+        >{{ visible.length }} / {{ messages.length }}</small
+      >
+      <q-btn
+        dense
+        flat
+        no-caps
+        color="primary"
+        :disable="!visible.length"
+        :label="query.trim() ? 'Export matches' : 'Export chat'"
+        @click="download"
+      />
+    </div>
     <div
       class="feed"
       ref="feed"
@@ -69,14 +121,22 @@ function enter(event) {
             : 'Waiting for session output…'
         }}
       </p>
+      <p v-else-if="!visible.length">No messages match your search.</p>
       <article
-        v-for="(message, i) in messages"
+        v-for="(message, i) in visible"
         :key="i"
         :class="{ mine: message.mine }"
       >
-        <details v-if="message.detail">
+        <details v-if="message.detail" :open="!!query.trim()">
           <summary>{{ message.label }}</summary>
           <pre>{{ message.text }}</pre>
+          <q-btn
+            dense
+            flat
+            no-caps
+            label="Copy output"
+            @click="copyText(message.text)"
+          />
         </details>
         <template v-else>
           <b v-if="!message.mine">{{
@@ -84,11 +144,41 @@ function enter(event) {
           }}</b>
           <MessageText v-if="message.label === tool" :text="message.text" />
           <div v-else>{{ message.text }}</div>
+          <div class="message-actions">
+            <q-btn
+              dense
+              flat
+              no-caps
+              size="sm"
+              label="Copy"
+              @click="copyText(message.text)"
+            />
+            <q-btn
+              v-if="message.mine && (!oneShot || canContinue)"
+              dense
+              flat
+              no-caps
+              size="sm"
+              label="Reuse prompt"
+              :disable="disabled"
+              @click="reuse(message.text)"
+            />
+            <q-btn
+              v-if="message.mine && oneShot && finished"
+              dense
+              flat
+              no-caps
+              size="sm"
+              label="Edit as new"
+              @click="emit('restart', message.text)"
+            />
+          </div>
         </template>
       </article>
     </div>
     <div class="composer" v-if="!oneShot || canContinue">
       <textarea
+        ref="editor"
         v-model="draft"
         rows="2"
         :placeholder="'Message ' + tool + '…'"
@@ -123,6 +213,26 @@ function enter(event) {
 </template>
 
 <style scoped>
+.chat-tools,
+.message-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.chat-tools {
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--hd-c-divider);
+}
+.chat-tools .q-field {
+  flex: 1;
+  min-width: 130px;
+}
+.message-actions {
+  margin-top: 5px;
+  color: var(--hd-c-link);
+}
+
 summary {
   cursor: pointer;
   font-weight: 600;

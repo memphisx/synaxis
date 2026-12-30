@@ -1,4 +1,5 @@
 <script setup>
+import { copyText } from './copy.js'
 import { computed } from 'vue'
 import { Marked } from 'marked'
 import DOMPurify from 'dompurify'
@@ -69,8 +70,21 @@ const html = computed(() =>
     ALLOW_DATA_ATTR: false,
   }),
 )
+// Attach controls after sanitization so generated markup cannot supply actions.
+function addCopyButtons(el) {
+  for (const pre of el.querySelectorAll('pre')) {
+    if (pre.querySelector('button')) continue
+    const text = pre.textContent
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.textContent = 'Copy code'
+    button.onclick = () => copyText(text)
+    pre.prepend(button)
+  }
+}
+const vCodeCopy = { mounted: addCopyButtons, updated: addCopyButtons }
 </script>
-<template><div class="message" v-html="html"></div></template>
+<template><div class="message" v-code-copy v-html="html"></div></template>
 <style scoped>
 .message {
   white-space: normal;
@@ -82,6 +96,18 @@ const html = computed(() =>
   padding: 14px;
   overflow: auto;
   white-space: pre;
+}
+.message :deep(pre button) {
+  color: #deebfa;
+  background: #223344;
+  border: 1px solid #506478;
+  padding: 3px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  display: block;
+  margin: 0 0 10px auto;
+  font: inherit;
+  font-size: 12px;
 }
 .message :deep(code) {
   font-size: 14px;
