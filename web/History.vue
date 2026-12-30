@@ -1,35 +1,55 @@
 <script setup>
+import SessionLabel from './SessionLabel.vue'
 import { usageSummary } from './usage.js'
 import { computed, ref, watch } from 'vue'
 const props = defineProps({
+  api: Function,
   rows: Array,
   nodes: Object,
   connected: Boolean,
   error: String,
   describeLimits: Function,
 })
-defineEmits(['open'])
+defineEmits(['open', 'refresh'])
+const scope = ref('Current')
 const query = ref(''),
   client = ref('All clients'),
   status = ref('All statuses'),
   period = ref('Any time'),
   count = ref(30)
-watch([query, client, status, period], () => (count.value = 30))
+watch([scope, query, client, status, period], () => (count.value = 30))
 const filtered = computed(() => {
   const since =
     period.value === 'Any time'
       ? 0
       : Date.now() - (period.value === 'Last 24 hours' ? 1 : 7) * 86400000
-  return props.rows.filter(
-    (r) =>
-      (client.value === 'All clients' || client.value === r.client) &&
-      (status.value === 'All statuses' || status.value === r.status) &&
-      Date.parse(r.FirstSeen) >= since &&
-      [r.ID, r.Tool, r.Profile, r.WorkDir, r.status, r.client]
-        .join(' ')
-        .toLowerCase()
-        .includes(query.value.trim().toLowerCase()),
-  )
+  return props.rows
+    .filter(
+      (r) =>
+        (scope.value === 'All' ||
+          (scope.value === 'Pinned'
+            ? r.Label?.Pinned
+            : scope.value === 'Archived'
+              ? r.Label?.Archived
+              : !r.Label?.Archived)) &&
+        (client.value === 'All clients' || client.value === r.client) &&
+        (status.value === 'All statuses' || status.value === r.status) &&
+        Date.parse(r.FirstSeen) >= since &&
+        [
+          r.Label?.Title,
+          r.Label?.Tags?.join(' '),
+          r.ID,
+          r.Tool,
+          r.Profile,
+          r.WorkDir,
+          r.status,
+          r.client,
+        ]
+          .join(' ')
+          .toLowerCase()
+          .includes(query.value.trim().toLowerCase()),
+    )
+    .sort((a, b) => Number(!!b.Label?.Pinned) - Number(!!a.Label?.Pinned))
 })
 const usage = computed(() => usageSummary(filtered.value))
 function canRepeat(row) {
@@ -48,6 +68,19 @@ function canRepeat(row) {
     <div class="row items-center justify-between">
       <h1>Session history</h1>
       <small>{{ filtered.length }} MATCHES</small>
+    </div>
+    <div class="row q-gutter-xs" role="group" aria-label="History view">
+      <q-btn
+        v-for="option in ['Current', 'Pinned', 'Archived', 'All']"
+        :key="option"
+        :label="option"
+        dense
+        no-caps
+        color="primary"
+        :flat="option !== scope"
+        :aria-pressed="scope === option"
+        @click="scope = option"
+      />
     </div>
     <div class="filters">
       <q-input
@@ -94,14 +127,27 @@ function canRepeat(row) {
     <details v-for="r in filtered.slice(0, count)" :key="r.client + '/' + r.ID">
       <summary>
         <span
-          ><b>{{ r.Tool }} · {{ r.Profile }}</b> · {{ r.client }} /
-          {{ r.ID.slice(-8) }}</span
+          ><b
+            >{{ r.Label?.Pinned ? '★ ' : ''
+            }}{{ r.Label?.Title || r.Tool + ' · ' + r.Profile }}</b
+          >
+          · {{ r.client }} / {{ r.ID.slice(-8) }}</span
         ><span>{{ r.status }}</span
         ><time>{{ new Date(r.FirstSeen).toLocaleString() }}</time>
       </summary>
       <div class="content">
         <div>
           <b>{{ r.client }} · {{ r.ID }}</b>
+          <p>
+            {{ r.Tool }} · {{ r.Profile }}
+            {{ r.Label?.Tags?.map((t) => '#' + t).join(' ') }}
+          </p>
+          <SessionLabel
+            :api="api"
+            :connected="connected"
+            :row="r"
+            @saved="$emit('refresh')"
+          />
           <p v-if="r.Usage">{{ usageSummary([r]).text }}</p>
           <p v-if="r.WorkDir">{{ r.WorkDir }}</p>
           <p>

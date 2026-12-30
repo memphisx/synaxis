@@ -99,3 +99,41 @@ func TestMalformedHistory(t *testing.T) {
 		t.Fatal("expected corrupt file to be preserved")
 	}
 }
+
+func TestOrganizeHistory(t *testing.T) {
+	keys := map[string]string{"desk": "test"}
+	dir := t.TempDir()
+	h, err := openHistory(dir, keys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &Session{ID: "session", Status: "running"}
+	if err = h.observe("desk", []*Session{s}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if h.organize("desk", "session", sessionLabel{Archived: true}) == nil {
+		t.Fatal("archived running session")
+	}
+	label := sessionLabel{Title: "Review", Pinned: true, Tags: []string{"project"}}
+	if err = h.organize("desk", "session", label); err != nil {
+		t.Fatal(err)
+	}
+	if h.organize("desk", "session", label) == nil {
+		t.Fatal("stale overwrite")
+	}
+	s.Status = "exited"
+	if err = h.observe("desk", []*Session{s}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	h, err = openHistory(dir, keys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved := h.rows["desk"][0].Label
+	if saved == nil || saved.Title != "Review" || !saved.Pinned || saved.Revision != 1 {
+		t.Fatal(saved)
+	}
+	if err = h.organize("desk", "session", sessionLabel{Archived: true, Revision: 1}); err != nil {
+		t.Fatal(err)
+	}
+}

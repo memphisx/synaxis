@@ -334,6 +334,8 @@ Group retained runs by harness, client, requested model, profile, workspace, wor
 
 ## Session history
 
+In **History**, expand a session and choose **Organize session** to set a shared title, add up to ten tags, pin the record or archive a finished session. Archived entries stay available in **Archived** and **All**. Organizing records does not extend retention. Titles and tags are stored as plaintext metadata.
+
 Open **History** to filter by client, time range, tool, profile, workspace, status or session ID. Expand a row for the timeline. View a retained session or prepare a fresh launch using its recorded settings. Older records may lack the working directory. The server keeps the latest 250 session records per client. It saves the session ID, tool, profile name, explicitly selected working directory, status and observation times, plus requested limits, alert state and retry metadata. It also stores optional monitoring settings and interval aggregates. It excludes terminal input, output, credentials and individual resource samples. Use profile names that are safe to display. The operator can also read these records through `GET /history` with the same bearer key as `/api`.
 
 Updated clients report numeric usage when a structured Codex, Claude Code or Hermes run exits. History sums the matching records, including those beyond the visible page, and shows how many reported a USD cost. Missing values stay unknown. Cache counts are separate because they may overlap input counts. Provider definitions differ. These figures are for comparison, not billing. The client skips malformed records and lines over 256 KiB. Older clients, interactive terminals and text-only Hermes sessions provide no totals.

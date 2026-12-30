@@ -269,6 +269,7 @@ const lifecycle = computed(() =>
       n.Name,
       n.HistoryError,
       n.Alerts,
+      n.Labels,
       (n.Sessions || []).map((s) => [
         s.ID,
         s.Status,
@@ -277,23 +278,27 @@ const lifecycle = computed(() =>
     ]),
   ),
 )
-watch([expanded, connected, lifecycle], async ([visible, live], _, cleanup) => {
-  if (!visible || !live) return
-  const controller = new AbortController()
-  cleanup(() => controller.abort())
-  try {
-    const response = await fetch('/history', {
-      headers: { Authorization: 'Bearer ' + key.value },
-      signal: controller.signal,
-    })
-    if (!response.ok) throw Error()
-    history.value = await response.json()
-    historyError.value = ''
-  } catch (e) {
-    if (!controller.signal.aborted)
-      historyError.value = 'Unable to load session history.'
-  }
-})
+const historyVersion = ref(0)
+watch(
+  [expanded, connected, lifecycle, historyVersion],
+  async ([visible, live], _, cleanup) => {
+    if (!visible || !live) return
+    const controller = new AbortController()
+    cleanup(() => controller.abort())
+    try {
+      const response = await fetch('/history', {
+        headers: { Authorization: 'Bearer ' + key.value },
+        signal: controller.signal,
+      })
+      if (!response.ok) throw Error()
+      history.value = await response.json()
+      historyError.value = ''
+    } catch (e) {
+      if (!controller.signal.aborted)
+        historyError.value = 'Unable to load session history.'
+    }
+  },
+)
 const reload = () => location.reload()
 let terminal,
   offset = 0,
@@ -1003,7 +1008,8 @@ watch(
               @click="id = s.ID"
             >
               <i :class="{ up: online(node) && s.Status === 'running' }"></i
-              >{{ s.Tool }} / {{ s.Profile }} · {{ s.ID.slice(-4) }}
+              >{{ node.Labels?.[s.ID]?.Title || s.Tool + ' / ' + s.Profile }} ·
+              {{ s.ID.slice(-4) }}
             </button>
           </div>
           <div class="session-body">
@@ -1182,6 +1188,8 @@ watch(
         :error="historyError"
       />
       <SessionHistory
+        :api="api"
+        @refresh="historyVersion++"
         v-if="page === 'History'"
         :rows="rows"
         :connected="connected"

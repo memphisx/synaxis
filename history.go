@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 )
@@ -17,10 +18,11 @@ const historyLimit = 250
 // Only lifecycle metadata and numeric usage crosses the storage boundary. Never serialize Report
 // or Session directly: both can contain sensitive terminal data.
 type record struct {
-	Model                     string    `json:",omitempty"`
-	Usage                     *runUsage `json:",omitempty"`
-	WorkDir                   string    `json:",omitempty"`
-	Activity                  *activity `json:",omitempty"`
+	Label                     *sessionLabel `json:",omitempty"`
+	Model                     string        `json:",omitempty"`
+	Usage                     *runUsage     `json:",omitempty"`
+	WorkDir                   string        `json:",omitempty"`
+	Activity                  *activity     `json:",omitempty"`
 	Limits                    Limits
 	Alert                     string     `json:",omitempty"`
 	Attempts                  int        `json:",omitempty"`
@@ -114,6 +116,7 @@ func (h *history) observe(name string, sessions []*Session, now time.Time) error
 				if reflect.DeepEqual(r.Usage, prev.Usage) {
 					r.Usage = prev.Usage
 				}
+				r.Label = prev.Label
 				r.Activity = prev.Activity
 				r.FirstSeen = prev.FirstSeen
 				r.Ended = prev.Ended
@@ -160,4 +163,44 @@ func sameLifecycle(a, b []*Session) bool {
 	return slices.EqualFunc(a, b, func(x, y *Session) bool {
 		return reflect.DeepEqual(x.Usage, y.Usage) && x.Limits == y.Limits && x.ID == y.ID && x.Status == y.Status && x.Profile == y.Profile && x.Tool == y.Tool
 	})
+}
+
+// Operator labels are stored independently of fields supplied by the client.
+type sessionLabel struct {
+	Title            string
+	Tags             []string
+	Pinned, Archived bool
+	Revision         int
+}
+
+func (h *history) organize(client, id string, label sessionLabel) error {
+	rows := slices.Clone(h.rows[client])
+	i := slices.IndexFunc(rows, func(r record) bool { return r.ID == id })
+	if i < 0 {
+		return errors.New("unknown session")
+	}
+	r := &rows[i]
+	revision := 0
+	if r.Label != nil {
+		revision = r.Label.Revision
+	}
+	if label.Revision != revision {
+		return errors.New("session label changed")
+	}
+	label.Title = strings.TrimSpace(label.Title)
+	if len(label.Title) > 160 || strings.ContainsAny(label.Title, "\r\n\x00") || len(label.Tags) > 10 || label.Archived && (r.Ended == nil || label.Pinned) {
+		return errors.New("invalid label")
+	}
+	for j, tag := range label.Tags {
+		if !valid.MatchString(tag) || slices.Contains(label.Tags[:j], tag) {
+			return errors.New("invalid tag")
+		}
+	}
+	label.Revision++
+	r.Label = &label
+	if err := h.save(client, rows); err != nil {
+		return err
+	}
+	h.rows[client] = rows
+	return nil
 }

@@ -185,6 +185,18 @@ try {
   await usage.waitFor({ state: 'hidden' })
   await page.getByLabel('Search sessions or paths').fill('')
   await usage.waitFor()
+  await page.locator('.history summary').first().click()
+  await click('Organize session')
+  await page.getByLabel('Session title').fill('Release check')
+  await page.getByLabel('Tags', { exact: true }).fill('release, ui')
+  await page.getByText('Pin', { exact: true }).click()
+  await click('Save details')
+  await page
+    .locator('.history summary')
+    .filter({ hasText: 'Release check' })
+    .waitFor()
+  await click('Pinned')
+  assert.equal(await page.locator('.history summary').count(), 1)
   const paths = await page.evaluate(async () => {
     await navigator.serviceWorker.ready
     const name = (await caches.keys()).find((k) =>

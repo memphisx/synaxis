@@ -93,19 +93,20 @@ type workspacePage struct {
 }
 type profileResult struct{ Request, Error string }
 type Node struct {
-	CanEditProfiles bool                    `json:",omitempty"`
-	ProfileResult   *profileResult          `json:",omitempty"`
-	CanBrowse       bool                    `json:",omitempty"`
-	Workspace       *workspacePage          `json:",omitempty"`
-	HermesStream    bool                    `json:",omitempty"`
-	Check           *profileCheck           `json:",omitempty"`
-	CanCheckProfile bool                    `json:",omitempty"`
-	CanAdjust       bool                    `json:",omitempty"`
-	Host            *hostUsage              `json:",omitempty"`
-	CanRunOnce      bool                    `json:",omitempty"`
-	CanSetWorkDir   bool                    `json:",omitempty"`
-	Machine         *machineInfo            `json:",omitempty"`
-	Activity        map[string]activityView `json:",omitempty"`
+	Labels          map[string]*sessionLabel `json:",omitempty"`
+	CanEditProfiles bool                     `json:",omitempty"`
+	ProfileResult   *profileResult           `json:",omitempty"`
+	CanBrowse       bool                     `json:",omitempty"`
+	Workspace       *workspacePage           `json:",omitempty"`
+	HermesStream    bool                     `json:",omitempty"`
+	Check           *profileCheck            `json:",omitempty"`
+	CanCheckProfile bool                     `json:",omitempty"`
+	CanAdjust       bool                     `json:",omitempty"`
+	Host            *hostUsage               `json:",omitempty"`
+	CanRunOnce      bool                     `json:",omitempty"`
+	CanSetWorkDir   bool                     `json:",omitempty"`
+	Machine         *machineInfo             `json:",omitempty"`
+	Activity        map[string]activityView  `json:",omitempty"`
 	TaskTools       []string
 	LimitMode       string
 	Pushover        bool
@@ -139,9 +140,10 @@ func (c Command) validProfileEdit() bool {
 }
 
 type Command struct {
-	Operation                              string `json:",omitempty"`
-	NewName                                string `json:",omitempty"`
-	Parent                                 string `json:",omitempty"`
+	Label                                  *sessionLabel `json:",omitempty"`
+	Operation                              string        `json:",omitempty"`
+	NewName                                string        `json:",omitempty"`
+	Parent                                 string        `json:",omitempty"`
 	Adjustment                             adjustment
 	OneShot                                *runOptions `json:",omitempty"`
 	WorkDir                                string      `json:",omitempty"`
@@ -205,10 +207,14 @@ func hubWithBoard(admin string, keys map[string]string, h *history, b *board) ht
 		nodes := map[string]Node{}
 		for k, p := range peers {
 			n := p.Node
+			n.Labels = map[string]*sessionLabel{}
 			n.Pushover = h.enabled
 			n.Alerts = make(map[string]string)
 			n.Activity = make(map[string]activityView)
 			for _, r := range h.rows[k] {
+				if r.Label != nil && slices.ContainsFunc(n.Sessions, func(s *Session) bool { return s.ID == r.ID }) {
+					n.Labels[r.ID] = r.Label
+				}
 				if r.Activity != nil {
 					if o := p.observations[r.ID]; o != nil && r.Status == "running" {
 						n.Activity[r.ID] = o.view(r.Activity)
@@ -388,6 +394,17 @@ func hubWithBoard(admin string, keys map[string]string, h *history, b *board) ht
 		}
 		mu.Lock()
 		defer mu.Unlock()
+		if c.Action == "organize" {
+			if c.Label == nil || h.organize(c.Node, c.ID, *c.Label) != nil {
+				http.Error(w, "Could not update session label", 409)
+				return
+			}
+			close(changed)
+			changed = make(chan struct{})
+			w.WriteHeader(204)
+			return
+		}
+		c.Label = nil
 		p := peers[c.Node]
 		if p == nil || time.Since(p.Seen) > 5*time.Second || len(p.queue) >= 64 {
 			http.Error(w, "Client unavailable or busy", 409)
