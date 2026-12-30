@@ -19,3 +19,16 @@ createApp(App)
   )
   .use(EtesianQuasar, { mode: 'hybrid' })
   .mount('#app')
+
+if (
+  import.meta.env.PROD &&
+  'serviceWorker' in navigator &&
+  window.isSecureContext
+) {
+  navigator.serviceWorker
+    .register('/sw.js')
+    .catch(() => console.warn('Offline shell unavailable'))
+  navigator.serviceWorker.addEventListener('message', ({ data }) => {
+    if (data === 'inbox') location.hash = 'inbox'
+  })
+}

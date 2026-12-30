@@ -34,6 +34,18 @@ docker compose ps
 
 Open http://127.0.0.1:8080 and use SYNAXIS_ADMIN from `.env`. Give the desk client only the key following `desk=`. For LAN access, set SYNAXIS_BIND to the host's LAN IPv4 address and rerun `docker compose up -d --wait`. HTTP carries keys and terminal data in cleartext. Restrict access to a trusted network. Stop with `docker compose down`.
 
+### Install the web app over HTTPS
+
+The default Compose file supports HTTP on a trusted network. To use the installable app on another device, provide a trusted certificate and key in a dedicated directory outside this repository named `fullchain.pem` and `privkey.pem`. Set `SYNAXIS_HOST` to a hostname covered by the certificate and resolvable on your LAN. Set `SYNAXIS_CERT_DIR` to the absolute directory path and `SYNAXIS_BIND` to the server LAN address.
+
+```sh
+docker compose -f docker-compose.yml -f docker-compose.https.yml up -d
+```
+
+This override removes the direct HTTP port and proxies the UI, API and WebSockets through Caddy. Point clients and MCP connections at the HTTPS URL. For a private CA, install its trust certificate on each machine and phone. Set `SYNAXIS_HTTPS_PORT` if 443 is unavailable.
+
+Open the URL in a browser and use Install or Add to Home Screen. The service worker caches only static UI files. Reloading offline shows the connection screen. Live operations need the server. **Settings** can enable generic background notifications for new inbox activity while the app is running and connected. A suspended or closed app cannot receive these WebSocket events. Server-side Pushover exit watches continue independently.
+
 ### Build locally before the first publication
 
 Use the same `.env` with `SYNAXIS_IMAGE=synaxis:local`. Export NODE_AUTH_TOKEN in your shell with read access to the Etesian npm packages on GitHub Packages. The override passes it as a BuildKit secret during dependency installation. Keep the token outside the project.
@@ -257,4 +269,4 @@ Compose preserves the `history` volume across `docker compose down` and containe
 - Reconnect snapshots include up to 32 KiB of output per session. Replaying truncated terminal history can lose display state. Keep this to a small fleet. Each client retains up to 12 sessions and evicts finished sessions first. The server rejects new launches when all slots are occupied.
 - Live terminal buffers and pending commands are in memory. A client reconnects with its current sessions after a server restart. Queued commands can be lost. Quasar displays exit notifications for transitions observed while the page is open.
 - CPU and resident memory are sampled every two seconds via ps by process group. Detached children and separate job-control groups can be missed. Reported process-group usage can differ from kernel cgroup accounting.
-- Planned work includes automated review and summary workflows, PWA and Android packaging.
+- Native Android packaging and closed-browser web push are pending.

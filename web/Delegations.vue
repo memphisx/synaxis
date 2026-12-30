@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed, watch, nextTick } from 'vue'
-import { preferences } from './preferences.js'
+import { preferences, backgroundAlert } from './preferences.js'
 import Factory from './Factory.vue'
 import { inboxItems } from './inbox.js'
 import { Notify } from 'quasar'
@@ -340,6 +340,13 @@ async function refresh(signal) {
         if (['interrupted', 'failed'].includes(t.Status))
           Notify.create('Supervisor on ' + t.To + ' · ' + t.Status)
       }
+    }
+    if (!initial && preferences.tasks) {
+      const known = new Set(
+        inboxItems(tasks.value, {}, false).map((i) => i.key),
+      )
+      if (inboxItems(data.Tasks, {}, false).some((i) => !known.has(i.key)))
+        backgroundAlert()
     }
     clients.value = data.Clients
     tasks.value = data.Tasks

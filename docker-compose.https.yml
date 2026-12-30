@@ -1,0 +1,21 @@
+services:
+  control-plane:
+    ports: !reset []
+  https:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      control-plane:
+        condition: service_healthy
+    ports:
+      - "${SYNAXIS_BIND:-127.0.0.1}:${SYNAXIS_HTTPS_PORT:-443}:443"
+    environment:
+      SYNAXIS_HOST: ${SYNAXIS_HOST:?Set SYNAXIS_HOST to the certificate hostname}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${SYNAXIS_CERT_DIR:?Set SYNAXIS_CERT_DIR}:/certs:ro
+      - caddy-data:/data
+      - caddy-config:/config
+volumes:
+  caddy-data:
+  caddy-config:

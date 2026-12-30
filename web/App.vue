@@ -3,7 +3,7 @@ import { ref, computed, watch, nextTick } from 'vue'
 import { Notify } from 'quasar'
 import { Terminal } from '@xterm/xterm'
 import Settings from './Settings.vue'
-import { preferences, syncAppearance } from './preferences.js'
+import { preferences, syncAppearance, backgroundAlert } from './preferences.js'
 import SessionHistory from './History.vue'
 import SessionUsage from './SessionUsage.vue'
 import { recordUsage } from './resources.js'
@@ -349,10 +349,12 @@ function receive(data) {
         preferences.quiet &&
         n.Activity?.[s.ID]?.Attention &&
         !old?.Activity?.[s.ID]?.Attention
-      )
+      ) {
+        backgroundAlert()
         Notify.create(
           n.Name + ' · ' + s.Tool + ' has been quiet. Check the session.',
         )
+      }
       if (
         preferences.exits &&
         s.Status !== 'running' &&

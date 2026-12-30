@@ -1,7 +1,17 @@
 <script setup>
-import { preferences } from './preferences.js'
+import { Notify } from 'quasar'
+import {
+  preferences,
+  notificationsAvailable,
+  toggleNotifications,
+} from './preferences.js'
 defineProps({ view: String, pushover: Boolean })
 defineEmits(['view'])
+async function background(enabled) {
+  await toggleNotifications(enabled)
+  if (enabled && !preferences.background)
+    Notify.create('Check browser permissions and service worker availability.')
+}
 </script>
 <template>
   <div class="settings-page">
@@ -40,6 +50,19 @@ defineEmits(['view'])
         v-model="preferences[key]"
       />
       <p>Turn off pop-ups without removing messages from Inbox.</p>
+      <q-toggle
+        :model-value="preferences.background && notificationsAvailable"
+        :disable="!notificationsAvailable"
+        label="Background Inbox notifications"
+        @update:model-value="background"
+      />
+      <p>
+        {{
+          notificationsAvailable
+            ? 'Requires a running browser tab or installed app. Only a generic activity notice is shown.'
+            : 'Use HTTPS or localhost in a supported browser for background notifications.'
+        }}
+      </p>
       <small>PUSHOVER</small>
       <q-toggle
         label="Watch new sessions by default"

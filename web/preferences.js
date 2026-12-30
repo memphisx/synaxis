@@ -7,6 +7,7 @@ const defaults = {
   exits: true,
   tasks: true,
   pushover: false,
+  background: false,
 }
 export const preferences = reactive({ ...defaults })
 try {
@@ -32,4 +33,38 @@ export function syncAppearance() {
     },
     { immediate: true },
   )
+}
+export const notificationsAvailable =
+  window.isSecureContext &&
+  'Notification' in window &&
+  'serviceWorker' in navigator
+export async function toggleNotifications(enabled) {
+  preferences.background = false
+  if (enabled && notificationsAvailable) {
+    try {
+      const registration = await navigator.serviceWorker.getRegistration()
+      if (
+        registration &&
+        (await Notification.requestPermission()) === 'granted'
+      )
+        preferences.background = true
+    } catch {}
+  }
+}
+export async function backgroundAlert() {
+  if (
+    !preferences.background ||
+    !notificationsAvailable ||
+    !document.hidden ||
+    Notification.permission !== 'granted'
+  )
+    return
+  try {
+    const registration = await navigator.serviceWorker.getRegistration()
+    await registration?.showNotification('Synaxis', {
+      body: 'Open Inbox to review new activity.',
+      icon: '/icon-192.png',
+      tag: 'synaxis-inbox',
+    })
+  } catch {}
 }

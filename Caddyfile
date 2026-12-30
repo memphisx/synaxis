@@ -1,0 +1,4 @@
+https://{$SYNAXIS_HOST} {
+    tls /certs/fullchain.pem /certs/privkey.pem
+    reverse_proxy control-plane:8080
+}
