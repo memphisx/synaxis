@@ -64,6 +64,17 @@ Use Conventional Commits for changes landing on main, including squash merge tit
 
 The main workflow publishes the versioned image alongside latest and the SHA tag, then creates a GitHub release with generated notes targeting the same commit. Allow Actions to write repository contents for tags and releases. Merge commits are skipped. Preview the next tag with `python3 .github/scripts/version.py` in a full checkout. Empty output means no release.
 
+## Install a release client
+
+Download the matching archive and `SHA256SUMS` from the same Synaxis release. The automatic main-branch release job packages macOS (`darwin`) and Linux clients for Intel/AMD 64-bit (`amd64`) and ARM64 (`arm64`). Linux builds use Ubuntu 24.04 and require a compatible system C library. From this checkout, run:
+
+```sh
+scripts/install-client.sh ~/Downloads
+SYNAXIS_KEY="$client" ~/.local/bin/synaxis -client desk -server http://control-plane.local:8080
+```
+
+The installer verifies the archive against the supplied checksum file and replaces the current user's binary. Obtain both files from a trusted release. Restart clients after active sessions finish. To package the current host from source, run `scripts/package-client.sh`. Release checksums are generated in CI.
+
 ## Local trial
 
 Use macOS or Linux with Go 1.27.4, cgo, a C compiler and Node 24 with npm. Run from the repository root. The web project maps the Etesian scope to GitHub Packages. Configure npm read access for npm.pkg.github.com in your user npm configuration if needed. Keep registry credentials outside this repository. The Etesian packages are pinned to 0.20.1 and declare AGPL-3.0-only.
