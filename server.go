@@ -206,6 +206,8 @@ type workspacePage struct {
 type profileResult struct{ Request, Error string }
 type maintenanceWindow struct{ Start, End time.Time }
 type launchPolicy struct {
+	HostUSD     float64            `json:",omitempty"`
+	ProfileUSD  float64            `json:",omitempty"`
 	Group       string             `json:",omitempty"`
 	Maintenance *maintenanceWindow `json:",omitempty"`
 	PerProfile  int                `json:",omitempty"`
@@ -220,7 +222,7 @@ func (l *launchPolicy) valid() bool {
 	if m := l.Maintenance; m != nil && (m.Start.IsZero() || !m.End.After(m.Start) || m.End.Sub(m.Start) > 31*24*time.Hour) {
 		return false
 	}
-	return l.Limit >= 1 && l.Limit <= 12 && l.PerProfile >= 0 && l.PerProfile <= 12
+	return l.HostUSD >= 0 && l.HostUSD <= 1e9 && l.ProfileUSD >= 0 && l.ProfileUSD <= 1e9 && l.Limit >= 1 && l.Limit <= 12 && l.PerProfile >= 0 && l.PerProfile <= 12
 }
 
 func (l *launchPolicy) blockedAt(now time.Time) bool {
@@ -232,6 +234,7 @@ func (l *launchPolicy) blockedAt(now time.Time) bool {
 }
 
 type Node struct {
+	CanSetBudgets          bool   `json:",omitempty"`
 	CanReportIssues        bool   `json:",omitempty"`
 	ClientBuild            string `json:",omitempty"`
 	ServerBuild            string `json:",omitempty"`
@@ -616,7 +619,7 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 		}
 		switch c.Action {
 		case "capacity":
-			if !p.Capacity.valid() || !c.Capacity.valid() || (!p.CanScheduleMaintenance && (c.Capacity.Group != "" || c.Capacity.Maintenance != nil)) || (c.Capacity.PerProfile != 0 && !p.CanLimitProfiles) || slices.ContainsFunc(p.queue, func(cmd Command) bool { return cmd.Action == "capacity" }) {
+			if !p.Capacity.valid() || !c.Capacity.valid() || (!p.CanSetBudgets && (c.Capacity.HostUSD != 0 || c.Capacity.ProfileUSD != 0)) || (!p.CanScheduleMaintenance && (c.Capacity.Group != "" || c.Capacity.Maintenance != nil)) || (c.Capacity.PerProfile != 0 && !p.CanLimitProfiles) || slices.ContainsFunc(p.queue, func(cmd Command) bool { return cmd.Action == "capacity" }) {
 				http.Error(w, "Invalid or pending capacity change", 409)
 				return
 			}
@@ -710,6 +713,10 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 			}
 			if binaries[c.Tool] == "" || !valid.MatchString(c.Profile) {
 				w.WriteHeader(400)
+				return
+			}
+			if p.Capacity.spent(h.rows[c.Node], c.Tool, c.Profile) {
+				http.Error(w, "Client or profile spending threshold reached", 409)
 				return
 			}
 			if !p.canLaunch(c.Tool, c.Profile, nil) {

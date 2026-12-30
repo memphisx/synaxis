@@ -92,7 +92,8 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [x] Per-profile concurrency limits for manual, scheduled and supervised launches.
 - [x] Queue priorities and optional deadlines for scheduled dispatch.
 - [x] Optional CPU and available memory thresholds for scheduled dispatch.
-- [ ] Profile and host budgets and automatic client selection.
+- [x] Optional host and per-profile admission budgets on known retained usage.
+- [ ] Automatic client selection.
 
 ### Collaboration
 - [x] Discover participating clients, task harnesses and availability across replicas with MCP list_agents.

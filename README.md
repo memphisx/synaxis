@@ -581,3 +581,7 @@ For tasks after stage one, enable **Skip unless a dependency publishes a commit*
 ### Forking chat
 
 In a finished structured Chat, clear search and choose **Fork here** under a reply. Review the retained prompts and answers, remove private information and add the next request. **Prepare new session** opens the launch form without sending anything. The fork uses a new conversation and initially points to the same workspace. Change the directory for filesystem isolation. Tool events and later turns are excluded. The draft must fit in 4096 UTF-8 bytes.
+
+### Client spending thresholds
+
+In **Clients → Session capacity**, set a client budget or a budget applied separately to each harness and profile pair. Zero disables the corresponding check. The control plane checks retained usage before dispatching new manual sessions, follow-ups, scheduled runs and supervisor sessions. Reported USD takes precedence over an estimate. Unpriced runs, history eviction, concurrent launches and work already in progress can result in higher actual spend. Older control planes do not enforce these settings.

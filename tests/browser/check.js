@@ -238,6 +238,8 @@ try {
   await capacitySummary.click()
   await page.getByLabel('Concurrent sessions').fill('10')
   await page.getByLabel('Sessions per profile').fill('8')
+  await page.getByLabel('Client budget (USD)').fill('200')
+  await page.getByLabel('Budget per profile (USD)').fill('50.25')
   await page.getByLabel('Machine group', { exact: true }).fill('builders')
   await page.getByLabel('Maintenance starts').fill('2099-01-01T10:00')
   await page.getByLabel('Maintenance ends').fill('2099-01-01T12:00')
@@ -249,6 +251,11 @@ try {
   await click('Drain client')
   await page.getByText(/Session capacity .*Drain/).waitFor()
   await click('Resume launches')
+  assert.equal(await page.getByLabel('Client budget (USD)').inputValue(), '200')
+  assert.equal(
+    await page.getByLabel('Budget per profile (USD)').inputValue(),
+    '50.25',
+  )
   await page.getByRole('button', { name: 'Drain client' }).waitFor()
   await capacitySummary.click()
   await page

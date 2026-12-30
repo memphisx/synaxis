@@ -10,6 +10,10 @@ const props = defineProps({
 const policy = computed(() => props.node.Capacity)
 const limit = ref(String(policy.value.Limit))
 const perProfile = ref(String(policy.value.PerProfile || 0))
+const hostUSD = ref('0'),
+  profileUSD = ref('0')
+const validCost = (value) =>
+  /^\d+(\.\d{1,6})?$/.test(value) && Number(value) <= 1e9
 const pending = ref(false)
 function localDate(value) {
   if (!value) return ''
@@ -29,6 +33,8 @@ const datesValid = computed(() => {
 })
 const changed = computed(
   () =>
+    Number(hostUSD.value) !== (policy.value.HostUSD || 0) ||
+    Number(profileUSD.value) !== (policy.value.ProfileUSD || 0) ||
     group.value !== (policy.value.Group || '') ||
     start.value !== localDate(policy.value.Maintenance?.Start) ||
     end.value !== localDate(policy.value.Maintenance?.End),
@@ -36,6 +42,8 @@ const changed = computed(
 const valid = computed(
   () =>
     datesValid.value &&
+    validCost(hostUSD.value) &&
+    validCost(profileUSD.value) &&
     /^[a-zA-Z0-9_-]{0,48}$/.test(group.value) &&
     /^([1-9]|1[012])$/.test(limit.value) &&
     /^(0|[1-9]|1[012])$/.test(perProfile.value),
@@ -51,6 +59,8 @@ watch(
       props.node.CapacityError,
     ].join(),
   () => {
+    hostUSD.value = String(policy.value.HostUSD || 0)
+    profileUSD.value = String(policy.value.ProfileUSD || 0)
     start.value = localDate(policy.value.Maintenance?.Start)
     end.value = localDate(policy.value.Maintenance?.End)
     group.value = policy.value.Group || ''
@@ -72,6 +82,14 @@ async function update(drain) {
       Action: 'capacity',
       Node: props.node.Name,
       Capacity: {
+        HostUSD:
+          drain === policy.value.Drain
+            ? Number(hostUSD.value)
+            : policy.value.HostUSD,
+        ProfileUSD:
+          drain === policy.value.Drain
+            ? Number(profileUSD.value)
+            : policy.value.ProfileUSD,
         Group: drain === policy.value.Drain ? group.value : policy.value.Group,
         Maintenance:
           drain !== policy.value.Drain
@@ -141,6 +159,31 @@ async function update(drain) {
         hint="0 uses the client limit"
         :error="!/^(0|[1-9]|1[012])$/.test(perProfile)"
       />
+      <template v-if="node.CanSetBudgets">
+        <q-input
+          dense
+          outlined
+          label="Client budget (USD)"
+          v-model="hostUSD"
+          inputmode="decimal"
+          :disable="pending"
+          :error="!validCost(hostUSD)"
+        />
+        <q-input
+          dense
+          outlined
+          label="Budget per profile (USD)"
+          v-model="profileUSD"
+          inputmode="decimal"
+          :disable="pending"
+          :error="!validCost(profileUSD)"
+        />
+        <p>
+          Zero disables a limit. New launches pause when retained costs and
+          estimates reach either threshold. Missing prices and ongoing work can
+          cause overspend.
+        </p>
+      </template>
       <template v-if="node.CanScheduleMaintenance">
         <q-input
           outlined

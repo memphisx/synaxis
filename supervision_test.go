@@ -384,3 +384,20 @@ func TestScheduledRateRetry(t *testing.T) {
 		t.Fatal(b.tasks)
 	}
 }
+
+func TestFleetSpend(t *testing.T) {
+	actual, estimate := 0.3, 0.7
+	rows := []record{{Tool: "Codex", Profile: "Work", Usage: &runUsage{USD: &actual, EstimatedUSD: &estimate}}, {Tool: "Hermes", Profile: "work", Usage: &runUsage{EstimatedUSD: &estimate}}, {}}
+	l := launchPolicy{Limit: 1, ProfileUSD: 0.4}
+	if !l.valid() || l.spent(rows, "Codex", "work") || !l.spent(rows, "Hermes", "WORK") || l.spent(rows, "Hermes", "other") {
+		t.Fatal("profile isolation")
+	}
+	l.HostUSD = 1
+	if !l.spent(rows, "Codex", "other") {
+		t.Fatal("host total")
+	}
+	l.HostUSD = -1
+	if l.valid() {
+		t.Fatal("negative budget")
+	}
+}

@@ -212,7 +212,7 @@ func (b *board) advance(name string, p *peer, history []record) ([]Command, erro
 			} else {
 				tool, profile, timeout = w.Tool, w.Profile, w.TimeoutMinutes
 			}
-			if (timeout > 0 && !p.CanTimeRuns) || b.keys[name] == "" || !p.supportsTask(tool) || len(p.queue)+len(launches) >= 64 || !p.canLaunch(tool, profile, launches) {
+			if (timeout > 0 && !p.CanTimeRuns) || b.keys[name] == "" || !p.supportsTask(tool) || len(p.queue)+len(launches) >= 64 || !p.canLaunch(tool, profile, launches) || p.Capacity.spent(history, tool, profile) {
 				continue
 			}
 			input := t.Description
@@ -318,4 +318,30 @@ func reportPrompt(tasks []task, workflow, notes string, now time.Time) string {
 		return ""
 	}
 	return out.String()
+}
+
+// The hub holds the client's history lock or the corresponding SQL transaction.
+// Use the same cost precedence as the project gate.
+func (l *launchPolicy) spent(rows []record, tool, profile string) bool {
+	if l == nil || (l.HostUSD == 0 && l.ProfileUSD == 0) {
+		return false
+	}
+	var all, matching float64
+	for _, r := range rows {
+		if r.Usage == nil {
+			continue
+		}
+		price := r.Usage.USD
+		if price == nil {
+			price = r.Usage.EstimatedUSD
+		}
+		if price == nil || *price < 0 {
+			continue
+		}
+		all += *price
+		if r.Tool == tool && strings.EqualFold(r.Profile, profile) {
+			matching += *price
+		}
+	}
+	return l.HostUSD > 0 && all >= l.HostUSD*(1-1e-12) || l.ProfileUSD > 0 && matching >= l.ProfileUSD*(1-1e-12)
 }
