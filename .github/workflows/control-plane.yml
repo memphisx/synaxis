@@ -12,10 +12,7 @@ permissions:
 
 jobs:
   test:
-    if: |
-      (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) ||
-      github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
-    runs-on: [self-hosted, linux, x64]
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -49,9 +46,9 @@ jobs:
     strategy:
       matrix:
         include:
-          - {runner: [self-hosted, linux, x64], target: linux-amd64}
-          - {runner: [self-hosted, linux, ARM64], target: linux-arm64}
-          - {runner: [self-hosted, macOS, ARM64], target: darwin}
+          - {runner: ubuntu-26.04, target: linux-amd64}
+          - {runner: ubuntu-26.04-arm, target: linux-arm64}
+          - {runner: macos-26-intel, target: darwin}
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -63,10 +60,10 @@ jobs:
           cache: false
       - run: go test ./...
       - run: scripts/package-client.sh release
-      - name: Cross-compile the Intel client with the macOS SDK
+      - name: Cross-compile the Apple Silicon client with the macOS SDK
         if: runner.os == 'macOS'
         run: |
-          GOARCH=amd64 scripts/package-client.sh release
+          GOARCH=arm64 scripts/package-client.sh release
           for arch in amd64 arm64; do
             tar -xzf "release/synaxis-darwin-$arch.tar.gz" -C "$RUNNER_TEMP" synaxis
             case "$arch" in
@@ -85,7 +82,7 @@ jobs:
     if: |
       !cancelled() && needs.test.result == 'success' && github.event_name != 'pull_request' &&
       ((github.ref == 'refs/heads/main' && needs.clients.result == 'success') || startsWith(github.ref, 'refs/tags/v'))
-    runs-on: [self-hosted, linux, x64]
+    runs-on: ubuntu-latest
     permissions:
       contents: write
       packages: write

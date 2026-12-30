@@ -64,7 +64,7 @@ docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build -
 
 ### Publish to GitHub Container Registry
 
-[The workflow](.github/workflows/control-plane.yml) uses only [self-hosted runners](deploy/RUNNERS.md). It runs Go and Compose checks on same-repository pull requests. Fork pull requests are excluded. On pushes to main, version tags matching `v*`, or manual runs on those refs, it also builds a local image, smoke-tests it with Compose and publishes Linux AMD64 and ARM64 images to `ghcr.io/<owner>/<repository>`.
+[The workflow](.github/workflows/control-plane.yml) runs Go and Compose checks on pull requests. On pushes to main, version tags matching `v*`, or manual runs on those refs, it also builds a local image, smoke-tests it with Compose and publishes Linux AMD64 and ARM64 images to `ghcr.io/<owner>/<repository>`.
 
 - Main publishes `latest`. Version tags publish their exact name, for example `v0.1.0`. Both publish `sha-<full-commit-id>`.
 - Allow GitHub Actions to write packages in the destination repository. For an existing GHCR package, grant that repository workflow access to it.
@@ -86,7 +86,7 @@ The main workflow publishes the versioned image alongside latest and the SHA tag
 
 ## Install a release client
 
-Download the matching archive and `SHA256SUMS` from the same Synaxis release. The automatic main-branch release job packages macOS (`darwin`) and Linux clients for Intel/AMD 64-bit (`amd64`) and ARM64 (`arm64`). Linux builds use Ubuntu 24.04 and require a compatible system C library. From this checkout, run:
+Download the matching archive and `SHA256SUMS` from the same Synaxis release. The automatic main-branch release job packages macOS (`darwin`) and Linux clients for Intel/AMD 64-bit (`amd64`) and ARM64 (`arm64`). Linux builds use Ubuntu 26.04 and require a compatible system C library. From this checkout, run:
 
 ```sh
 scripts/install-client.sh ~/Downloads
