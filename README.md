@@ -441,6 +441,8 @@ Enable **Project budget warnings** in Settings to receive alerts anywhere in the
 
 Select a workflow to see **Operations**. Tasks in each stage can run in parallel. A waiting stage names the earliest unfinished stage and its outstanding clients. Expand a task to see its instruction, linked run, shared result and published revision. Expand **Workflow decisions** for operator actions in reverse chronological order.
 
+For projects with a GitHub repository reference (HTTPS or `git@github.com:owner/repo.git`), **Prepare pull request** appears on a published commit. Choose the base branch, compare the reviewed SHA and edit the local draft. Push the source branch separately if needed. The GitHub form uses the current branch tip, so verify it before submitting. Synaxis sends no title, summary or credentials in the link.
+
 **Download workflow summary** saves a text report with stage progress, client names, published results, commit IDs, recorded usage and troubleshooting guidance. Review published text before sharing. The report does not automatically include prompts, checkout paths or terminal output.
 
 Runtime starts when the server first observed the linked session. An offline run with no confirmed end shows no duration. **Return to inbox** keeps links to the last 32 returned attempts per workflow task. Expand the task to see previous outcomes, checkouts and starting commits. Open an earlier session while the client still reports it. Terminal output and unpublished drafts are never copied into the workflow. Factory and Analytics include prior runs while their links and session history remain available. Check the priced run count before relying on totals, as some providers omit costs and some tasks complete through MCP without a linked session.

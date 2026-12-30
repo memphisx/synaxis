@@ -1,4 +1,5 @@
 <script setup>
+import PullRequest from './PullRequest.vue'
 import { ref, computed, watch, nextTick } from 'vue'
 import { tracksBudget } from './notificationRoutes.js'
 import { notificationBatch } from './notificationBatch.js'
@@ -1070,6 +1071,14 @@ async function change(Action, ID, SessionID) {
             Published commit · {{ task.Handoff.Branch || 'Detached HEAD' }} ·
             <code>{{ task.Handoff.Head }}</code>
           </p>
+          <PullRequest
+            v-if="task.Handoff && task.Workflow?.ProjectID"
+            :key="task.ID"
+            :task="task"
+            :repository="
+              projects.find((p) => p.ID === task.Workflow.ProjectID)?.Repository
+            "
+          />
           <p v-if="task.Workflow?.Paused">
             <b>Paused</b> · Resume this workflow in Factory before starting
             work.

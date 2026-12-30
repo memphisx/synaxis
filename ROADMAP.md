@@ -67,7 +67,8 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [x] Inspect local Git branches, status, tracked diffs and recent history. Create worktrees from a reviewed commit, reopen existing checkouts and flag unresolved merge conflicts.
 - [x] Import missing handoff commits on demand from explicitly mapped local or mounted repositories.
 - [x] Create independent local repository clones on a new branch at the reviewed commit.
-- [ ] Remote repository cloning, branch management, review and pull requests.
+- [x] GitHub comparison links for published commits and a local draft with a handoff to the pull request form.
+- [ ] Remote repository cloning, branch management and integrated pull request status and review.
 
 ### Durable conversations
 - [x] Opt-in encrypted chat snapshots in browser storage with manual redaction, expiry, export, deletion and line search.
