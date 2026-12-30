@@ -3,8 +3,19 @@ import { ref, computed, watch, nextTick } from 'vue'
 import { Notify } from 'quasar'
 import { Terminal } from '@xterm/xterm'
 import SessionChat from './SessionChat.vue'
+import Overview from './Overview.vue'
 import Activity from './Activity.vue'
 import Delegations from './Delegations.vue'
+const overview = ref(true)
+async function openFromOverview(client, session) {
+  choose(nodes.value[client])
+  if (session) id.value = session
+  overview.value = false
+  await nextTick()
+  document
+    .querySelector(session ? 'main > section' : 'main > aside')
+    .scrollIntoView({ block: 'nearest' })
+}
 const key = ref(''),
   nodes = ref(null),
   name = ref(''),
@@ -330,7 +341,7 @@ function connect() {
 }
 
 watch(
-  [job, name, id],
+  [job, name, id, overview],
   () => {
     const s = job.value
     const sessionKey = s ? JSON.stringify([name.value, s.ID]) : ''
@@ -346,7 +357,7 @@ watch(
       terminal = null
       selected = sessionKey
     }
-    if (s) {
+    if (s && (!overview.value || terminal)) {
       if (!terminal) {
         terminal = new Terminal({
           cols: 100,
@@ -407,7 +418,26 @@ watch(
 </script>
 <template>
   <header>
-    <b><span>⠿</span> Synaxis</b> Control plane
+    <b><span>⠿</span> Synaxis</b>
+    <nav v-if="nodes" aria-label="Workspace">
+      <q-btn
+        flat
+        no-caps
+        label="Overview"
+        :color="overview ? 'primary' : undefined"
+        :aria-pressed="overview"
+        @click="overview = true"
+      />
+      <q-btn
+        flat
+        no-caps
+        label="Sessions"
+        :color="!overview ? 'primary' : undefined"
+        :aria-pressed="!overview"
+        @click="overview = false"
+      />
+    </nav>
+    <span v-else>Control plane</span>
     <q-btn v-if="nodes" flat no-caps label="Disconnect" @click="reload()" />
   </header>
   <form v-if="!nodes" @submit.prevent="connect">
@@ -436,7 +466,13 @@ watch(
   >
     Session history could not be saved. Check the server storage.
   </p>
-  <main v-if="nodes">
+  <Overview
+    v-if="nodes && overview"
+    :nodes="nodes"
+    :connected="connected"
+    @open="openFromOverview"
+  />
+  <main v-if="nodes" v-show="!overview">
     <aside>
       <template v-if="attention.length">
         <small>NEEDS ATTENTION</small>
@@ -733,7 +769,7 @@ header span,
 small {
   color: var(--hd-c-link);
 }
-header button {
+header > button {
   margin-left: auto;
 }
 form,
@@ -832,7 +868,12 @@ h1 {
   main {
     grid-template-columns: minmax(0, 1fr);
   }
+  header nav {
+    order: 3;
+    width: 100%;
+  }
   header {
+    flex-wrap: wrap;
     gap: 8px;
   }
 }
