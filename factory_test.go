@@ -37,7 +37,7 @@ func TestWorkflowReviewGates(t *testing.T) {
 		}
 		return w.Body.String()
 	}
-	q := taskRequest{Action: "workflow", Description: "build", Stages: []stageInput{{1, "a", "design", nil}, {1, "b", "plan", nil}, {2, "a", "internal stage", nil}, {3, "b", "future stage", nil}}}
+	q := taskRequest{Action: "workflow", Description: "build", Stages: []stageInput{{1, "a", "design", nil, false}, {1, "b", "plan", nil, false}, {2, "a", "internal stage", nil, false}, {3, "b", "future stage", nil, false}}}
 	send("a", q, 403)
 	send("", q, 200)
 	if strings.Contains(send("a", taskRequest{Action: "list"}, 200), "internal stage") {
@@ -124,7 +124,7 @@ func TestStageHandoff(t *testing.T) {
 		}
 		return w.Body.String()
 	}
-	post("", taskRequest{Action: "workflow", Description: "Feature", Stages: []stageInput{{1, "author", "Implement", nil}, {2, "reviewer", "Review", nil}}}, 200)
+	post("", taskRequest{Action: "workflow", Description: "Feature", Stages: []stageInput{{1, "author", "Implement", nil, false}, {2, "reviewer", "Review", nil, false}}}, 200)
 	first, second := b.tasks[0].ID, b.tasks[1].ID
 	post("", taskRequest{Action: "approve", ID: first}, 200)
 	run := Command{BaseCommit: strings.Repeat("b", 40), Node: "author", TaskID: first, WorkDir: "/private/work", ID: "session"}
@@ -238,7 +238,7 @@ func TestStageHandoff(t *testing.T) {
 func TestWorkflowDependencies(t *testing.T) {
 	b, _ := openBoard(t.TempDir(), map[string]string{"a": "fixture"})
 	now := time.Now()
-	plan := []stageInput{{1, "a", "Design", nil}, {1, "a", "Docs", nil}, {2, "a", "Build", []int{1}}, {2, "a", "Publish docs", []int{2}}, {3, "a", "Test", []int{3}}, {4, "a", "Release", []int{4, 5}}}
+	plan := []stageInput{{1, "a", "Design", nil, false}, {1, "a", "Docs", nil, false}, {2, "a", "Build", []int{1}, false}, {2, "a", "Publish docs", []int{2}, false}, {3, "a", "Test", []int{3}, false}, {4, "a", "Release", []int{4, 5}, false}}
 	for _, bad := range [][]int{{0}, {1, 1}, {-1}, {3}, {4}, {7}} {
 		plan[2].Needs = bad
 		if _, err := b.createWorkflow("demo", plan, now, ""); err == nil {
@@ -267,7 +267,7 @@ func TestWorkflowDependencies(t *testing.T) {
 func TestExtendWorkflow(t *testing.T) {
 	b, _ := openBoard(t.TempDir(), map[string]string{"a": "test"})
 	now := time.Now()
-	id, err := b.createWorkflow("demo", []stageInput{{1, "a", "build", nil}, {1, "a", "review", nil}}, now, "")
+	id, err := b.createWorkflow("demo", []stageInput{{1, "a", "build", nil, false}, {1, "a", "review", nil, false}}, now, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -294,5 +294,23 @@ func TestExtendWorkflow(t *testing.T) {
 	b.tasks[3].Workflow.Paused = true
 	if b.extend(q, now) == nil {
 		t.Fatal("extended paused workflow")
+	}
+}
+
+func TestConditionalHandoff(t *testing.T) {
+	for _, published := range []bool{true, false} {
+		rows := []task{
+			{Status: "completed", Workflow: &factoryStage{Number: 1, Index: 1}},
+			{Status: "blocked", Workflow: &factoryStage{Number: 2, Index: 2, RequireCommit: true}},
+			{Status: "blocked", Workflow: &factoryStage{Number: 3, Index: 3}},
+			{Status: "blocked", Workflow: &factoryStage{Number: 3, Index: 4, Needs: []int{1}}},
+		}
+		if published {
+			rows[0].Handoff = &stageCommit{Head: "1234567890123456789012345678901234567890"}
+		}
+		advanceWorkflow(rows, rows[0], time.Now())
+		if rows[3].Status != "pending" || published && (rows[1].Status != "pending" || rows[2].Status != "blocked") || !published && (rows[1].Status != "skipped" || rows[2].Status != "skipped") {
+			t.Fatalf("%+v", rows)
+		}
 	}
 }

@@ -563,3 +563,5 @@ Run `go test -race ./...`, `CGO_ENABLED=0 go test -tags controlplane ./...` and 
 ### Extending a workflow
 
 Owners can use **Extend workflow** in Factory to add a final stage to an active or completed manual workflow. Existing tasks keep their dependencies and approvals. The new task waits for the previous stage to complete and requires separate approval. Plans support up to 12 tasks. Paused, rejected, cancelled and webhook plans cannot be extended.
+
+For tasks after stage one, enable **Skip unless a dependency publishes a commit** (YAML `requireCommit: true`). All dependencies must complete and at least one must publish a Git handoff. Skipping propagates to dependent tasks. Independent branches continue.

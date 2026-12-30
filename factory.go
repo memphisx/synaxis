@@ -11,19 +11,21 @@ import (
 // Stages with equal numbers can run in parallel. A completed stage unlocks
 // the next group for operator review, never directly for execution.
 type factoryStage struct {
-	Hook      string `json:",omitempty"`
-	Event     string `json:",omitempty"`
-	Index     int    `json:",omitempty"`
-	Needs     []int  `json:",omitempty"`
-	ProjectID string `json:",omitempty"`
-	Paused    bool   `json:",omitempty"`
-	ID, Name  string
-	Number    int
+	RequireCommit bool   `json:",omitempty"`
+	Hook          string `json:",omitempty"`
+	Event         string `json:",omitempty"`
+	Index         int    `json:",omitempty"`
+	Needs         []int  `json:",omitempty"`
+	ProjectID     string `json:",omitempty"`
+	Paused        bool   `json:",omitempty"`
+	ID, Name      string
+	Number        int
 }
 type stageInput struct {
 	Number          int
 	To, Description string
 	Needs           []int `json:",omitempty"`
+	RequireCommit   bool  `json:",omitempty"`
 }
 
 func (b *board) createWorkflow(name string, stages []stageInput, now time.Time, projectID string, roles ...string) (string, error) {
@@ -32,7 +34,7 @@ func (b *board) createWorkflow(name string, stages []stageInput, now time.Time, 
 func validStages(stages []stageInput, keys map[string]string) bool {
 	last := 0
 	for i, s := range stages {
-		if s.Number < 1 || s.Number < last || s.Number > last+1 || keys[s.To] == "" || !validInstruction(s.Description) {
+		if (s.RequireCommit && s.Number == 1) || s.Number < 1 || s.Number < last || s.Number > last+1 || keys[s.To] == "" || !validInstruction(s.Description) {
 			return false
 		}
 		for j, id := range s.Needs {
@@ -85,7 +87,7 @@ func (b *board) createPlan(name string, stages []stageInput, now time.Time, proj
 		if last == 1 {
 			status = "pending"
 		}
-		rows = append(rows, task{Assignment: role, ID: rand.Text(), To: s.To, Description: s.Description, Status: status, Created: now, Updated: now, Workflow: &factoryStage{Hook: hook, Event: event, Index: i + 1, Needs: slices.Clone(s.Needs), ProjectID: projectID, ID: workflow, Name: name, Number: s.Number}})
+		rows = append(rows, task{Assignment: role, ID: rand.Text(), To: s.To, Description: s.Description, Status: status, Created: now, Updated: now, Workflow: &factoryStage{Hook: hook, Event: event, Index: i + 1, RequireCommit: s.RequireCommit, Needs: slices.Clone(s.Needs), ProjectID: projectID, ID: workflow, Name: name, Number: s.Number}})
 	}
 	return workflow, b.insertMany(rows)
 }
@@ -114,7 +116,7 @@ func advanceWorkflow(rows []task, changed task, now time.Time) {
 		}
 		w := t.Workflow
 		total, done := 0, 0
-		rejected := false
+		rejected, skipped, published := false, false, false
 		for _, j := range group {
 			dep := rows[j]
 			if len(w.Needs) > 0 {
@@ -128,14 +130,22 @@ func advanceWorkflow(rows []task, changed task, now time.Time) {
 			switch dep.Status {
 			case "completed":
 				done++
+				published = published || (dep.Handoff != nil && commitID.MatchString(dep.Handoff.Head))
+			case "skipped":
+				skipped = true
 			case "cancelled", "rejected":
 				rejected = true
 			}
 		}
 		if rejected {
 			t.Status = "rejected"
+		} else if skipped {
+			t.Status = "skipped"
 		} else if total > 0 && total == done && (len(w.Needs) == 0 || total == len(w.Needs)) {
 			t.Status = "pending"
+			if w.RequireCommit && !published {
+				t.Status = "skipped"
+			}
 		} else {
 			continue
 		}
@@ -298,7 +308,7 @@ func (b *board) extend(q taskRequest, now time.Time) error {
 		if f == nil || f.ID != q.ID {
 			continue
 		}
-		if f.Paused || f.Hook != "" || t.Status == "cancelled" || t.Status == "rejected" {
+		if f.Paused || f.Hook != "" || t.Status == "skipped" || t.Status == "cancelled" || t.Status == "rejected" {
 			return invalid
 		}
 		count++

@@ -15,3 +15,17 @@ test('workflow plans preserve dependencies and reject invalid edges', () => {
     assert.throws(() => decodePlan(encodePlan('Demo', tasks)))
   }
 })
+test('commit conditions only apply to later stages', () => {
+  const tasks = [1, 2].map((Number) => ({
+    Number,
+    To: 'lab',
+    Description: 'Build',
+  }))
+  tasks[1].RequireCommit = true
+  assert.equal(
+    decodePlan(encodePlan('Demo', tasks)).stages[1].RequireCommit,
+    true,
+  )
+  tasks[0].RequireCommit = true
+  assert.throws(() => decodePlan(encodePlan('Demo', tasks)))
+})

@@ -119,7 +119,8 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [x] Custom task dependencies, independent branch approvals, downstream rejection and YAML round trips.
 - [x] Opt-in bounded rate-limit retries for eligible scheduled runs.
 - [x] Append approval-gated follow-up stages without modifying existing tasks.
-- [ ] Workflow conditions, loops, stage retries, context transfer and checkpoints.
+- [x] Commit conditions, manual stage retries with prior attempts, editable handoff summaries and stage approval checkpoints.
+- [ ] Bounded workflow loops and automatic retry policies.
 - [x] YAML plan import and export, duplication, reordering and built-in templates for development, review, maintenance and release preparation.
 - [x] Bounded recurring schedules with missed-run expiry and series cancellation.
 - [x] Authenticated workflow webhooks with fixed templates, retained event deduplication and operator approval.

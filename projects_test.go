@@ -22,7 +22,7 @@ func TestProjectLifecycle(t *testing.T) {
 	if err != nil || len(b.projects) != 1 || b.projects[0].Team[0].Role != "Reviewer" {
 		t.Fatal(b, err)
 	}
-	stages := []stageInput{{1, "desk", "build", nil}, {2, "desk", "review", nil}}
+	stages := []stageInput{{1, "desk", "build", nil, false}, {2, "desk", "review", nil, false}}
 	if _, err := b.createWorkflow("check", stages, time.Now(), p.ID, "Reviewer", ""); err != nil || b.tasks[0].Workflow.ProjectID != p.ID {
 		t.Fatal(err)
 	}
@@ -106,7 +106,7 @@ func TestProjectBudgetGate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = b.createWorkflow("pilot", []stageInput{{1, "a", "Implement", nil}, {2, "b", "Review", nil}}, time.Now(), p.ID)
+	_, err = b.createWorkflow("pilot", []stageInput{{1, "a", "Implement", nil, false}, {2, "b", "Review", nil, false}}, time.Now(), p.ID)
 	if err != nil {
 		t.Fatal(err)
 	}

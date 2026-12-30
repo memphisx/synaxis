@@ -1061,6 +1061,9 @@ async function change(Action, ID, SessionID) {
             work.
           </p>
           <p>{{ task.Description }}</p>
+          <p v-if="task.Workflow?.RequireCommit">
+            Requires a published commit from at least one dependency.
+          </p>
           <div
             v-if="task.Messages?.length || task.Status === 'claimed'"
             class="q-my-md"

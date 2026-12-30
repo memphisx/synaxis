@@ -128,7 +128,7 @@ const canExtend = computed(
     !current.value.Paused &&
     current.value.tasks.length < 12 &&
     !current.value.tasks.some((t) =>
-      ['cancelled', 'rejected'].includes(t.Status),
+      ['cancelled', 'rejected', 'skipped'].includes(t.Status),
     ),
 )
 watch(
@@ -254,6 +254,7 @@ function duplicate() {
   stages.value = group.tasks.map((t, i) => ({
     To: t.To,
     Role: t.Assignment?.Role,
+    RequireCommit: t.Workflow.RequireCommit,
     Needs: t.Workflow.Needs?.slice(),
     Description: t.Description,
     parallel: i > 0 && group.tasks[i - 1].Workflow.Number === t.Workflow.Number,
@@ -273,12 +274,15 @@ function saved() {
 defineExpose({ saved, edit })
 const plan = computed(() => {
   let number = 0
-  return stages.value.map(({ To, Description, parallel, Needs }, i) => ({
-    Needs,
-    To,
-    Description,
-    Number: !i || !parallel ? ++number : number,
-  }))
+  return stages.value.map(
+    ({ To, Description, parallel, Needs, RequireCommit }, i) => ({
+      Needs,
+      To,
+      Description,
+      Number: !i || !parallel ? ++number : number,
+      RequireCommit: number > 1 && !!RequireCommit,
+    }),
+  )
 })
 const size = (text) => new TextEncoder().encode(text).length
 const valid = computed(
@@ -405,6 +409,12 @@ const valid = computed(
           :options="choices(i)"
           :model-value="step.Needs || []"
           @update:model-value="step.Needs = $event"
+        />
+        <q-checkbox
+          v-if="plan[i].Number > 1"
+          :model-value="!!step.RequireCommit"
+          @update:model-value="step.RequireCommit = $event"
+          label="Skip unless a dependency publishes a commit"
         />
         <q-btn
           v-if="selectedProject"

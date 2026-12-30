@@ -19,6 +19,8 @@ export function encodePlan(name, tasks) {
       stages: tasks.map((t) => ({
         stage: t.Workflow?.Number ?? t.Number,
         client: t.To,
+        requireCommit:
+          (t.Workflow?.RequireCommit ?? t.RequireCommit) || undefined,
         instructions: t.Description,
         needs: (t.Workflow?.Needs ?? t.Needs)?.length
           ? (t.Workflow?.Needs ?? t.Needs)
@@ -48,12 +50,21 @@ export function decodePlan(source) {
     if (
       !Number.isInteger(s?.stage) ||
       s.stage < 1 ||
+      (s.requireCommit !== undefined &&
+        (typeof s.requireCommit !== 'boolean' || s.stage === 1)) ||
       s.stage < previous ||
       s.stage > previous + 1 ||
       typeof s.client !== 'string' ||
       !/^[A-Za-z0-9_-]{1,48}$/.test(s.client) ||
       Object.keys(s).some(
-        (k) => !['stage', 'client', 'instructions', 'needs'].includes(k),
+        (k) =>
+          ![
+            'stage',
+            'client',
+            'instructions',
+            'needs',
+            'requireCommit',
+          ].includes(k),
       )
     )
       throw Error('Check stage numbers, fields and client names.')
@@ -79,6 +90,7 @@ export function decodePlan(source) {
       To: s.client,
       Description: validate(s.instructions, 4096),
       Needs: s.needs,
+      RequireCommit: s.requireCommit,
       parallel,
     }
   })
