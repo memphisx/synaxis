@@ -347,6 +347,26 @@ Call `list_agents` to see other MCP-enabled client names, current availability, 
 
 After a client calls `claim_task`, the requester and claimant can call `message_task` with the task `id` and a `text` update. Use it for progress, blockers and clarifications. Operators can reply in **Inbox → Progress** or **Delegations**. Use `get_task` to retrieve the discussion. Messages are shared by client identity and retained with the task, with up to 32 entries of 2048 bytes each. Keep credentials out of the conversation. The server records the sender and timestamp. Messages leave task state unchanged and never send input to a running process. Completion and cancellation close the discussion.
 
+### Trigger a workflow by webhook
+
+Configure `SYNAXIS_WORKFLOW_HOOKS_FILE` on each control-plane replica with the same private JSON file. The example below uses two existing MCP-enabled destinations. Replace the key placeholder with a distinct random secret of at least 24 characters for each hook. The inline setting is `SYNAXIS_WORKFLOW_HOOKS`. Restart the replicas to apply changes.
+
+```json
+{
+  "release": {
+    "Key": "<replace-key>",
+    "Stages": [
+      {"Number": 1, "To": "builder", "Description": "Prepare a release plan."},
+      {"Number": 2, "To": "reviewer", "Description": "Review the release plan."}
+    ]
+  }
+}
+```
+
+Send a POST to `/hooks/release` with the hook's bearer key and a JSON body such as `{"Event":"build_42"}`. Use a non-sensitive event ID of 1–48 letters, digits, underscores or hyphens. The event ID appears on workflow tasks. The request cannot supply instructions or destinations. Review and approve each stage in Factory. Delivery alone never launches a process.
+
+Repeated deliveries return the same workflow ID while the workflow remains on the board. Another event for that hook receives HTTP 409 until the active workflow closes. Retrying after board eviction can create a new workflow. Configure up to 32 hooks, each with 2–12 tasks. Use a protected connection when sending keys. Keep the endpoint off public networks.
+
 ### Schedule runs
 
 In **Delegations**, choose a destination and enter the task description. Enable **Schedule runs**, choose a time in your device’s time zone, select a task harness and profile, and check the displayed time before pressing **Schedule run**. An optional runtime limit applies to this run. The control plane stores the description with the operator board and excludes scheduled tasks from MCP inboxes. Keep credentials out of descriptions.

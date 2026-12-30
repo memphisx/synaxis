@@ -116,7 +116,7 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [ ] Conditions, loops, automatic retries, dynamic tasks, context transfer and checkpoints.
 - [x] YAML plan import and export, duplication, reordering and built-in templates for development, review, maintenance and release preparation.
 - [x] Bounded recurring schedules with missed-run expiry and series cancellation.
-- [ ] Webhook triggers.
+- [x] Authenticated workflow webhooks with fixed templates, retained event deduplication and operator approval.
 - [x] Live operations view with parallel stages, owners, blockers, results, decisions, observed runtime and reported usage for linked sessions.
 - [x] Preserve previous attempts across retries, link retained sessions and include prior usage in project and workflow totals.
 - [x] Add workflow summaries and error diagnostics beyond session status.

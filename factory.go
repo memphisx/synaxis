@@ -11,6 +11,8 @@ import (
 // Stages with equal numbers can run in parallel. A completed stage unlocks
 // the next group for operator review, never directly for execution.
 type factoryStage struct {
+	Hook      string `json:",omitempty"`
+	Event     string `json:",omitempty"`
 	Index     int    `json:",omitempty"`
 	Needs     []int  `json:",omitempty"`
 	ProjectID string `json:",omitempty"`
@@ -25,6 +27,28 @@ type stageInput struct {
 }
 
 func (b *board) createWorkflow(name string, stages []stageInput, now time.Time, projectID string, roles ...string) (string, error) {
+	return b.createPlan(name, stages, now, projectID, "", "", roles)
+}
+func validStages(stages []stageInput, keys map[string]string) bool {
+	last := 0
+	for i, s := range stages {
+		if s.Number < 1 || s.Number < last || s.Number > last+1 || keys[s.To] == "" || !validInstruction(s.Description) {
+			return false
+		}
+		for j, id := range s.Needs {
+			if id < 1 || id > i || stages[id-1].Number >= s.Number || slices.Contains(s.Needs[:j], id) {
+				return false
+			}
+		}
+
+		last = s.Number
+	}
+	return true
+}
+func (b *board) createPlan(name string, stages []stageInput, now time.Time, projectID, hook, event string, roles []string) (string, error) {
+	if !validStages(stages, b.keys) {
+		return "", errors.New("invalid stage or dependencies")
+	}
 	if projectID != "" && !slices.ContainsFunc(b.projects, func(p project) bool { return p.ID == projectID && !p.Archived }) {
 		return "", errors.New("project unavailable")
 	}
@@ -56,20 +80,12 @@ func (b *board) createWorkflow(name string, stages []stageInput, now time.Time, 
 				return "", errors.New("role unavailable")
 			}
 		}
-		if s.Number < 1 || s.Number < last || s.Number > last+1 || b.keys[s.To] == "" || !validInstruction(s.Description) {
-			return "", errors.New("invalid stage")
-		}
-		for j, id := range s.Needs {
-			if id < 1 || id > i || stages[id-1].Number >= s.Number || slices.Contains(s.Needs[:j], id) {
-				return "", errors.New("dependencies must be distinct tasks in earlier stages")
-			}
-		}
 		last = s.Number
 		status := "blocked"
 		if last == 1 {
 			status = "pending"
 		}
-		rows = append(rows, task{Assignment: role, ID: rand.Text(), To: s.To, Description: s.Description, Status: status, Created: now, Updated: now, Workflow: &factoryStage{Index: i + 1, Needs: slices.Clone(s.Needs), ProjectID: projectID, ID: workflow, Name: name, Number: s.Number}})
+		rows = append(rows, task{Assignment: role, ID: rand.Text(), To: s.To, Description: s.Description, Status: status, Created: now, Updated: now, Workflow: &factoryStage{Hook: hook, Event: event, Index: i + 1, Needs: slices.Clone(s.Needs), ProjectID: projectID, ID: workflow, Name: name, Number: s.Number}})
 	}
 	return workflow, b.insertMany(rows)
 }

@@ -943,6 +943,9 @@ async function change(Action, ID, SessionID) {
         </template>
         <template v-for="task in item.task ? [item.task] : []" :key="task.ID">
           <p v-if="task.Workflow">
+            <small v-if="task.Workflow.Hook"
+              >Webhook event · {{ task.Workflow.Event }} ·
+            </small>
             <small
               >{{ task.Workflow.Name }} · Stage {{ task.Workflow.Number
               }}<template v-if="task.Workflow.Index">

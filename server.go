@@ -850,6 +850,11 @@ func serve(listen string) {
 			used[key] = true
 		}
 	}
+	hooks, err := parseHooks(mustSetting("SYNAXIS_WORKFLOW_HOOKS"), used, mcpKeys)
+	if err != nil {
+		log.Fatal(err)
+	}
+	var runHook hookRun
 	build := func(ctx context.Context, h *history, b *board) *http.ServeMux {
 		if token != "" {
 			h.enabled = true
@@ -880,6 +885,9 @@ func serve(listen string) {
 			log.Fatal("Cannot initialize shared control plane. Check database availability and schema version.")
 		}
 		r.db = pool.db
+		runHook = func(ctx context.Context, fn func(*board) error) error {
+			return pool.run(ctx, "", true, false, func(u *unit) error { return fn(u.b) })
+		}
 		auth := newAccounts(r.db, "", legacy)
 		if err := auth.prepare(context.Background()); err != nil {
 			log.Fatal(err)
@@ -903,12 +911,14 @@ func serve(listen string) {
 			log.Fatal(err)
 		}
 
-		board, err := openBoard(dir, mcpKeys)
+		localBoard, err := openBoard(dir, mcpKeys)
 		if err != nil {
 			log.Fatal(err)
 		}
-		r.handler = auth.routes(build(context.Background(), history, board), admin)
+		runHook = func(_ context.Context, fn func(*board) error) error { return fn(localBoard) }
+		r.handler = auth.routes(build(context.Background(), history, localBoard), admin)
 	}
+	r.handler = withHooks(r.handler, hooks, runHook)
 	log.Println("Control plane listening on", listen)
 	s := http.Server{Addr: listen, Handler: r, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second}
 	log.Fatal(s.ListenAndServe())

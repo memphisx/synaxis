@@ -44,12 +44,13 @@ import_files(){
 import_files
 if import_files 2>/dev/null;then echo 'Overwrote populated database' >&2;exit 1;fi
 export SYNAXIS_ADMIN=operator-failover-test-only-key SYNAXIS_KEY=desk-failover-test-only-key
+hook_config='{"pilot":{"Key":"pilot-hook-test-only-1234567890","Stages":[{"Number":1,"To":"desk","Description":"Review pilot"},{"Number":2,"To":"desk","Description":"Check results"}]}}'
 start_replica(){
  local n="$1" hostport=""
  if [[ "$n" == a ]]; then hostport=$port;fi
  docker run -d --name "$group-$n" --network "$group" -p "127.0.0.1:$hostport:8080" --read-only \
   -e SYNAXIS_ADMIN -e SYNAXIS_CLIENTS="desk=$SYNAXIS_KEY,sim=simulated-outbox-key-testing" \
-  -e SYNAXIS_MCP_KEYS=desk=desk-mcp-failover-test-only-key \
+  -e SYNAXIS_WORKFLOW_HOOKS="$hook_config" -e SYNAXIS_MCP_KEYS=desk=desk-mcp-failover-test-only-key \
   -e SYNAXIS_DATABASE_URL "${2:-$image}" >/dev/null
 }
 endpoint(){ echo "http://$(docker port "$group-$1" 8080/tcp |head -1)"; }
@@ -131,6 +132,15 @@ if [[ ${SYNAXIS_TEST_PROMOTION:-0} == 1 ]];then
   api tasks -d '{"Action":"list"}' |grep -q 'Persist this task'
  done
  echo "PASS: standby promoted and all APIs serving the original session in $((SECONDS-started))s"
+fi
+if [[ ${SYNAXIS_TEST_HOOKS:-0} == 1 ]];then
+ trigger(){
+  curl -fsS --max-time 5 -H "Authorization: Bearer pilot-hook-test-only-1234567890" -d '{"Event":"build_1"}' "$(endpoint "$1")/hooks/pilot"
+ }
+ workflow=$(trigger b)
+ [[ "$workflow" == *'"ID":'* && "$(trigger c)" == "$workflow" ]]
+ api tasks -d '{"Action":"list"}' |grep -q 'Review pilot'
+ echo 'PASS: workflow delivery deduplicated across replicas.'
 fi
 docker kill "$group-b" >/dev/null
 ready
