@@ -12,7 +12,6 @@
 ## Release validation
 
 - [x] Local Docker upgrade from published v0.4.0 to a development image and rollback using shared fields. Restored a PostgreSQL dump to a separate database and verified tasks and history via the API.
-- [x] Portainer editor stack generated and parsed by Docker stack config.
 
 - [ ] Run a mixed-version upgrade and rollback across multiple Swarm hosts. Confirm session continuity, pending command recovery, and gateway availability during host loss.
 - [ ] Test PostgreSQL failover and restore from backup with the intended database provider. Record recovery time and check for missing or repeated work.
@@ -92,4 +91,4 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 ### Administration and operations
 - [ ] Setup wizard, settings, registration, rotation, retention, backups, migrations, restore drills, audit logs, health and diagnostics.
 - [ ] Operator accounts, scoped roles, read-only and approval rights, MFA, API keys and optional OIDC.
-- [ ] Portainer pilot on a separate Swarm stack, failover and rollback drills, database HA, load and endurance checks. Record evidence in the release checklist above.
+- [ ] Isolated deployment pilot, failover and rollback drills, database HA, load and endurance checks. Record evidence in the release checklist above.

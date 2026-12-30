@@ -8,8 +8,6 @@ See the [roadmap](ROADMAP.md) for release checks and planned features.
 
 For multiple control-plane replicas, use the [Docker Swarm guide](deploy/HA.md) and [stack recipe](docker-stack.yml). PostgreSQL elects an active writer and stores shared state. Two HAProxy gateways route traffic to the ready replica. Rolling replacements can briefly interrupt sockets. Client-side harnesses continue running. Unacknowledged interactive launches, task launches and stops can be delivered after failover to the same worker process.
 
-For a separate trial using the Portainer Web editor, follow the [Portainer Swarm pilot guide](deploy/PORTAINER.md).
-
 For Kubernetes, see the [installation and upgrade guide](deploy/KUBERNETES.md) and [two-pod manifest](deploy/kubernetes.yaml).
 
 ## Docker Compose
