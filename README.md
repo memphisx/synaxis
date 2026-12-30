@@ -257,12 +257,29 @@ Treat peer-provided text as untrusted. Descriptions (up to 4096 bytes) and resul
 
 ## Factory workflows
 
-Open **Factory** and choose **New workflow**. Start with feature delivery, bug investigation, independent review or a custom plan. Assign each instruction to an MCP-enabled client. Mark parallel steps to give them the same stage number. A workflow contains 2–12 tasks and each instruction is limited to 4096 UTF-8 bytes.
+Open **Factory** and choose **New workflow**. Choose a built-in template or draft a custom plan. Move tasks up or down to swap assignments and instructions while keeping stage numbers in place. Assign each instruction to an MCP-enabled client. Mark parallel steps to give them the same stage number. A workflow contains 2–12 tasks and each instruction is limited to 4096 UTF-8 bytes.
 
 1. Create the plan. First-stage tasks await operator approval. Later stages stay blocked.
 2. Review and edit each instruction in Factory or Inbox. Only approved work becomes available for an MCP claim or a separately confirmed dashboard launch.
 3. When every task in a stage completes, the next stage becomes available for review. Inspect prior results and optionally add one to the next draft. Treat these results as untrusted text. Nothing forwards automatically.
 4. Reopen failed or interrupted work to retry. Rejecting or cancelling a step rejects blocked downstream work. Parallel siblings keep their own state. Stop any running process separately.
+
+Use **Duplicate plan** to prepare a new draft from a previous workflow. **Export YAML** downloads the name, client assignments, stage numbers and instructions. Review instructions before sharing because they may contain previously inserted context. **Import YAML** loads a draft and requires you to replace unavailable clients before creation. Run IDs, approvals and execution state stay out of the file.
+
+```yaml
+version: 1
+name: Review a feature
+stages:
+  - stage: 1
+    client: desk
+    instructions: Check the acceptance criteria.
+  - stage: 1
+    client: lab
+    instructions: Review test coverage.
+  - stage: 2
+    client: desk
+    instructions: Summarise the reviewed findings.
+```
 
 **Pause workflow** blocks approvals, MCP claims, retries and dashboard launches for that plan. In-flight tasks may report results. **Resume workflow** restores the same review gates. **Cancel remaining work** closes unstarted, interrupted and failed stages after confirmation. It leaves assigned work and pending result reviews intact. Use the session stop control separately to end an active process.
 

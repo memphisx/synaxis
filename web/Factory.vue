@@ -1,5 +1,47 @@
 <script setup>
 import { ref, computed, watch } from 'vue'
+import { exportFile, Notify } from 'quasar'
+const upload = ref()
+async function loadDraft(source) {
+  try {
+    const { decodePlan } = await import('./workflowPlan.js')
+    const plan = decodePlan(source)
+    stages.value = plan.stages
+    name.value = plan.name
+    preset.value = 'Custom'
+    editing.value = true
+  } catch {
+    Notify.create(
+      'Invalid plan. Check YAML version, fields, limits and stage sequence.',
+    )
+  }
+}
+async function readPlan(event) {
+  const file = event.target.files?.[0]
+  event.target.value = ''
+  if (!file) return
+  if (file.size > 128 * 1024)
+    return Notify.create('Use a YAML plan under 128 KiB.')
+  try {
+    await loadDraft(await file.text())
+  } catch {
+    Notify.create('Unable to read workflow file.')
+  }
+}
+async function savePlan(group) {
+  const { encodePlan } = await import('./workflowPlan.js')
+  const text = encodePlan(group.Name, group.tasks)
+  if (exportFile('synaxis-plan.yaml', text, 'application/yaml') !== true)
+    Notify.create('Download unavailable.')
+}
+function move(i, delta) {
+  const target = i + delta
+  if (target < 0 || target >= stages.value.length) return
+  const a = stages.value[i],
+    b = stages.value[target]
+  stages.value.splice(i, 1, { ...b, parallel: a.parallel })
+  stages.value.splice(target, 1, { ...a, parallel: b.parallel })
+}
 const props = defineProps({
   clients: Array,
   busy: Boolean,
@@ -49,6 +91,44 @@ const templates = {
     'Check test coverage and edge cases.',
     'Summarize findings and recommendations.',
   ],
+  'Pull request review': [
+    'Compare changes with the requested scope.',
+    'Check compatibility, migration and test coverage.',
+    'Prepare review comments with file references.',
+  ],
+  'Test generation': [
+    'Identify untested behavior and edge cases.',
+    'Write focused regression tests.',
+    'Run the new and existing suites and report coverage gaps.',
+  ],
+  Documentation: [
+    'Identify the audience and verify the current behavior.',
+    'Write instructions and examples.',
+    'Check examples against the implementation.',
+  ],
+  'Repository analysis': [
+    'Map packages, entry points and dependencies.',
+    'Trace a representative request and describe the main risks.',
+  ],
+  'Dependency maintenance': [
+    'Inventory outdated dependencies and changes in requirements.',
+    'Update approved dependencies in isolation.',
+    'Verify the lockfile, build and tests.',
+  ],
+  Refactoring: [
+    'Define behavior to preserve and add characterization tests.',
+    'Implement the proposed refactor.',
+    'Compare behavior and report test results.',
+  ],
+  'Architecture review': [
+    'Document constraints and current component boundaries.',
+    'Compare alternatives and record the trade-offs.',
+  ],
+  'Release preparation': [
+    'Review the changes and migration requirements.',
+    'Verify tests and deployment recipes.',
+    'Draft release notes and rollback steps for approval.',
+  ],
   Custom: ['', ''],
 }
 const editing = ref(false),
@@ -68,6 +148,18 @@ function reset(label) {
 function edit() {
   reset('Custom')
   name.value = ''
+  editing.value = true
+}
+function duplicate() {
+  const group = current.value
+  if (!group) return
+  name.value = group.Name
+  stages.value = group.tasks.map((t, i) => ({
+    To: t.To,
+    Description: t.Description,
+    parallel: i > 0 && group.tasks[i - 1].Workflow.Number === t.Workflow.Number,
+  }))
+  preset.value = 'Custom'
   editing.value = true
 }
 function saved() {
@@ -109,6 +201,33 @@ const valid = computed(
         @click="edit"
       />
     </div>
+    <input
+      hidden
+      ref="upload"
+      type="file"
+      accept=".yaml,.yml"
+      aria-label="Workflow YAML"
+      @change="readPlan"
+    />
+    <div v-if="!editing" class="row q-gutter-sm">
+      <q-btn flat dense no-caps label="Import YAML" @click="upload.click()" />
+      <q-btn
+        v-if="current"
+        flat
+        dense
+        no-caps
+        label="Export YAML"
+        @click="savePlan(current)"
+      />
+      <q-btn
+        v-if="current"
+        flat
+        dense
+        no-caps
+        label="Duplicate plan"
+        @click="duplicate"
+      />
+    </div>
     <p v-if="!clients.length">Register MCP clients to create workflows.</p>
     <div v-if="editing" class="editor">
       <q-input
@@ -137,6 +256,9 @@ const valid = computed(
           dense
           outlined
           label="Destination client"
+          :error="!clients.includes(step.To)"
+          error-message="Select an available client"
+          hide-bottom-space
           :options="clients"
           v-model="step.To"
         />
@@ -155,6 +277,22 @@ const valid = computed(
           v-if="i > 0"
           v-model="step.parallel"
           label="Parallel with previous"
+        />
+        <q-btn
+          dense
+          flat
+          no-caps
+          label="Move up"
+          :disable="!i"
+          @click="move(i, -1)"
+        />
+        <q-btn
+          dense
+          flat
+          no-caps
+          label="Move down"
+          :disable="i === stages.length - 1"
+          @click="move(i, 1)"
         />
         <q-btn
           flat

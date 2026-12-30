@@ -122,6 +122,27 @@ try {
   await page.getByText('Independent review', { exact: true }).last().click()
   await click('Create workflow')
   await page.locator('.task-list article').nth(2).waitFor()
+  const yaml = page.waitForEvent('download')
+  await click('Export YAML')
+  const planPath = await (await yaml).path()
+  const planText = await readFile(planPath, 'utf8')
+  assert.match(planText, /version: 1/)
+  assert(!planText.includes('SessionID'))
+  await page.locator('input[type=file]').setInputFiles(planPath)
+  await page.getByLabel('Workflow name').waitFor()
+  assert.equal(
+    await page.getByLabel('Workflow name').inputValue(),
+    'Review component',
+  )
+  await page.getByRole('button', { name: 'Move down' }).first().click()
+  assert.match(
+    await page.getByLabel('Instructions', { exact: true }).first().inputValue(),
+    /coverage/,
+  )
+  await page
+    .locator('.editor')
+    .getByRole('button', { name: 'Cancel', exact: true })
+    .click()
   await click('Pause workflow')
   await page.getByRole('button', { name: 'Resume workflow' }).waitFor()
   assert(

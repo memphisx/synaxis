@@ -63,8 +63,9 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 ### Software factory
 - [ ] Persistent projects linking goals, repos, teams, instructions, tasks, decisions, artifacts and budget. Reusable agent roles and assignments.
 - [x] Pause and resume new assignments or cancel remaining work while preserving active runs.
-- [ ] Visual workflow editor with dependencies, conditions, loops, retries, dynamic tasks, context transfer, checkpoints and versioned YAML.
-- [ ] Schedules, webhooks and templates for features, fixes, reviews, tests, docs, repository analysis, maintenance, refactoring, architecture and release preparation.
+- [ ] Visual workflow editor with dependencies, conditions, loops, retries, dynamic tasks, context transfer and checkpoints.
+- [x] YAML plan import and export, duplication, reordering and built-in templates for development, review, maintenance and release preparation.
+- [ ] Schedules and webhook triggers.
 - [ ] Operations view with live graph, stages, owners, blockers, deliverables, decisions, runtime, costs, errors and summaries.
 
 ### Notifications and intelligence
