@@ -64,6 +64,8 @@ docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build -
 
 ### Publish to GitHub Container Registry
 
+The GitHub-hosted Intel Mac tests the Intel client, cross-compiles the Apple Silicon client with the macOS SDK and verifies both archived binaries with `lipo`. [Native Apple Silicon tests](.github/workflows/apple-silicon.yml) run independently on `macos-latest` after pushes to main or manual dispatch. Publication proceeds independently of that test result.
+
 [The workflow](.github/workflows/control-plane.yml) runs Go and Compose checks on pull requests. On pushes to main, version tags matching `v*`, or manual runs on those refs, it also builds a local image, smoke-tests it with Compose and publishes Linux AMD64 and ARM64 images to `ghcr.io/<owner>/<repository>`.
 
 - Main publishes `latest`. Version tags publish their exact name, for example `v0.1.0`. Both publish `sha-<full-commit-id>`.

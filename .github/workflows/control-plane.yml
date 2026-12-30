@@ -48,7 +48,6 @@ jobs:
         include:
           - {runner: ubuntu-26.04, target: linux-amd64}
           - {runner: ubuntu-26.04-arm, target: linux-arm64}
-          - {runner: macos-latest, target: darwin-arm64}
           - {runner: macos-26-intel, target: darwin-amd64}
     runs-on: ${{ matrix.runner }}
     steps:
@@ -69,10 +68,27 @@ jobs:
           test "$(go env GOOS)-$(go env GOARCH)" = "$TARGET"
       - run: go test ./...
       - run: scripts/package-client.sh release
+      - name: Build Apple Silicon client and verify both Mac archives
+        if: runner.os == 'macOS'
+        run: |
+          GOARCH=arm64 scripts/package-client.sh release
+          for arch in amd64 arm64; do
+            dir="$(mktemp -d)"
+            tar -xzf "release/synaxis-darwin-$arch.tar.gz" -C "$dir" synaxis
+            expected="$arch"
+            if [ "$arch" = amd64 ]; then expected=x86_64; fi
+            test "$(lipo -archs "$dir/synaxis")" = "$expected"
+          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: client-${{ matrix.target }}
           path: release/synaxis-${{ matrix.target }}.tar.gz
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: runner.os == 'macOS'
+        with:
+          name: client-darwin-arm64
+          path: release/synaxis-darwin-arm64.tar.gz
           if-no-files-found: error
 
   publish:
