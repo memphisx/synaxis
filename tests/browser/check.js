@@ -149,6 +149,11 @@ try {
   await click('Apply limit')
   await page.getByText(/175% CPU/).waitFor()
   await page.setViewportSize({ width: 390, height: 844 })
+  const arrow = page.waitForRequest(
+    (r) => r.url().endsWith('/api') && r.postDataJSON()?.Action === 'input',
+  )
+  await click('Up arrow')
+  assert.equal((await arrow).postDataJSON().Input, '\x1b[A')
   await click('Fit width')
   await page.waitForFunction(
     () => document.querySelector('.xterm-screen')?.clientWidth < 390,
@@ -430,6 +435,15 @@ try {
     'destination-1',
   )
   await search.press('Escape')
+  await page.locator('.more').click()
+  await page.waitForFunction(() =>
+    document.activeElement?.textContent.includes('Projects'),
+  )
+  await page.keyboard.press('Escape')
+  assert.equal(
+    await page.locator('.more').getAttribute('aria-expanded'),
+    'false',
+  )
   await page.locator('.more').click()
   await nav('History')
   await page.locator('.history > details > summary').first().waitFor()

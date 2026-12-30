@@ -17,8 +17,16 @@ export const links = [
 </script>
 <script setup>
 import { HdAppIcon } from '@etesian-design/vue'
-import { ref, watch } from 'vue'
+import { ref, watch, nextTick } from 'vue'
 const menu = ref(false)
+const more = ref()
+const rail = ref()
+async function toggleMenu() {
+  menu.value = !menu.value
+  await nextTick()
+  if (menu.value) rail.value.querySelector('.extra a')?.focus()
+  else more.value.focus()
+}
 const props = defineProps({ page: String, connected: Boolean, pending: Number })
 watch(
   () => props.page,
@@ -28,9 +36,10 @@ watch(
 <template>
   <div v-if="menu" class="veil" @click="menu = false"></div>
   <nav
+    ref="rail"
     aria-label="Workspace"
     :class="{ expanded: menu }"
-    @keydown.esc="menu = false"
+    @keydown.esc="menu && toggleMenu()"
   >
     <div class="brand">
       <svg width="38" height="38" viewBox="0 0 40 40">
@@ -75,7 +84,7 @@ watch(
       >
       <b v-if="label === 'Inbox' && pending">{{ pending }}</b>
     </div>
-    <button class="more" :aria-expanded="menu" @click="menu = !menu">
+    <button class="more" ref="more" :aria-expanded="menu" @click="toggleMenu">
       <span>•••</span>{{ menu ? 'Close' : 'More' }}
     </button>
     <div class="connection">
@@ -179,6 +188,7 @@ b {
   }
   nav {
     flex-wrap: wrap;
+    max-height: 92dvh;
   }
   .item.extra {
     display: none;

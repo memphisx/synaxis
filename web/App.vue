@@ -433,6 +433,29 @@ async function toggleFullscreen() {
 watch([inSessions, () => !!job.value], ([visible, selected]) => {
   if (fullscreen.value && (!visible || !selected)) toggleFullscreen()
 })
+const touchKeys = [
+  ['Esc', 'Escape', '\x1b'],
+  ['Tab', 'Tab', '\t'],
+  ['←', 'Left arrow', 'D'],
+  ['↑', 'Up arrow', 'A'],
+  ['↓', 'Down arrow', 'B'],
+  ['→', 'Right arrow', 'C'],
+  ['Enter', 'Enter', '\r'],
+]
+function pressKey(key) {
+  if (
+    chat.value ||
+    !terminal ||
+    job.value?.Status !== 'running' ||
+    job.value.OneShot ||
+    !online(node.value)
+  )
+    return
+  const input = /^[ABCD]$/.test(key)
+    ? (terminal.modes.applicationCursorKeysMode ? '\x1bO' : '\x1b[') + key
+    : key
+  send('input', input)
+}
 function fitTerminal() {
   const container = screen.value
   const width = container
@@ -1289,6 +1312,26 @@ watch(
               :api="api"
             />
             <div class="console" ref="screen" v-show="job && !chat"></div>
+            <div
+              class="touch-keys"
+              role="group"
+              aria-label="Terminal keys"
+              v-if="job?.Status === 'running' && !job.OneShot && !chat"
+              :key="JSON.stringify([name, id])"
+            >
+              <q-btn
+                v-for="[text, label, key] in touchKeys"
+                :key="label"
+                flat
+                no-caps
+                dense
+                :label="text"
+                :aria-label="label"
+                :disable="!online(node)"
+                @mousedown.prevent
+                @click="pressKey(key)"
+              />
+            </div>
             <SessionChat
               v-if="chat && conversation"
               :key="JSON.stringify([name, id])"
@@ -1749,6 +1792,23 @@ i {
 h1 {
   font: 600 23px var(--hd-font-family-base);
   margin: 12px 0 20px;
+}
+.touch-keys {
+  display: none;
+}
+@media (max-width: 960px), (pointer: coarse) {
+  .touch-keys {
+    display: flex;
+    gap: 4px;
+    overflow: auto;
+    margin-top: 8px;
+  }
+  .touch-keys .q-btn {
+    flex: 1 0 auto;
+    min-width: 44px;
+    min-height: 44px;
+    background: var(--hd-c-pressed);
+  }
 }
 .console {
   background: #101923;

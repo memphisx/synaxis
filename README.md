@@ -140,6 +140,8 @@ Use **Search** or Ctrl+K (⌘K on macOS) to jump to a page, client, project, wor
 
 On **Sessions**, select a client and switch between its sessions using the horizontal tabs. The details panel shows CPU and resident memory with independent scales and peak values. Charts keep the last two minutes of reports in browser memory, grouped into two-second intervals. Offline and completed sessions retain their last samples until reload or session removal. On phones the panel appears below the conversation or terminal.
 
+On touch devices and narrow screens, interactive terminals include Esc, Tab, arrows and Enter below the terminal. Scroll the key row horizontally if needed. The controls send input directly to the active session and are disabled while disconnected. In mobile navigation, **More** moves focus to additional pages. Escape closes the menu and restores focus.
+
 Choose **Split view** to watch a second session from any reporting client beside your active session. The monitor displays read-only terminal output and stacks below your session on narrow screens. All input stays with the main session. Leaving Sessions clears the monitor selection.
 
 For Codex, Claude Code and Hermes, switch between **Terminal** and **Chat** without restarting the session. Terminal is the default. The browser remembers the view preference. Chat shows recent rendered terminal output, so redraws or echoed prompts can repeat text. Use Terminal for interactive menus and sensitive input. Shell sessions always use Terminal.
