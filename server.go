@@ -305,7 +305,25 @@ func serve(listen string) {
 		history.enabled = true
 		go history.dispatch(context.Background(), newPushover(token, user))
 	}
+	mcpKeys := map[string]string{}
+	if config := os.Getenv("SYNAXIS_MCP_KEYS"); config != "" {
+		for _, entry := range strings.Split(config, ",") {
+			name, key, _ := strings.Cut(entry, "=")
+			if keys[name] == "" || mcpKeys[name] != "" || len(key) < 24 || used[key] {
+				log.Fatal("SYNAXIS_MCP_KEYS requires existing client names and separate unique keys (24+ characters)")
+			}
+			mcpKeys[name] = key
+			used[key] = true
+		}
+	}
+	board, err := openBoard(dir, mcpKeys)
+	if err != nil {
+		log.Fatal(err)
+	}
+	routes := http.NewServeMux()
+	board.register(routes, admin)
+	routes.Handle("/", hubWithHistory(admin, keys, history))
 	log.Println("Control plane listening on", listen)
-	s := http.Server{Addr: listen, Handler: hubWithHistory(admin, keys, history), ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second}
+	s := http.Server{Addr: listen, Handler: routes, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second}
 	log.Fatal(s.ListenAndServe())
 }

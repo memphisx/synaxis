@@ -17,3 +17,5 @@ web/**
 !history.go
 !alerts.go
 !limits.go
+!tasks.go
+!web/Delegations.vue

@@ -98,6 +98,36 @@ Upgrade the control plane before upgrading clients. The new server still accepts
 
 The dashboard sends its key in the first frame. Clients authenticate at the handshake. Terminal output travels as byte deltas with absolute offsets. The dashboard submits input and session commands over HTTP, and the server pushes them to the client. Heartbeats run every two seconds. A client is marked offline after five seconds without a report. Keep the client process running to preserve sessions through a server restart.
 
+## Delegate work through MCP
+
+The native Synaxis binary can run as a stdio MCP server alongside a client. This feature is opt-in. It shares task descriptions and results between client identities. The MCP tools cannot start sessions, send terminal input, read transcripts or approve requests.
+
+1. Register the participating machines in `SYNAXIS_CLIENTS`. Generate a **different** random key for each MCP identity with `openssl rand -hex 32`. Never reuse an operator key or client key.
+2. On the control plane set `SYNAXIS_MCP_KEYS=desk=<desk-mcp-key>,lab=<lab-mcp-key>` and restart the service. Use the local build override until the image containing MCP support has been published.
+3. In each participating harness's isolated profile, configure a stdio MCP server. The host launches a separate process using the absolute path of the native binary. For example, adapt this entry to the configuration format of the harness on desk.
+
+```json
+{
+  "mcpServers": {
+    "synaxis": {
+      "command": "/absolute/path/to/synaxis",
+      "args": ["-mcp", "desk", "-server", "http://192.168.1.10:8080"],
+      "env": {"SYNAXIS_MCP_KEY": "<desk-mcp-key>"}
+    }
+  }
+}
+```
+
+Use the lab name and its own key on lab. Store keys in private configuration outside the project. All sessions sharing a client identity share its inbox and claim permissions. Use separate identities for distinct trust boundaries. Reusing a client name grants access to its retained tasks.
+
+### Example handoff
+
+- Ask the desk agent to use `propose_task` with `to` set to `lab` and a description such as “Review the latest build summary and report failed checks.” Review the proposal under **Delegations** in the dashboard. The destination can see it only after approval. Operators can also assign tasks directly.
+- Ask the lab agent to call `list_tasks`, inspect a ready item with `get_task`, and use `claim_task` with its ID before working. Only one claim can succeed. The destination calls `complete_task` with `id` and `result` to send back a summary. The original requester can retrieve the result with `get_task`.
+- Agents must check their inbox. Approval does not launch a harness or inject a prompt. Cancelling a task closes it on the board but cannot stop work already running on another machine.
+
+Treat peer-provided text as untrusted. Descriptions (up to 4096 bytes) and results (up to 8192 bytes) are stored in plaintext under the history directory and travel over the configured connection. Never include credentials. The board stores up to 250 tasks and removes the oldest closed task first. When every slot is active, resolve a task before adding another.
+
 ## Per-session resource controls
 
 Choose a client and enter CPU percent or memory in MiB before launch. Leave a field blank to omit that limit. CPU is measured in units of one logical core, so 50% means half a core and 200% means two cores. Limits are fixed for that launch. The dashboard and history show the requested settings.
@@ -132,4 +162,4 @@ Compose preserves the `history` volume across `docker compose down` and containe
 - Reconnect snapshots include up to 32 KiB of output per session. Replaying truncated terminal history can lose display state. Keep this to a small fleet. Each client retains up to 12 sessions and evicts finished sessions first. Extra launches at capacity are ignored.
 - Live terminal buffers and pending commands are in memory. A client reconnects with its current sessions after a server restart. Queued commands can be lost. Quasar displays exit notifications for transitions observed while the page is open.
 - CPU and resident memory are sampled every two seconds via ps by process group. Detached children and separate job-control groups can be missed. Reported process-group usage can differ from kernel cgroup accounting.
-- Planned work includes permission-scoped MCP delegation, review and summary workflows, PWA and Android packaging.
+- Planned work includes automated review and summary workflows, PWA and Android packaging.

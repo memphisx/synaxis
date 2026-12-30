@@ -2,6 +2,7 @@
 import { ref, computed, watch, nextTick } from 'vue'
 import { Notify } from 'quasar'
 import { Terminal } from '@xterm/xterm'
+import Delegations from './Delegations.vue'
 const key = ref(''),
   nodes = ref(null),
   name = ref(''),
@@ -427,6 +428,7 @@ watch(
         }}
       </p>
     </section>
+    <Delegations :operator-key="key" :connected="connected" />
     <section class="history">
       <q-btn
         flat

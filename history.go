@@ -63,7 +63,10 @@ func (h *history) save(name string, rows []record) error {
 	if h.dir == "" {
 		return nil
 	}
-	f, err := os.CreateTemp(h.dir, ".history-*")
+	return saveJSON(h.path(name), rows)
+}
+func saveJSON(path string, rows any) error {
+	f, err := os.CreateTemp(filepath.Dir(path), ".history-*")
 	if err != nil {
 		return err
 	}
@@ -79,7 +82,7 @@ func (h *history) save(name string, rows []record) error {
 	if closeErr != nil {
 		return closeErr
 	}
-	return os.Rename(f.Name(), h.path(name))
+	return os.Rename(f.Name(), path)
 }
 
 // Called under the hub lock on lifecycle changes only. A missing session on a
