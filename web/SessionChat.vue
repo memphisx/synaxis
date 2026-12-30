@@ -1,4 +1,5 @@
 <script setup>
+import Dictation from './Dictation.vue'
 import PromptFile from './PromptFile.vue'
 import { computed, ref, watch, defineAsyncComponent } from 'vue'
 import { exportFile, Notify } from 'quasar'
@@ -7,6 +8,7 @@ import { chatMessages, filterChat, chatExport } from './chat.js'
 import { runEvents } from './runEvents.js'
 const MessageText = defineAsyncComponent(() => import('./MessageText.vue'))
 const props = defineProps({
+  active: Boolean,
   oneShot: Boolean,
   hermesStream: Boolean,
   thread: Array,
@@ -184,6 +186,11 @@ function enter(event) {
     </div>
     <PromptFile
       v-if="oneShot && canContinue"
+      v-model="draft"
+      :disabled="disabled"
+    />
+    <Dictation
+      v-if="active && (!oneShot || canContinue)"
       v-model="draft"
       :disabled="disabled"
     />

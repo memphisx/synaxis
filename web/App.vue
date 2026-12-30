@@ -1,6 +1,7 @@
 <script setup>
 import { withinRoot, projectPresets } from './workspaces.js'
 import CommandPalette from './CommandPalette.vue'
+import Dictation from './Dictation.vue'
 import PromptFile from './PromptFile.vue'
 import { ref, computed, watch, nextTick } from 'vue'
 import { Notify } from 'quasar'
@@ -1030,6 +1031,12 @@ watch(
                 maxlength="4096"
                 hint="Do not include credentials."
               />
+              <Dictation
+                v-if="!runTask"
+                :key="JSON.stringify(['voice', name, tool, profile])"
+                v-model="prompt"
+                :disabled="starting || !online(node)"
+              />
               <PromptFile
                 v-if="!runTask"
                 :key="JSON.stringify([name, tool, profile])"
@@ -1362,6 +1369,7 @@ watch(
               :tool="job.Tool"
               :one-shot="!!job.OneShot"
               :hermes-stream="!!job.HermesStream"
+              :active="inSessions"
               :thread="thread"
               :can-continue="!!job.CanContinue"
               :finished="job.Status !== 'running'"

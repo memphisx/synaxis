@@ -5,6 +5,25 @@ const b = await chromium.launch({ executablePath: process.env.CHROME })
 try {
   const page = await b.newPage({ viewport: { width: 1440, height: 1000 } })
   page.setDefaultTimeout(10000)
+  // Exercise dictation without recording audio or contacting a speech service.
+  await page.addInitScript(() => {
+    window.SpeechRecognition = class {
+      start() {
+        window.recognizer = this
+        this.onstart()
+      }
+      stop() {
+        this.onresult({
+          results: [{ isFinal: true, 0: { transcript: 'the tests' } }],
+        })
+        this.onend()
+      }
+      abort() {
+        this.aborted = true
+        this.onend()
+      }
+    }
+  })
   const errors = []
   page.on('pageerror', (err) => {
     console.log(err.message)
@@ -93,7 +112,15 @@ try {
   const mainCheckout = (await directory.inputValue()).replace(/-test-task$/, '')
   await click('Bookmark in browser')
   await page.getByText('Structured chat').click()
-  await page.getByLabel('Prompt', { exact: true }).fill('Review the tests')
+  const promptField = page.getByLabel('Prompt', { exact: true })
+  await promptField.fill('Review')
+  await click('Dictate')
+  assert.equal(await page.evaluate(() => !!window.recognizer), false)
+  await click('Start microphone')
+  await click('Finish dictation')
+  assert.equal(await promptField.inputValue(), 'Review')
+  await click('Add to draft')
+  assert.equal(await promptField.inputValue(), 'Review the tests')
   await click('Start session')
   await page.locator('.feed strong').getByText('All tests passed.').waitFor()
   await page.getByText(/120 input tokens/).waitFor()
@@ -121,16 +148,39 @@ try {
     await page.getByLabel('Message the session').inputValue(),
     'Review the tests',
   )
-  await page.getByLabel('Message the session').fill('Explain why')
+  const composer = page.getByLabel('Message the session')
+  await composer.fill('Explain')
+  await click('Dictate')
+  await click('Start microphone')
+  await page.evaluate(() => window.recognizer.onerror({ error: 'not-allowed' }))
+  await page.getByText(/Microphone access denied/).waitFor()
+  await click('Start microphone')
+  await click('Cancel dictation')
+  await page.evaluate(() => window.recognizer.stop())
+  assert.equal(await composer.inputValue(), 'Explain')
+  await click('Dictate')
+  await click('Start microphone')
+  await click('Finish dictation')
+  const speech = page.getByLabel('Review dictation')
+  await speech.fill('界'.repeat(1400))
+  assert(await page.getByRole('button', { name: 'Add to draft' }).isDisabled())
+  await speech.fill('')
+  assert(await page.getByRole('button', { name: 'Add to draft' }).isDisabled())
+  await speech.fill('why')
+  await click('Add to draft')
+  assert.equal(await composer.inputValue(), 'Explain why')
   await click('Send')
   await page.getByText('The assertions passed.').waitFor()
   await page.locator('.feed strong').getByText('All tests passed.').waitFor()
   await page.locator('.mine').filter({ hasText: 'Explain why' }).waitFor()
   await page.locator('.mine').filter({ hasText: 'Review the tests' }).waitFor()
+  await click('Dictate')
+  await click('Start microphone')
   await click('Fullscreen')
   await page.locator('.session-work:fullscreen .feed').waitFor()
   await click('Terminal')
   await page.locator('.session-work:fullscreen .xterm').waitFor()
+  assert(await page.evaluate(() => window.recognizer.aborted))
   await click('Exit fullscreen')
   await page.locator('.session-work:fullscreen').waitFor({ state: 'hidden' })
   const nav = (name) => page.getByRole('link', { name, exact: true }).click()
