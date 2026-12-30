@@ -225,6 +225,14 @@ try {
   await nav('Clients')
   await page.getByText(/Codex 1.2.3/).waitFor()
   await page.getByText('Client capabilities').click()
+  const diagnosticFile = page.waitForEvent('download')
+  await click('Download diagnostics')
+  const diagnosticText = await readFile(
+    await (await diagnosticFile).path(),
+    'utf8',
+  )
+  assert.equal(JSON.parse(diagnosticText).schema, 1)
+  assert.doesNotMatch(diagnosticText, /Atlas|Review the tests/)
   await page.getByRole('table', { name: 'Harness capabilities' }).waitFor()
   await page.getByText(/Connected replica/).waitFor()
   await page.getByText('Client capabilities').click()

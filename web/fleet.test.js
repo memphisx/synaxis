@@ -80,3 +80,19 @@ test('offline summaries keep only aggregate counts and validate stored values', 
   ])
     assert.equal(readFleetCounts(raw), null)
 })
+
+import { diagnosticSnapshot } from './fleet.js'
+test('client diagnostic export omits identity, workspace, profile and session content', () => {
+  const node = {
+    Name: 'private',
+    ClientBuild: 'private',
+    Machine: { OS: 'private', Profiles: { Codex: ['private'] } },
+    Host: { Versions: { Codex: 'private', Hermes: '2.1.0' } },
+    Sessions: [{ Status: 'running', Output: 'private', WorkDir: 'private' }],
+    Capacity: { Group: 'private', Limit: 3 },
+  }
+  const report = diagnosticSnapshot(node, true)
+  assert.equal(report.running, 1)
+  assert.equal(report.providers[2].version, '2.1.0')
+  assert.doesNotMatch(JSON.stringify(report), /private/)
+})

@@ -2,7 +2,13 @@
 import HostTrend from './HostTrend.vue'
 import ClientCapacity from './ClientCapacity.vue'
 import { computed, ref, onUnmounted } from 'vue'
-import { fleetSnapshot } from './fleet.js'
+import { fleetSnapshot, diagnosticSnapshot } from './fleet.js'
+import { exportFile, Notify } from 'quasar'
+function downloadDiagnostics(n) {
+  const text = JSON.stringify(diagnosticSnapshot(n, props.connected), null, 2)
+  if (exportFile('synaxis-diagnostics.json', text, 'application/json') !== true)
+    Notify.create('Download unavailable.')
+}
 const props = defineProps({ api: Function, nodes: Object, connected: Boolean })
 function capacity(value) {
   return (value / 1073741824).toFixed(1) + ' GiB'
@@ -136,6 +142,17 @@ const clients = computed(() =>
       </p>
       <details>
         <summary>Client capabilities</summary>
+        <q-btn
+          flat
+          dense
+          no-caps
+          label="Download diagnostics"
+          @click="downloadDiagnostics(nodes[client.name])"
+        />
+        <p>
+          Includes builds, platform, resources and provider versions. Omits
+          client names, profiles, directories and session content.
+        </p>
         <p>
           Client build ·
           {{ nodes[client.name].ClientBuild?.slice(0, 12) || 'Unknown'

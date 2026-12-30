@@ -67,3 +67,42 @@ export function readFleetCounts(raw) {
   } catch {}
   return null
 }
+
+// Assemble the report from an allowlist. Do not serialize a node or session.
+export function diagnosticSnapshot(n, connected) {
+  const revision = (v) => (/^[a-f0-9]{7,64}$/i.test(v) ? v.slice(0, 12) : null)
+  const h = n.Host || {}
+  const numeric = (value) => (Number.isFinite(value) ? value : null)
+  const system = n.Machine || {}
+  return {
+    schema: 1,
+    online: !!(connected && n.Online),
+    clientBuild: revision(n.ClientBuild),
+    serverBuild: revision(n.ServerBuild),
+    os: ['linux', 'darwin', 'windows'].includes(system.OS) ? system.OS : null,
+    arch: ['arm64', 'amd64', 'arm', '386'].includes(system.Arch)
+      ? system.Arch
+      : null,
+    cpus: numeric(system.CPUs),
+    uptimeSeconds: numeric(h.Uptime),
+    cpuPercent: numeric(h.CPU),
+    availableBytes: numeric(h.Available),
+    freeDiskBytes: numeric(h.Free),
+    gpuCount: h.GPUs?.length || 0,
+    running: (n.Sessions || []).filter((s) => s.Status === 'running').length,
+    slots: numeric(n.Capacity?.Limit),
+    draining: !!n.Capacity?.Drain,
+    capacityError: !!n.CapacityError,
+    providers: ['Codex', 'Claude Code', 'Hermes'].map((tool) => {
+      const version = h.Versions?.[tool]
+      return {
+        tool,
+        installed: !!n.Tools?.includes(tool),
+        tasks: !!n.TaskTools?.includes(tool),
+        version: /^\d{1,5}\.\d{1,5}\.\d{1,5}$/.test(version)
+          ? String(version)
+          : null,
+      }
+    }),
+  }
+}
