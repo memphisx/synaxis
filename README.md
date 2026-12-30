@@ -129,15 +129,19 @@ Choose **New session** from Overview or Sessions to review the client, harness, 
 
 The client discovers `codex`, `claude` and `hermes` via PATH. Add `-shell` to offer /bin/sh. Harnesses can themselves run commands even with this flag off.
 
-### One-shot prompts
+### Structured chat and one-shot prompts
 
-On an updated client, choose **Run one prompt and exit** in New session. Enter one prompt of at most 4096 UTF-8 bytes and optionally select a model. The model and reasoning effort must be supported by the installed CLI and provider. The client passes the prompt as a process argument, so keep secrets out of it. Existing interactive launches keep their terminal behavior.
+On an updated client, choose **Structured chat** for Codex or Claude Code in New session. Hermes offers **Run one prompt and exit**. Enter one prompt of at most 4096 UTF-8 bytes and optionally select a model. The model and reasoning effort must be supported by the installed CLI and provider. The client passes the prompt as a process argument, so keep secrets out of it. Existing interactive launches keep their terminal behavior.
 
 - [Codex](https://developers.openai.com/codex/noninteractive/) uses JSON events for messages, command output, file changes and available token totals.
 - [Claude Code](https://code.claude.com/docs/en/headless) uses streaming JSON for assistant messages, tools and available token and cost reports.
 - [Hermes](https://hermesagent.com/docs/reference/cli-commands) uses its one-shot query interface with text output.
 
-Chat renders supported records from the retained terminal window. Unsupported events, partial records and records larger than that window may be absent. Switch to Terminal to inspect raw output. Reported usage is per run and is not a billing ledger. A completed run has no active composer. Dashboard-launched delegated tasks can also opt into these output options.
+Chat renders supported records from the retained terminal window. Unsupported events, partial records and records larger than that window may be absent. Switch to Terminal to inspect raw output. Reported usage is per run and is not a billing ledger. Dashboard-launched delegated tasks can also opt into these output options.
+
+After a successful Codex or Claude Code turn, send a follow-up from Chat if the client recognized a provider conversation ID. Each follow-up launches a new process with the original client, profile, workspace, model, effort and current resource limits. The client passes an explicit conversation ID to `codex exec resume` or `claude --resume`. Provider-side retention and CLI support are required. A failed continuation may require a fresh session. Delegated tasks and Hermes runs stay single-turn.
+
+Chat shows retained turns together. Terminal and History show each turn separately. Only the latest resumable turn accepts a follow-up. The browser keeps the last 30 submitted structured prompts in tab memory. Refreshing clears them. The client loses the continuation link when the session is evicted or the client restarts. Provider CLIs may store conversations in their own profile directories.
 
 ## Multiple machines
 

@@ -90,6 +90,31 @@ const conversations = ref(new Map())
 const conversation = computed(() =>
   conversations.value.get(JSON.stringify([name.value, id.value])),
 )
+// Prompt text is tab-local. Do not persist it with session settings.
+const prompts = ref(new Map())
+function rememberPrompt(client, session, text) {
+  const cache = prompts.value
+  cache.set(JSON.stringify([client, session]), text)
+  if (cache.size > 30) cache.delete(cache.keys().next().value)
+}
+const thread = computed(() => {
+  const rows = []
+  let s = job.value
+  const seen = new Set()
+  while (s?.OneShot && !seen.has(s.ID)) {
+    seen.add(s.ID)
+    rows.unshift({
+      id: s.ID,
+      prompt: prompts.value.get(JSON.stringify([name.value, s.ID])),
+      raw: s.Output,
+      finished: s.Status !== 'running',
+      parent: s.Parent,
+    })
+    if (!s.Parent) break
+    s = node.value.Sessions.find((x) => x.ID === s.Parent)
+  }
+  return rows
+})
 const rendered = ref('')
 function switchView(mode) {
   view.value = mode
@@ -342,6 +367,8 @@ function send(Action, Input = '', Adjustment) {
   }
   const request = queue.then(async () => {
     const result = await api(command)
+    if (command.OneShot && !command.TaskID && command.Tool !== 'Hermes')
+      rememberPrompt(command.Node, result, command.Input)
     if (
       Action === 'start' &&
       name.value === command.Node &&
@@ -369,7 +396,9 @@ async function submitChat() {
   if (
     !chat.value ||
     !online(node.value) ||
-    job.value.Status !== 'running' ||
+    (job.value.OneShot
+      ? !job.value.CanContinue
+      : job.value.Status !== 'running') ||
     state.pending
   )
     return
@@ -380,6 +409,28 @@ async function submitChat() {
     new TextEncoder().encode(text).length > 4096
   )
     return Notify.create('Use plain text up to 4096 bytes.')
+  if (job.value.OneShot) {
+    const client = name.value,
+      parent = id.value
+    state.pending = true
+    try {
+      const next = await api({
+        Action: 'start',
+        Node: client,
+        Parent: parent,
+        Input: text,
+      })
+      rememberPrompt(client, next, text)
+      state.draft = ''
+      if (name.value === client && id.value === parent && inSessions.value)
+        id.value = next
+    } catch (e) {
+      Notify.create(e.message)
+    } finally {
+      state.pending = false
+    }
+    return
+  }
   const multiline = text.includes('\n')
   if (multiline && !terminal.modes.bracketedPasteMode)
     return Notify.create(
@@ -743,7 +794,11 @@ watch(
               v-if="canRunOnce"
               v-model="oneShot"
               :label="
-                runTask ? 'Use one-shot options' : 'Run one prompt and exit'
+                runTask
+                  ? 'Use one-shot options'
+                  : tool === 'Hermes'
+                    ? 'Run one prompt and exit'
+                    : 'Structured chat'
               "
             />
             <template v-if="oneShot">
@@ -778,7 +833,7 @@ watch(
                 {{
                   tool === 'Hermes'
                     ? 'Hermes returns terminal text.'
-                    : 'Chat displays structured CLI events.'
+                    : 'Send follow-ups when the CLI supports resuming a completed turn.'
                 }}
               </div>
               <p v-if="!validRun" class="text-negative">
@@ -966,13 +1021,14 @@ watch(
               :key="JSON.stringify([name, id])"
               :tool="job.Tool"
               :one-shot="!!job.OneShot"
-              :raw="job.Output"
+              :thread="thread"
+              :can-continue="!!job.CanContinue"
               :finished="job.Status !== 'running'"
               :output="rendered"
               :turns="conversation.turns"
               :disabled="
                 !online(node) ||
-                job.Status !== 'running' ||
+                (job.OneShot ? !job.CanContinue : job.Status !== 'running') ||
                 conversation.pending
               "
               v-model="conversation.draft"
@@ -990,7 +1046,8 @@ watch(
         <section class="details" v-if="job">
           <h2>Session details</h2>
           <p v-if="job.OneShot">
-            One-shot · {{ job.OneShot.Model || 'Default model' }}
+            {{ job.Tool === 'Hermes' ? 'One-shot' : 'Structured' }} ·
+            {{ job.OneShot.Model || 'Default model' }}
             {{ job.OneShot.Effort }}
           </p>
           <div

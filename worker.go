@@ -22,6 +22,7 @@ import (
 )
 
 type proc struct {
+	thread                    string
 	cpuOver, memOver, missing int
 	group                     *os.File
 	stopped                   string
@@ -84,6 +85,23 @@ func (a *agent) apply(c Command) {
 		}
 		return
 	}
+	var parent *proc
+	var thread string
+	if c.Action == "start" && c.Parent != "" {
+		for _, prev := range a.jobs {
+			if prev.ID == c.Parent {
+				next, ok := prev.followUp(c)
+				if !ok || !threadID.MatchString(prev.thread) {
+					return
+				}
+				parent, thread, c = prev, prev.thread, next
+				break
+			}
+		}
+		if parent == nil {
+			return
+		}
+	}
 	if c.Action != "start" || !valid.MatchString(c.ID) || !valid.MatchString(c.Profile) {
 		return
 	}
@@ -107,7 +125,7 @@ func (a *agent) apply(c Command) {
 	if len(a.jobs) >= 12 {
 		return
 	}
-	p := &proc{Session: &Session{OneShot: c.OneShot, Limits: c.Limits, ID: c.ID, Profile: c.Profile, Tool: c.Tool, Status: "failed"}, input: make(chan string, 128)}
+	p := &proc{Session: &Session{Parent: c.Parent, OneShot: c.OneShot, Limits: c.Limits, ID: c.ID, Profile: c.Profile, Tool: c.Tool, Status: "failed"}, input: make(chan string, 128)}
 	a.jobs = append(a.jobs, p)
 	if !c.Limits.validFor(a.mode) {
 		p.Output = []byte("Requested limits unavailable on this client.")
@@ -130,7 +148,7 @@ func (a *agent) apply(c Command) {
 		p.Output = []byte(err.Error())
 		return
 	}
-	args, err := taskArgs(c)
+	args, err := runArgs(c, thread)
 	if err != nil {
 		p.Output = []byte(err.Error())
 		return
@@ -158,6 +176,9 @@ func (a *agent) apply(c Command) {
 	p.Columns = 100
 	p.tty = tty
 	p.pid = cmd.Process.Pid
+	if parent != nil {
+		parent.CanContinue = false
+	}
 	p.Status = "running"
 	go func() {
 		for s := range p.input {
@@ -203,6 +224,10 @@ func (a *agent) apply(c Command) {
 		}
 		if p.stopped != "" {
 			p.Status = p.stopped
+		}
+		if p.Status == "exited" && c.TaskID == "" && usage.thread != "" && (thread == "" || thread == usage.thread) {
+			p.thread = usage.thread
+			p.CanContinue = true
 		}
 		p.CPU = 0
 		p.RSS = 0
@@ -473,7 +498,11 @@ func (a *agent) stream(ctx context.Context, url, key string, rep *Report) error 
 
 // Pass each prompt as a literal argument. Neither terminal keystrokes nor
 // shell interpolation are involved.
-func taskArgs(c Command) ([]string, error) {
+func taskArgs(c Command) ([]string, error) { return runArgs(c, "") }
+func runArgs(c Command, thread string) ([]string, error) {
+	if thread != "" && (!threadID.MatchString(thread) || c.OneShot == nil || c.TaskID != "" || (c.Tool != "Codex" && c.Tool != "Claude Code")) {
+		return nil, fmt.Errorf("invalid continuation")
+	}
 	if c.TaskID == "" && c.OneShot == nil {
 		return nil, nil
 	}
@@ -488,8 +517,14 @@ func taskArgs(c Command) ([]string, error) {
 	switch c.Tool {
 	case "Codex":
 		args = []string{"exec"}
+		if thread != "" {
+			args = append(args, "resume")
+		}
 	case "Claude Code":
 		args = []string{"--print"}
+		if thread != "" {
+			args = append(args, "--resume", thread)
+		}
 	case "Hermes":
 		args = []string{"chat", "--oneshot"}
 	default:
@@ -511,6 +546,9 @@ func taskArgs(c Command) ([]string, error) {
 	}
 	if c.Tool == "Hermes" {
 		return append(args, "--query", prompt), nil
+	}
+	if thread != "" && c.Tool == "Codex" {
+		return append(args, "--", thread, prompt), nil
 	}
 	return append(args, "--", prompt), nil
 }

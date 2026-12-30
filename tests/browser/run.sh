@@ -20,7 +20,16 @@ cat >"$tmp/codex" <<'FAKE'
 if [ "$1" = --version ]; then echo 'Codex 1.2.3';exit 0;fi
 if [ "$1" = login ] && [ "$2" = status ];then echo 'private status output';exit 0;fi
 if [ "$#" -eq 0 ];then echo 'Ready';read -r line;exit 0;fi
+thread=01912345-aaaa-4444-bbbb-123456789012
+if [ "$2" = resume ]; then
+  test "$3" = --json && test "$4" = -- && test "$5" = "$thread" && test "$6" = "Task:
+Explain why" || exit 1
+  echo '{"type":"thread.started","thread_id":"01912345-aaaa-4444-bbbb-123456789012"}'
+  echo '{"type":"item.completed","item":{"type":"agent_message","text":"The assertions passed."}}'
+  exit 0
+fi
 test "$1" = exec && test "$2" = --json || exit 1
+echo '{"type":"thread.started","thread_id":"01912345-aaaa-4444-bbbb-123456789012"}'
 echo '{"type":"item.completed","item":{"type":"command_execution","status":"completed","command":"go test ./...","aggregated_output":"ok"}}'
 printf '%s\n' '{"type":"item.completed","item":{"type":"agent_message","text":"## Review\n\n**All tests passed.**\n\n```diff\n-old\n+new\n```\n\n![remote](https://example.invalid/pixel)\n\n<script>bad()</script>"}}'
 echo '{"type":"turn.completed","usage":{"input_tokens":120,"output_tokens":34}}'

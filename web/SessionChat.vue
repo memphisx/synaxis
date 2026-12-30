@@ -5,7 +5,8 @@ import { runEvents } from './runEvents.js'
 const MessageText = defineAsyncComponent(() => import('./MessageText.vue'))
 const props = defineProps({
   oneShot: Boolean,
-  raw: String,
+  thread: Array,
+  canContinue: Boolean,
   finished: Boolean,
   tool: String,
   output: String,
@@ -19,7 +20,17 @@ const following = ref(true)
 
 const messages = computed(() => {
   if (props.oneShot && props.tool !== 'Hermes')
-    return runEvents(props.raw, props.tool, props.finished)
+    return props.thread.flatMap((turn, index) => {
+      const messages = []
+      if (!index && turn.parent)
+        messages.push({
+          label: 'Earlier turns',
+          text: 'Earlier output is no longer retained on this client.',
+        })
+      if (turn.prompt) messages.push({ mine: true, text: turn.prompt })
+      messages.push(...runEvents(turn.raw, props.tool, turn.finished))
+      return messages
+    })
   return chatMessages(props.turns, props.output)
 })
 function track() {
@@ -75,7 +86,7 @@ function enter(event) {
         </template>
       </article>
     </div>
-    <div class="composer" v-if="!oneShot">
+    <div class="composer" v-if="!oneShot || canContinue">
       <textarea
         v-model="draft"
         rows="2"
@@ -94,8 +105,14 @@ function enter(event) {
       />
     </div>
     <div v-if="oneShot" class="text-caption">
-      One-shot run · Terminal shows the raw output. Chat shows supported events
-      from the retained output window.
+      {{
+        canContinue
+          ? 'Follow-ups reuse this profile and workspace. Prompts are passed as CLI arguments.'
+          : finished
+            ? 'This turn is closed.'
+            : 'Waiting for the client to finish…'
+      }}
+      Terminal shows the selected turn only.
     </div>
     <div v-else class="text-caption q-mt-sm">
       Chat mirrors terminal output and may include echoed input. Use Terminal

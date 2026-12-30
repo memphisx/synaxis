@@ -48,6 +48,8 @@ type runUsage struct {
 }
 
 type Session struct {
+	Parent                    string      `json:",omitempty"`
+	CanContinue               bool        `json:",omitempty"`
 	Usage                     *runUsage   `json:",omitempty"`
 	Columns                   int         `json:",omitempty"`
 	Grouped                   bool        `json:",omitempty"`
@@ -97,7 +99,16 @@ type Node struct {
 	Sessions        []*Session
 	Seen            time.Time
 }
+
+func (s *Session) followUp(c Command) (Command, bool) {
+	if !s.CanContinue || s.Status != "exited" || s.OneShot == nil || (s.Tool != "Codex" && s.Tool != "Claude Code") || c.Parent != s.ID || c.TaskID != "" || !validInstruction(c.Input) {
+		return Command{}, false
+	}
+	return Command{Action: "start", Node: c.Node, ID: c.ID, Parent: s.ID, Input: c.Input, Tool: s.Tool, Profile: s.Profile, WorkDir: s.WorkDir, Limits: s.Limits, OneShot: s.OneShot}, true
+}
+
 type Command struct {
+	Parent                                 string `json:",omitempty"`
 	Adjustment                             adjustment
 	OneShot                                *runOptions `json:",omitempty"`
 	WorkDir                                string      `json:",omitempty"`
@@ -393,6 +404,19 @@ func hubWithBoard(admin string, keys map[string]string, h *history, b *board) ht
 			w.WriteHeader(http.StatusNoContent)
 			return
 		case "start":
+			if c.Parent != "" {
+				var ok bool
+				for _, s := range p.Sessions {
+					if s.ID == c.Parent {
+						c, ok = s.followUp(c)
+						break
+					}
+				}
+				if !ok || slices.ContainsFunc(p.queue, func(q Command) bool { return q.Parent == c.Parent }) {
+					http.Error(w, "Conversation unavailable or already continued", 409)
+					return
+				}
+			}
 			if c.OneShot != nil && (!p.CanRunOnce || !c.OneShot.valid(c.Tool) || !p.supportsTask(c.Tool) || (c.TaskID == "" && !validInstruction(c.Input))) {
 				http.Error(w, "Invalid or unsupported one-shot run", 400)
 				return

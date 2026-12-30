@@ -5,11 +5,13 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"regexp"
 )
 
 // Assemble bounded JSON lines independently of the rolling terminal replay.
 // A long line is discarded through its delimiter, including any JSON suffix.
 type usageReader struct {
+	thread string
 	line   []byte
 	skip   bool
 	totals runUsage
@@ -41,10 +43,15 @@ func (r *usageReader) read(tool string, data []byte, eof bool) {
 	}
 }
 
+var threadID = regexp.MustCompile(`^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$`)
+
 func (r *usageReader) event(tool string) {
 	var event struct {
-		Type  string
-		Usage struct {
+		Thread  string `json:"thread_id"`
+		Session string `json:"session_id"`
+		Subtype string
+		Type    string
+		Usage   struct {
 			Input  *int64 `json:"input_tokens"`
 			Output *int64 `json:"output_tokens"`
 			Cached *int64 `json:"cached_input_tokens"`
@@ -55,6 +62,14 @@ func (r *usageReader) event(tool string) {
 	}
 	if json.Unmarshal(r.line, &event) != nil {
 		return
+	}
+	if r.thread == "" {
+		if tool == "Codex" && event.Type == "thread.started" && threadID.MatchString(event.Thread) {
+			r.thread = event.Thread
+		}
+		if tool == "Claude Code" && ((event.Type == "system" && event.Subtype == "init") || event.Type == "result") && threadID.MatchString(event.Session) {
+			r.thread = event.Session
+		}
 	}
 	u := event.Usage
 	switch {
