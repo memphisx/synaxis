@@ -30,7 +30,7 @@ func TestSharedReplicas(t *testing.T) {
 	var replicas []*pool
 	var servers []*httptest.Server
 	for range 3 {
-		p, err := openPool(ctx, url, admin, admin, map[string]string{"desk": client, "peer": client + "-peer"}, map[string]string{"desk": client + "-mcp", "peer": client + "-peer-mcp"}, "", "")
+		p, err := openPool(ctx, url, admin, admin, map[string]string{"desk": client, "peer": client + "-peer"}, map[string]string{"desk": client + "-mcp", "peer": client + "-peer-mcp"}, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

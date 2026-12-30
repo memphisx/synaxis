@@ -1368,7 +1368,7 @@ watch(
           <q-toggle
             v-if="node.Pushover"
             v-model="watchNext"
-            label="Pushover on exit"
+            label="Notify on exit"
           />
           <div class="review">
             <small>REVIEW</small>
@@ -1710,11 +1710,11 @@ watch(
             <q-toggle
               v-if="node.Pushover && job.Status === 'running'"
               :model-value="alertState === 'watching'"
-              label="Pushover on exit"
+              label="Notify on exit"
               :disable="!online(node)"
               @update:model-value="send('watch')"
             />
-            <span v-else-if="alertState">Pushover · {{ alertState }}</span>
+            <span v-else-if="alertState">Exit alert · {{ alertState }}</span>
             <q-btn
               v-if="job.Status === 'running'"
               flat

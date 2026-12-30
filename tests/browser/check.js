@@ -951,10 +951,10 @@ try {
   assert.equal(await results.count(), 1)
   await results.first().click()
   const attempts = page.getByRole('list', {
-    name: 'Pushover delivery attempts',
+    name: 'Exit alert delivery attempts',
   })
   await attempts.getByText(/Retry scheduled/).waitFor()
-  await attempts.getByText(/Accepted by Pushover/).waitFor()
+  await attempts.getByText(/Accepted by provider/).waitFor()
   await results.first().click()
   await click('Clear delivery filter')
   await page.unroute(historyURL)

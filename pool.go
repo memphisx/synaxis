@@ -51,11 +51,11 @@ type pool struct {
 	admin             string
 	keys, mcp         map[string]string
 	box               cipher.AEAD
-	push              *pushover
+	push              *alertSender
 	updates, commands wakeup
 }
 
-func openPool(ctx context.Context, url, admin, cacheKey string, keys, mcp map[string]string, token, user string) (*pool, error) {
+func openPool(ctx context.Context, url, admin, cacheKey string, keys, mcp map[string]string, sender *alertSender) (*pool, error) {
 	db, err := sql.Open("postgres", url)
 	if err != nil {
 		return nil, err
@@ -83,9 +83,7 @@ func openPool(ctx context.Context, url, admin, cacheKey string, keys, mcp map[st
 		return nil, err
 	}
 	p := &pool{db: db, admin: admin, keys: keys, mcp: mcp, box: box}
-	if token != "" {
-		p.push = newPushover(token, user)
-	}
+	p.push = sender
 	go p.listen(ctx, url)
 	go p.maintain(ctx)
 	return p, nil
@@ -436,7 +434,7 @@ func (p *pool) maintain(ctx context.Context) {
 	}
 }
 
-func (p *pool) deliver(ctx context.Context, now time.Time, sender *pushover) {
+func (p *pool) deliver(ctx context.Context, now time.Time, sender *alertSender) {
 	var name string
 	var next record
 	lease := now.Add(30 * time.Second)

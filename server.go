@@ -611,7 +611,7 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 			return
 		}
 		if (c.Watch || c.Action == "watch") && !h.enabled {
-			http.Error(w, "Pushover is not configured", 409)
+			http.Error(w, "Exit notifications are not configured", 409)
 			return
 		}
 		switch c.Action {
@@ -869,6 +869,10 @@ func serve(listen string) {
 	if (token == "") != (user == "") {
 		log.Fatal("set both SYNAXIS_PUSHOVER_TOKEN and SYNAXIS_PUSHOVER_USER")
 	}
+	sender, err := exitSender(token, user, mustSetting("SYNAXIS_EXIT_WEBHOOK"))
+	if err != nil {
+		log.Fatal(err)
+	}
 	mcpKeys := map[string]string{}
 	if config := mustSetting("SYNAXIS_MCP_KEYS"); config != "" {
 		for _, entry := range strings.Split(config, ",") {
@@ -886,9 +890,9 @@ func serve(listen string) {
 	}
 	var runHook hookRun
 	build := func(ctx context.Context, h *history, b *board) *http.ServeMux {
-		if token != "" {
+		if sender != nil {
 			h.enabled = true
-			go h.dispatch(ctx, newPushover(token, user))
+			go h.dispatch(ctx, sender)
 		}
 		routes := http.NewServeMux()
 		b.register(routes, admin)
@@ -910,7 +914,7 @@ func serve(listen string) {
 		if len(cacheKey) < 24 {
 			log.Fatal("PostgreSQL replicas need the same SYNAXIS_CLUSTER_KEY (24+ characters)")
 		}
-		pool, err := openPool(context.Background(), url, admin, cacheKey, keys, mcpKeys, token, user)
+		pool, err := openPool(context.Background(), url, admin, cacheKey, keys, mcpKeys, sender)
 		if err != nil {
 			log.Fatal("Cannot initialize shared control plane. Check database availability and schema version.")
 		}

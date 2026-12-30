@@ -29,7 +29,7 @@ func TestTerminalLoad(t *testing.T) {
 	const admin = "load-test-admin-123456789"
 	const key = "load-test-worker-123456789"
 	dial := func(path string) *websocket.Conn {
-		p, err := openPool(ctx, dsn, admin, admin, map[string]string{"desk": key}, nil, "", "")
+		p, err := openPool(ctx, dsn, admin, admin, map[string]string{"desk": key}, nil, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

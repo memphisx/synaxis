@@ -20,21 +20,37 @@ type alertAttempt struct {
 	Outcome string
 }
 
-type pushover struct {
+type alertSender struct {
 	token, user, endpoint string
 	client                *http.Client
 }
 
-func newPushover(token, user string) *pushover {
-	return &pushover{token, user, "https://api.pushover.net/1/messages.json", &http.Client{
+func newPushover(token, user string) *alertSender {
+	return &alertSender{token, user, "https://api.pushover.net/1/messages.json", &http.Client{
 		Timeout:       10 * time.Second,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}}
 }
 
+func exitSender(token, user, hook string) (*alertSender, error) {
+	if hook == "" {
+		if token == "" {
+			return nil, nil
+		}
+		return newPushover(token, user), nil
+	}
+	u, err := url.Parse(hook)
+	if token != "" || user != "" || err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Fragment != "" {
+		return nil, fmt.Errorf("configure one exit channel using Pushover or a valid HTTPS SYNAXIS_EXIT_WEBHOOK without user info or fragment")
+	}
+	p := newPushover("", "")
+	p.endpoint = hook
+	return p, nil
+}
+
 // Use a fixed set of labels so the provider never receives arbitrary terminal
 // text, process errors, profile names, or user input.
-func (p *pushover) send(ctx context.Context, name string, r record) (accepted, retry bool) {
+func (p *alertSender) send(ctx context.Context, name string, r record) (accepted, retry bool) {
 	tool := r.Tool
 	if binaries[tool] == "" {
 		tool = "Session"
@@ -52,16 +68,27 @@ func (p *pushover) send(ctx context.Context, name string, r record) (accepted, r
 	}
 	msg := fmt.Sprintf("%s %s on %s %s.", tool, r.ID[max(0, len(r.ID)-8):], name, outcome)
 	form := url.Values{"token": {p.token}, "user": {p.user}, "title": {"Synaxis"}, "message": {msg}}
-	req, err := http.NewRequestWithContext(ctx, "POST", p.endpoint, strings.NewReader(form.Encode()))
+	body, content := form.Encode(), "application/x-www-form-urlencoded"
+	if p.token == "" {
+		data, err := json.Marshal(map[string]string{"event": "session.exit", "client": name, "session": r.ID, "tool": tool, "outcome": outcome})
+		if err != nil {
+			return false, false
+		}
+		body, content = string(data), "application/json"
+	}
+	req, err := http.NewRequestWithContext(ctx, "POST", p.endpoint, strings.NewReader(body))
 	if err != nil {
 		return false, false
 	}
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Content-Type", content)
 	res, err := p.client.Do(req)
 	if err != nil {
 		return false, true
 	}
 	defer res.Body.Close()
+	if p.token == "" {
+		return res.StatusCode >= 200 && res.StatusCode < 300, res.StatusCode == 429 || res.StatusCode >= 500
+	}
 	if res.StatusCode != 200 {
 		return false, res.StatusCode >= 500
 	}
@@ -93,7 +120,7 @@ func (h *history) watch(name, id string, enable bool) error {
 
 // A single dispatcher drains persisted alerts. Only state transitions hold
 // the hub lock. The provider call runs outside it.
-func (h *history) dispatch(ctx context.Context, p *pushover) {
+func (h *history) dispatch(ctx context.Context, p *alertSender) {
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 	for {
@@ -106,7 +133,7 @@ func (h *history) dispatch(ctx context.Context, p *pushover) {
 	}
 }
 
-func (h *history) deliverOne(ctx context.Context, p *pushover, now time.Time) {
+func (h *history) deliverOne(ctx context.Context, p *alertSender, now time.Time) {
 	h.mu.Lock()
 	var name string
 	var next record
@@ -145,7 +172,7 @@ func (h *history) finishAlert(name string, next record, ok, retry bool) {
 			r.RetryAt = &at
 		default:
 			r.Alert = "failed"
-			log.Printf("Pushover failed for %s session %s", name, r.ID)
+			log.Printf("Exit notification failed for %s session %s", name, r.ID)
 		}
 		var entries []alertAttempt
 		if r.AlertLog != nil {

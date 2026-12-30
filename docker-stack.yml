@@ -14,6 +14,7 @@ services:
       SYNAXIS_MCP_KEYS: ${SYNAXIS_MCP_KEYS:-}
       SYNAXIS_PUSHOVER_TOKEN: ${SYNAXIS_PUSHOVER_TOKEN:-}
       SYNAXIS_PUSHOVER_USER: ${SYNAXIS_PUSHOVER_USER:-}
+      SYNAXIS_EXIT_WEBHOOK: ${SYNAXIS_EXIT_WEBHOOK:-}
     secrets:
       - synaxis_cluster_key
       - synaxis_clients

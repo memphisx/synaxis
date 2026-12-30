@@ -156,3 +156,33 @@ func TestDeliveryFailureLimits(t *testing.T) {
 		})
 	}
 }
+
+func TestExitWebhook(t *testing.T) {
+	for _, u := range []string{"http://example.com", "https://user:pass@example.com", "https:///x", "https://host/#abc"} {
+		if _, err := exitSender("", "", u); err == nil {
+			t.Fatal("invalid URL accepted")
+		}
+	}
+	if _, err := exitSender("token", "user", "https://example.com"); err == nil {
+		t.Fatal("ambiguous routing")
+	}
+	for _, code := range []int{204, 307, 400, 429, 500} {
+		srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var msg map[string]string
+			if r.Method != "POST" || r.Header.Get("Content-Type") != "application/json" || json.NewDecoder(r.Body).Decode(&msg) != nil || len(msg) != 5 || msg["client"] != "desk" || msg["session"] != "abc" || msg["outcome"] != "stopped with an error" || msg["tool"] != "Session" || msg["event"] != "session.exit" {
+				t.Error("unexpected webhook payload")
+			}
+			w.WriteHeader(code)
+		}))
+		p, err := exitSender("", "", srv.URL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.client.Transport = srv.Client().Transport
+		ok, retry := p.send(context.Background(), "desk", record{ID: "abc", Tool: "private", Status: "private error"})
+		srv.Close()
+		if ok != (code == 204) || retry != (code == 429 || code == 500) {
+			t.Fatal(code, ok, retry)
+		}
+	}
+}

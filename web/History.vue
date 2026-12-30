@@ -30,7 +30,7 @@ const states = {
 }
 const outcomes = {
   retry: 'Retry scheduled',
-  sent: 'Accepted by Pushover',
+  sent: 'Accepted by provider',
   failed: 'Delivery failed',
 }
 watch(
@@ -180,7 +180,7 @@ function canRepeat(row) {
     <div
       class="row items-center q-gutter-xs q-mb-md"
       role="group"
-      aria-label="Pushover delivery"
+      aria-label="Exit alert delivery"
       v-if="!error && (delivery || matching.some((row) => row.Alert))"
     >
       <small>PUSHOVER</small>
@@ -255,14 +255,17 @@ function canRepeat(row) {
           <p v-if="r.Usage">{{ usageSummary([r]).text }}</p>
           <p v-if="r.WorkDir">{{ r.WorkDir }}</p>
           <p>
-            Requested limits · {{ describeLimits(r.Limits) }}<br />Pushover ·
+            Requested limits · {{ describeLimits(r.Limits) }}<br />Exit alert ·
             {{ states[r.Alert] || r.Alert || 'Off' }}
             <span v-if="r.Attempts">
               · {{ r.Attempts }}
               {{ r.Attempts === 1 ? 'attempt' : 'attempts' }}</span
             >
           </p>
-          <ol v-if="r.AlertLog?.length" aria-label="Pushover delivery attempts">
+          <ol
+            v-if="r.AlertLog?.length"
+            aria-label="Exit alert delivery attempts"
+          >
             <li
               v-for="attempt in r.AlertLog"
               :key="attempt.Number"

@@ -163,7 +163,7 @@ When multiple events of the same type arrive together, the dashboard shows one p
 
 In **Settings**, choose dashboard pop-ups separately from background notifications. Enable **Background notifications** to select event types for this device. Connectivity, session exits and budget warnings are opt-in for new browsers. Turning off background notifications preserves the individual switches. Background notices require permission and a connected hidden tab on HTTPS or localhost. They omit names, costs and session content.
 
-**Settings** saves the theme, session view and dashboard notification preferences in this browser. You can enable Pushover by default for new manual launches when the server supports it. Existing watches stay unchanged.
+**Settings** saves the theme, session view and dashboard notification preferences in this browser. You can enable exit alerts by default for new manual launches when the server supports it. Existing watches stay unchanged.
 
 Overview shows running sessions across online clients and two-minute usage charts for the fleet. Quiet alerts appear first. Session memory sums the reported resident memory of those running sessions. Choose a session to inspect it, or choose a client to open its launch controls. Select a tool, name a profile and start a session. Click the terminal to type. Stop forcibly terminates the process group. Prefer exiting normally to save work. Ctrl-C stops the foreground client. Run `kill "$server_pid"` to stop the server.
 
@@ -522,16 +522,26 @@ Set **Maintenance starts** and **Maintenance ends** in the browser’s local tim
 
 If the configured probe fails, the client exits. A failed kernel-limited launch never falls back to a watchdog or an unrestricted process. To exercise the probe in tests, set `SYNAXIS_TEST_CGROUP_ROOT` to a writable delegated subtree and run `go test -run TestDelegatedGroup -v` on Linux.
 
-## Optional Pushover alerts
+## Optional exit alerts
+
+Choose one delivery channel across all replicas. To send HTTPS webhooks, set `SYNAXIS_EXIT_WEBHOOK` to the destination URL and leave the Pushover settings empty. For a mounted secret use `SYNAXIS_EXIT_WEBHOOK_FILE` in the server environment. Keep the URL private. Redirects are disabled. The server posts JSON like this example.
+
+```json
+{"event":"session.exit","client":"desk","session":"example-id","tool":"Codex","outcome":"exited"}
+```
+
+The webhook receives the full session ID. Deduplicate by client and session. Return a 2xx status to acknowledge delivery. HTTP 429 and 5xx responses are retried. Pending deliveries use the currently configured channel.
+
+### Pushover
 
 Set both variables on the control plane or in its Compose `.env` and recreate the service with `docker compose up -d --wait`.
 
 - `SYNAXIS_PUSHOVER_TOKEN` is the API token for your [Pushover application](https://pushover.net/apps/build).
 - `SYNAXIS_PUSHOVER_USER` is the destination user or group key. See the [message API](https://pushover.net/api) for account setup.
 
-Leave both empty to disable external delivery. The dashboard still shows local notifications. With delivery enabled, select **Pushover on exit** before starting a session, or toggle it next to the running session. The initial browser preference is off. The control plane sends alerts even when the browser is closed. It requires outbound HTTPS to api.pushover.net. Alerts include the client name, harness, short session ID and a general outcome. They exclude profile names, raw errors and terminal content.
+Leave all channel settings empty to disable external delivery. The dashboard still shows local notifications. With delivery enabled, select **Notify on exit** before starting a session, or toggle it next to the running session. The initial browser preference is off. The control plane sends alerts even when the browser is closed. Pushover requires outbound HTTPS to api.pushover.net. Pushover alerts include the client name, harness, short session ID and a general outcome. They exclude profile names, raw errors and terminal content.
 
-A watch triggers on observed exit, failed launch, forced stop or interruption. An offline client alone does not trigger it. In **History**, filter by Watching, Pending, Accepted or Failed. Counts follow the current session filters. Expand a session to see when each recorded attempt finished and whether the server scheduled a retry, Pushover accepted the message or delivery failed. Acceptance does not confirm that a device displayed the alert. Older records can have an attempt count without timestamps. History refreshes every ten seconds while a retained delivery is pending and the page is connected. The server retries network or server failures twice, after 10 and 20 seconds. Pending alerts resume on restart while retained in history. If the provider accepted a request but the response or local status update was lost, a retry may produce a duplicate. Re-enabling delivery sends pending alerts to the currently configured recipient.
+A watch triggers on observed exit, failed launch, forced stop or interruption. An offline client alone does not trigger it. In **History**, filter by Watching, Pending, Accepted or Failed. Counts follow the current session filters. Expand a session to see when each recorded attempt finished and whether the server scheduled a retry, the provider accepted the message or delivery failed. Acceptance does not confirm that a device displayed the alert. Older records can have an attempt count without timestamps. History refreshes every ten seconds while a retained delivery is pending and the page is connected. The server retries network or server failures twice, after 10 and 20 seconds. Pending alerts resume on restart while retained in history. If the provider accepted a request but the response or local status update was lost, a retry may produce a duplicate. Re-enabling delivery sends pending alerts to the currently configured recipient.
 
 ## Analytics
 

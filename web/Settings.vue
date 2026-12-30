@@ -110,7 +110,7 @@ async function background(enabled) {
         />
         <p>
           Uses this device’s local time every day. Muted pop-ups and background
-          notifications are skipped. Inbox and Pushover stay active.
+          notifications are skipped. Inbox and server alerts stay active.
         </p>
       </template>
       <small>PUSHOVER</small>
@@ -123,7 +123,7 @@ async function background(enabled) {
         {{
           pushover
             ? 'Review the exit alert toggle before starting a session. Existing watches stay unchanged.'
-            : 'Configure Pushover on the control plane to enable exit alerts.'
+            : 'Configure Pushover or an exit webhook on the control plane to enable exit alerts.'
         }}
       </p>
     </section>
