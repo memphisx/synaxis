@@ -290,6 +290,8 @@ try {
   }
   await click('Create workflow')
   await page.getByText('Release pilot · Active').waitFor()
+  const overview = page.getByRole('region', { name: 'Workflow operations' })
+  await overview.getByText(/Waiting for stage 1 · Atlas/).waitFor()
   await page.getByText(/Launch defaults · Reviewer/).waitFor()
   await click('Approve')
   await click('Configure run')
@@ -337,6 +339,18 @@ try {
   await click('Approve')
   await click('Configure run')
   await runStage('independent-review', 'Verified published commit')
+  await overview.getByText(/of 2 linked runs/).waitFor()
+  await overview.getByText(/Workflow decisions/).click()
+  await overview.getByText(/Stage 1 · Atlas · approve/).waitFor()
+  await overview.locator('summary').first().click()
+  await overview.getByText(/Ready to review/).waitFor()
+  await page.setViewportSize({ width: 390, height: 844 })
+  assert.ok(
+    await overview.evaluate(
+      (el) => el.scrollWidth <= el.clientWidth && el.clientWidth <= innerWidth,
+    ),
+  )
+  await page.setViewportSize({ width: 1440, height: 1000 })
   await page.getByLabel('Summary to share with requester').fill('Reviewed')
   await click('Publish result')
   await nav('Projects')

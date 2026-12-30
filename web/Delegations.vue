@@ -3,11 +3,14 @@ import { ref, computed, watch, nextTick } from 'vue'
 import { preferences, backgroundAlert } from './preferences.js'
 import PermissionCard from './PermissionCard.vue'
 import Projects from './Projects.vue'
+import WorkflowOperations from './WorkflowOperations.vue'
 import Factory from './Factory.vue'
 import WorkspaceGit from './WorkspaceGit.vue'
 import { inboxItems } from './inbox.js'
 import { Notify } from 'quasar'
 const props = defineProps({
+  rows: Array,
+  historyError: String,
   page: String,
   api: Function,
   operatorKey: String,
@@ -510,6 +513,13 @@ async function change(Action, ID, SessionID) {
       @create="createWorkflow"
       @control="change"
       @select="selectedFlow = $event"
+    />
+    <WorkflowOperations
+      v-if="page === 'Factory' && flow"
+      :key="flow.ID"
+      :flow="flow"
+      :rows="historyError ? [] : rows"
+      :error="historyError"
     />
     <div class="assign">
       <q-input dense outlined v-model="search" label="Search" />

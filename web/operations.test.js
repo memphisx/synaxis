@@ -1,0 +1,59 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { operations } from './operations.js'
+
+const first = {
+  To: 'Atlas',
+  SessionID: 'same',
+  Status: 'completed',
+  Workflow: { Number: 1 },
+  Decisions: [{ Action: 'approve', At: '2026-01-01' }],
+}
+const other = {
+  ...first,
+  To: 'Zephyr',
+  Status: 'running',
+  Decisions: [{ Action: 'approve', At: '2026-01-02' }],
+}
+const last = { To: 'Atlas', Status: 'blocked', Workflow: { Number: 2 } }
+const flow = { tasks: [last, first, other] }
+const row = {
+  client: 'Atlas',
+  ID: 'same',
+  FirstSeen: '2026-01-01T00:00:00Z',
+  Ended: '2026-01-01T00:01:05Z',
+  Usage: { USD: 0.25 },
+}
+
+test('parallel stages identify remaining blockers and order decisions', () => {
+  const { stages, events, usage, linked } = operations(flow, [row], 0)
+  assert.deepEqual(
+    stages.map(([n]) => n),
+    [1, 2],
+  )
+  assert.equal(stages[1][1][0].state, 'Waiting for stage 1 · Zephyr')
+  assert.deepEqual(
+    events.map((e) => e.client),
+    ['Zephyr', 'Atlas'],
+  )
+  assert.equal(stages[0][1][0].duration, '1m 5s')
+  assert.equal(stages[0][1][1].row, undefined)
+  assert.equal(usage.priced, 1)
+  assert.equal(linked, 2)
+})
+test('offline runs stop counting time and missing prices stay unknown', () => {
+  const live = {
+    ...row,
+    client: 'Zephyr',
+    Ended: null,
+    status: 'running',
+    Usage: { Input: 12 },
+  }
+  const run = () => operations(flow, [live], Date.parse(row.Ended))
+  assert.equal(run().stages[0][1][1].duration, '1m 5s')
+  live.status = 'unconfirmed'
+  const entry = run().stages[0][1][1]
+  assert.equal(entry.duration, '')
+  assert.match(entry.state, /offline/)
+  assert.equal(run().usage.priced, 0)
+})

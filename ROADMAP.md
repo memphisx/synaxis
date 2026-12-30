@@ -90,7 +90,8 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [ ] Visual workflow editor with dependencies, conditions, loops, retries, dynamic tasks, context transfer and checkpoints.
 - [x] YAML plan import and export, duplication, reordering and built-in templates for development, review, maintenance and release preparation.
 - [ ] Schedules and webhook triggers.
-- [ ] Operations view with live graph, stages, owners, blockers, deliverables, decisions, runtime, costs, errors and summaries.
+- [x] Live operations view with parallel stages, owners, blockers, results, decisions, observed runtime and reported usage for linked sessions.
+- [ ] Preserve previous attempts across retries, link run errors and add workflow summaries.
 
 ### Notifications and intelligence
 - [ ] Priority, routing, quiet hours, grouping, actions, retries and delivery history. Web Push, webhooks and optional messaging integrations.

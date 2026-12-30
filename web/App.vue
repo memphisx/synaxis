@@ -321,7 +321,9 @@ const attention = computed(() =>
         .map((s) => ({ client: n.Name, session: s })),
     ),
 )
-const expanded = computed(() => ['History', 'Analytics'].includes(page.value)),
+const expanded = computed(() =>
+    ['History', 'Analytics', 'Factory'].includes(page.value),
+  ),
   history = ref({}),
   historyError = ref('')
 const rows = computed(() =>
@@ -1382,6 +1384,8 @@ watch(
         :api="api"
         @navigate="navigate"
         ref="delegations"
+        :rows="rows"
+        :history-error="historyError"
         :operator-key="key"
         :connected="connected"
         :nodes="nodes"

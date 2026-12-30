@@ -315,6 +315,10 @@ Projects are shared operator metadata in `.projects.json` or PostgreSQL. Avoid c
 
 ## Factory workflows
 
+Select a workflow to see **Operations**. Tasks in each stage can run in parallel. A waiting stage names the earliest unfinished stage and its outstanding clients. Expand a task to see its instruction, linked run, shared result and published revision. Expand **Workflow decisions** for operator actions in reverse chronological order.
+
+Runtime starts when the server first observed the linked session. An offline run with no confirmed end shows no duration. Usage covers currently linked sessions in retained history. Reopening a task unlinks its previous run. Check the priced run count before relying on totals, as some providers omit costs and some tasks complete through MCP without a linked session.
+
 Open **Factory** and choose **New workflow**. Choose a built-in template or draft a custom plan. Move tasks up or down to swap assignments and instructions while keeping stage numbers in place. Assign each instruction to an MCP-enabled client. Mark parallel steps to give them the same stage number. A workflow contains 2–12 tasks and each instruction is limited to 4096 UTF-8 bytes.
 
 1. Create the plan. First-stage tasks await operator approval. Later stages stay blocked.
