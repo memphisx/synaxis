@@ -1,4 +1,5 @@
 <script setup>
+import TranscriptDialog from './TranscriptDialog.vue'
 import SessionLabel from './SessionLabel.vue'
 import { usageSummary } from './usage.js'
 import { computed, ref, watch } from 'vue'
@@ -102,6 +103,7 @@ function canRepeat(row) {
   <section class="history">
     <div class="row items-center justify-between">
       <h1>Session history</h1>
+      <TranscriptDialog />
       <small>{{ filtered.length }} MATCHES</small>
       <q-btn
         dense

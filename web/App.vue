@@ -1,4 +1,16 @@
 <script setup>
+import { onUnmounted } from 'vue'
+import { snapshots } from './transcripts.js'
+function expireSnapshots() {
+  try {
+    snapshots(localStorage)
+  } catch {
+    // Dashboard access does not require local storage.
+  }
+}
+expireSnapshots()
+const expiryTimer = setInterval(expireSnapshots, 60000)
+onUnmounted(() => clearInterval(expiryTimer))
 import { withinRoot, projectPresets } from './workspaces.js'
 import CommandPalette from './CommandPalette.vue'
 import Dictation from './Dictation.vue'

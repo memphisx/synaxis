@@ -1,4 +1,5 @@
 <script setup>
+import TranscriptDialog from './TranscriptDialog.vue'
 import ChangePreview from './ChangePreview.vue'
 import Dictation from './Dictation.vue'
 import PromptFile from './PromptFile.vue'
@@ -124,6 +125,10 @@ function enter(event) {
         :disable="!visible.length"
         :label="query.trim() ? 'Export matches' : 'Export chat'"
         @click="download"
+      />
+      <TranscriptDialog
+        v-if="visible.length"
+        :source="() => chatExport(visible, tool)"
       />
     </div>
     <div v-if="retryLabel && thread.at(-1)?.prompt" class="q-mt-sm">

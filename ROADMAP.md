@@ -66,7 +66,8 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [ ] Repository cloning, branch management, review and pull requests.
 
 ### Durable conversations
-- [ ] Opt-in transcript storage with retention, encryption, redaction, export, deletion and search. Include structured events, provider IDs, approvals and optional terminal recording.
+- [x] Opt-in encrypted chat snapshots in browser storage with manual redaction, expiry, export, deletion and line search.
+- [ ] Durable structured transcript storage including provider IDs, approvals and optional terminal recording.
 - [x] Shared titles, tags, pins and archiving in session history.
 - [x] Optional encrypted client recovery for completed structured turns across restarts.
 - [ ] Recover interrupted work, duplicate or fork and group sessions.

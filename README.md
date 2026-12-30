@@ -225,6 +225,10 @@ On an updated client, choose **Structured chat** in New session. Older Hermes ve
 
 Use **Find in chat** to filter retained messages and tool output. **Export chat** downloads plain text, including tool details and prompts that may be sensitive. With a filter applied, **Export matches** includes only the matching messages. **Reuse prompt** fills an empty draft. **Edit as new** prepares a separate launch for review without sending it.
 
+**Save snapshot** copies the visible chat export into an editable preview. Review it and remove sensitive content manually. The browser encrypts up to 256 KiB with a separate passphrase and stores the snapshot locally for 1, 7 or 30 days. This requires HTTPS or localhost. Open **History → Local snapshots** on the same browser and origin to unlock, search lines, export visible text or delete a snapshot. Exported files are plaintext and outside retention controls.
+
+These copies stay on the device across operator sign-outs. People sharing the same browser profile can see expiry dates and delete copies. The dashboard checks expiry at startup, periodically while running and on access. A closed dashboard cannot clean up storage until reopened. Clearing site data deletes all snapshots. There is no passphrase recovery or automatic transcript recording.
+
 Chat renders supported records from the retained terminal window. Unsupported events, partial records and records larger than that window may be absent. Switch to Terminal to inspect raw output. Reported usage is per run and is not a billing ledger. Dashboard-launched delegated tasks can also opt into these output options.
 
 When Claude Code advertises partial messages, Chat displays text as it arrives and replaces the preview with the complete response. Claude edit and write requests are proposals. Check the tool result and Git diff before assuming a change applied. Codex file events show each reported path and any supplied patch. Switch to Terminal for the raw stream.

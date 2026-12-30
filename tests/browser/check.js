@@ -166,6 +166,13 @@ try {
     await readFile(await file.path(), 'utf8'),
     '[You]\nReview the tests\n',
   )
+  await click('Save snapshot')
+  await page
+    .getByLabel('Review and remove sensitive text')
+    .fill('Browser fixture redacted')
+  await page.getByLabel('Snapshot passphrase').fill('browser fixture only')
+  await click('Encrypt and save')
+  await page.getByText(/Encrypted snapshot saved/).waitFor()
   await click('Reuse prompt')
   assert.equal(
     await page.getByLabel('Message the session').inputValue(),
@@ -774,6 +781,16 @@ try {
     await route.fulfill({ response, json })
   })
   await nav('History')
+  await click('Local snapshots')
+  await page.getByLabel('Snapshot passphrase').fill('browser fixture only')
+  await click('Unlock snapshot')
+  await page.getByText('Browser fixture redacted').waitFor()
+  await page.getByLabel('Find lines').fill('missing')
+  await page.getByText('No matching lines.').waitFor()
+  await click('Delete snapshot')
+  await click('Confirm permanent deletion')
+  await page.getByText('No saved snapshots in this browser.').waitFor()
+  await click('Close snapshots')
   await click('Refresh history')
   await click('Accepted · 1')
   const results = page.locator('.history > details > summary')
