@@ -71,7 +71,8 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 ### Notifications and intelligence
 - [ ] Priority, routing, quiet hours, grouping, actions, retries and delivery history. Web Push, webhooks and optional messaging integrations.
 - [ ] Reporting agents for updates, decisions, changes, problems, next steps and daily digests.
-- [ ] Group usage by provider, model, profile, project and workflow. Period reports, spending alerts, estimates and quota visibility.
+- [x] Retained usage reports by harness, model, client, profile, workspace, workflow and calendar period with JSON export.
+- [ ] Project costs, spending alerts, estimates and quota visibility.
 
 ### Dashboard
 - [ ] Global search and command palette, shortcuts, layout preferences, split views, fullscreen sessions and saved dashboards.

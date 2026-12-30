@@ -261,7 +261,7 @@ async function configure(name, id) {
   await nextTick()
   panel.value?.scrollIntoView()
 }
-defineExpose({ configure, pending })
+defineExpose({ configure, pending, tasks })
 async function supervise() {
   busy.value = true
   try {

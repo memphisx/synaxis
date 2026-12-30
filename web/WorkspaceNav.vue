@@ -10,6 +10,7 @@ export const links = [
   ['Supervision', 'security', '#7153c8'],
   ['Profiles', 'security', '#4981bb'],
   ['Settings', 'tiles', '#718798'],
+  ['Analytics', 'tiles', '#287fc2'],
   ['History', 'clock', '#5583be'],
 ]
 </script>

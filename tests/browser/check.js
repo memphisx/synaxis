@@ -161,6 +161,18 @@ try {
   await click('Cancel remaining work')
   await click('Confirm cancellation')
   await page.getByText(/Review component · Active/).waitFor({ state: 'hidden' })
+  await nav('Analytics')
+  await page
+    .locator('.analytics article')
+    .filter({ hasText: 'Hermes' })
+    .getByText(/0.0500 USD estimated/)
+    .waitFor()
+  await page.getByLabel('Group by').click()
+  await page.getByRole('option', { name: 'Client', exact: true }).click()
+  await page
+    .locator('.analytics article')
+    .getByText('Atlas', { exact: true })
+    .waitFor()
   await page.setViewportSize({ width: 375, height: 810 })
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= 375))
   await page.locator('.more').click()

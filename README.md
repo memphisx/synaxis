@@ -328,6 +328,10 @@ Leave both empty to disable external delivery. The dashboard still shows local n
 
 A watch triggers on observed exit, failed launch, forced stop or interruption. An offline client alone does not trigger it. History shows watching, pending, sent or failed. Sent means the provider accepted the message. The server retries network or server failures twice, after 10 and 20 seconds. Pending alerts resume on restart while retained in history. If the provider accepted a request but the response or local status update was lost, a retry may produce a duplicate. Re-enabling delivery sends pending alerts to the currently configured recipient.
 
+## Analytics
+
+Group retained runs by harness, client, requested model, profile, workspace, workflow or local day and month. Select inclusive dates and export the summary as JSON. The dashboard separates estimated USD from provider-reported costs and counts missing reports. Workflow links depend on the current task board. Older attempts can lose that association. The model field records the requested override, which may differ from what a provider used. The dashboard does not infer model prices.
+
 ## Session history
 
 Open **History** to filter by client, time range, tool, profile, workspace, status or session ID. Expand a row for the timeline. View a retained session or prepare a fresh launch using its recorded settings. Older records may lack the working directory. The server keeps the latest 250 session records per client. It saves the session ID, tool, profile name, explicitly selected working directory, status and observation times, plus requested limits, alert state and retry metadata. It also stores optional monitoring settings and interval aggregates. It excludes terminal input, output, credentials and individual resource samples. Use profile names that are safe to display. The operator can also read these records through `GET /history` with the same bearer key as `/api`.

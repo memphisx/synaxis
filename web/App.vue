@@ -4,6 +4,7 @@ import { Notify } from 'quasar'
 import { Terminal } from '@xterm/xterm'
 import Settings from './Settings.vue'
 import { preferences, syncAppearance, backgroundAlert } from './preferences.js'
+import Analytics from './Analytics.vue'
 import SessionHistory from './History.vue'
 import LimitEditor from './LimitEditor.vue'
 import SessionUsage from './SessionUsage.vue'
@@ -245,7 +246,7 @@ const attention = computed(() =>
         .map((s) => ({ client: n.Name, session: s })),
     ),
 )
-const expanded = computed(() => page.value === 'History'),
+const expanded = computed(() => ['History', 'Analytics'].includes(page.value)),
   history = ref({}),
   historyError = ref('')
 const rows = computed(() =>
@@ -1174,8 +1175,14 @@ watch(
         :nodes="nodes"
         @inspect="inspectTask"
       />
+      <Analytics
+        v-if="page === 'Analytics'"
+        :rows="rows"
+        :tasks="delegations?.tasks || []"
+        :error="historyError"
+      />
       <SessionHistory
-        v-if="expanded"
+        v-if="page === 'History'"
         :rows="rows"
         :connected="connected"
         :nodes="nodes"
