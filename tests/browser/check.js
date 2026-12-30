@@ -308,6 +308,11 @@ try {
     .getByLabel('Summary to share with requester')
     .fill('Ready to review')
   await click('Inspect Git')
+  await click('Show committed stage diff')
+  await page
+    .locator('.patch')
+    .getByText('+committed stage', { exact: true })
+    .waitFor()
   await click('Publish with commit')
   await page.getByText(/Published commit · synaxis\/implementation/).waitFor()
   await click('Approve')

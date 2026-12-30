@@ -296,8 +296,14 @@ func (b *board) reserve(c *Command) error {
 			continue
 		}
 		if c.SourceTask != "" {
-			c.BaseCommit = stageBase(rows, *c)
-			if c.BaseCommit == "" {
+			base := stageBase(rows, *c)
+			if base == "" || c.BaseCommit != "" && c.BaseCommit != base {
+				return errors.New("invalid source stage")
+			}
+			c.BaseCommit = base
+		}
+		if c.BaseCommit != "" {
+			if t.Workflow == nil || !commitID.MatchString(c.BaseCommit) || c.WorkDir == "" {
 				return errors.New("invalid source stage")
 			}
 			rows[i].BaseCommit = c.BaseCommit

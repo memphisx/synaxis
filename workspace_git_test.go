@@ -118,6 +118,15 @@ func TestWorkspaceGit(t *testing.T) {
 	write("test.txt", "two\n")
 	git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-am", "two")
 	published := git("rev-parse", "HEAD")
+	comparison := Command{ID: "compare", WorkDir: folder, Parent: "completed", Operation: "stage-diff", RequestID: published, BaseCommit: status.Head}
+	if result := a.workspaceGit(comparison); result.Error != "" || !strings.Contains(result.Diff, "+two") {
+		t.Fatal("committed diff unavailable", result)
+	}
+	comparison.RequestID = status.Head
+	if result := a.workspaceGit(comparison); result.Error == "" || result.Diff != "" {
+		t.Fatal("stale comparison succeeded")
+	}
+
 	folder = c.WorkDir
 	next := Command{ID: "next", WorkDir: folder, Operation: "stage-worktree", RequestID: git("rev-parse", "HEAD"), NewName: "stage2", BaseCommit: strings.Repeat("0", 40)}
 	if result := a.workspaceGit(next); result.Error == "" || result.Created != "" {

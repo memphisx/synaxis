@@ -146,6 +146,8 @@ func (c Command) validGit(mode, root string) bool {
 		return false
 	}
 	switch c.Operation {
+	case "stage-diff":
+		return mode == "worktree" && c.Parent != "" && commitID.MatchString(c.RequestID)
 	case "status", "diff":
 		return mode == "read" || mode == "worktree"
 	case "worktree", "stage-worktree":
@@ -542,8 +544,11 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 			w.WriteHeader(http.StatusNoContent)
 			return
 		case "start":
-			c.BaseCommit = ""
-			if c.SourceTask != "" && (c.TaskID == "" || c.WorkDir == "" || !p.CanHandoff || p.GitMode != "worktree") {
+			if c.BaseCommit != "" && !commitID.MatchString(c.BaseCommit) {
+				w.WriteHeader(400)
+				return
+			}
+			if (c.SourceTask != "" || c.BaseCommit != "") && (c.TaskID == "" || c.WorkDir == "" || !p.CanHandoff || p.GitMode != "worktree") {
 				http.Error(w, "Commit handoff unavailable", 409)
 				return
 			}
@@ -630,6 +635,17 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 					return
 				}
 				git.Parent = c.Parent
+				if c.Operation == "stage-diff" {
+					if b == nil {
+						w.WriteHeader(409)
+						return
+					}
+					git.BaseCommit = b.reviewBase(c)
+					if git.BaseCommit == "" {
+						w.WriteHeader(409)
+						return
+					}
+				}
 			}
 			c = git
 		case "browse":

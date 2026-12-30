@@ -228,3 +228,16 @@ func stageBase(tasks []task, c Command) string {
 	}
 	return source.Handoff.Head
 }
+
+// A diff request can only read the launch revision of the session under
+// review. Never forward arbitrary revision expressions from the browser.
+func (b *board) reviewBase(c Command) string {
+	b.Lock()
+	defer b.Unlock()
+	for _, t := range b.tasks {
+		if t.Workflow != nil && t.ID == c.TaskID && t.To == c.Node && t.SessionID == c.Parent && t.RunDir == c.WorkDir && t.Status == "review" && commitID.MatchString(t.BaseCommit) {
+			return t.BaseCommit
+		}
+	}
+	return ""
+}

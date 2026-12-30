@@ -142,9 +142,9 @@ const tools = computed(() =>
     : node.value?.Tools || [],
 )
 const selectedBase = ref(null)
-function chooseStageDirectory(path, source) {
+function chooseStageDirectory(path, source, head) {
   workDir.value = path
-  selectedBase.value = source || null
+  selectedBase.value = head ? { source, head } : null
 }
 const sources = computed(() => {
   const stage = runTask.value?.Workflow
@@ -433,7 +433,13 @@ function send(Action, Input = '', Adjustment) {
     WorkDir: Action === 'start' ? workDir.value : undefined,
     TaskID: Action === 'start' ? runTask.value?.ID : undefined,
     SourceTask:
-      Action === 'start' && runTask.value ? selectedBase.value?.ID : undefined,
+      Action === 'start' && runTask.value
+        ? selectedBase.value?.source?.ID
+        : undefined,
+    BaseCommit:
+      Action === 'start' && runTask.value
+        ? selectedBase.value?.head
+        : undefined,
     Limits:
       Action === 'start' && hasLimits.value
         ? {
@@ -1095,8 +1101,10 @@ watch(
               {{ workDir || node.LaunchRoot || 'Client launch directory' }}
             </div>
             <div v-if="selectedBase">
-              Required commit · {{ selectedBase.Handoff.Head.slice(0, 12) }} ·
-              Stage {{ selectedBase.Workflow.Number }}
+              Required commit · {{ selectedBase.head.slice(0, 12) }}
+              <span v-if="selectedBase.source">
+                · Stage {{ selectedBase.source.Workflow.Number }}</span
+              >
             </div>
             <div v-if="!online(node)" class="text-negative">
               Waiting for the client to reconnect.

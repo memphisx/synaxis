@@ -126,7 +126,7 @@ func TestStageHandoff(t *testing.T) {
 	post("", taskRequest{Action: "workflow", Description: "Feature", Stages: []stageInput{{1, "author", "Implement"}, {2, "reviewer", "Review"}}}, 200)
 	first, second := b.tasks[0].ID, b.tasks[1].ID
 	post("", taskRequest{Action: "approve", ID: first}, 200)
-	run := Command{Node: "author", TaskID: first, WorkDir: "/private/work", ID: "session"}
+	run := Command{BaseCommit: strings.Repeat("b", 40), Node: "author", TaskID: first, WorkDir: "/private/work", ID: "session"}
 	if err := b.reserve(&run); err != nil {
 		t.Fatal(err)
 	}
@@ -139,6 +139,15 @@ func TestStageHandoff(t *testing.T) {
 	if err := b.reconcile("author", p.Sessions, nil); err != nil {
 		t.Fatal(err)
 	}
+	compare := Command{Node: "author", TaskID: first, Parent: run.ID, WorkDir: run.WorkDir}
+	if got := b.reviewBase(compare); got == "" || got != run.BaseCommit {
+		t.Fatal("starting commit missing", got)
+	}
+	compare.Parent = "unrelated"
+	if b.reviewBase(compare) != "" {
+		t.Fatal("wrong session allowed to compare")
+	}
+	compare.Parent = run.ID
 	for _, modify := range []func(*gitResult){
 		func(x *gitResult) { x.Status = " M file" }, func(x *gitResult) { x.Conflicts = "file" },
 		func(x *gitResult) { x.SessionID = "replaced" }, func(x *gitResult) { x.Request = "stale" },
@@ -158,6 +167,9 @@ func TestStageHandoff(t *testing.T) {
 	}
 	if b.publishStage(publish, p) == nil {
 		t.Fatal("published twice")
+	}
+	if b.reviewBase(compare) != "" {
+		t.Fatal("stale review accepted")
 	}
 	b, err = openBoard(dir, keys)
 	if err != nil {

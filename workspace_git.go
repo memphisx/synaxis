@@ -159,6 +159,7 @@ func (a *agent) workspaceGit(c Command) *gitResult {
 		if err != nil {
 			return r
 		}
+		r.Head = base
 		r.Created = target
 		r.Error = ""
 		return r
@@ -170,6 +171,13 @@ func (a *agent) workspaceGit(c Command) *gitResult {
 	r.Conflicts = run(4096, "diff", "--name-only", "--diff-filter=U", "--no-ext-diff", "--no-textconv", "--")
 	raw := run(32768, "worktree", "list", "--porcelain", "-z")
 	r.Checkouts = a.otherCheckouts(raw, c.WorkDir)
+	if c.Operation == "stage-diff" {
+		r.Error = "Could not compare the starting commit. Refresh Git and check the repository."
+		if !commitID.MatchString(c.BaseCommit) || r.Head != c.RequestID {
+			return r
+		}
+		r.Diff = run(32768, "diff", "--no-ext-diff", "--no-textconv", "--ignore-submodules=all", "--no-color", c.BaseCommit, r.Head, "--")
+	}
 	if c.Operation == "diff" {
 		r.Diff = run(32768, "diff", "--no-ext-diff", "--no-textconv", "--ignore-submodules=all", "--no-color", r.Head, "--")
 	}

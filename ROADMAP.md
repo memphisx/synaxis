@@ -82,6 +82,7 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [ ] Supervisor selection, suggested interventions, controlled responses, retries, escalation, budgets, loop prevention and audit history. Support observation through explicitly bounded autonomy.
 
 ### Software factory
+- [x] Review committed stage changes separately from uncommitted edits.
 - [x] Optional commit handoff from a reviewed stage to an isolated downstream worktree, including revision and cleanliness checks at launch.
 - [x] Persistent projects with goals, repository reference, team roles, instructions, workflow links and budget targets.
 - [ ] Shared project artifacts, decision timeline and enforced budgets.

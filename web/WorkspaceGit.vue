@@ -89,7 +89,8 @@ async function request(action) {
       Operation:
         action === 'worktree' && source.value ? 'stage-worktree' : action,
       Parent: props.review?.SessionID,
-      TaskID: props.launch?.ID,
+      TaskID: props.launch?.ID || props.review?.ID,
+      RequestID: action === 'stage-diff' ? result.value.Head : undefined,
       SourceTask: source.value?.ID,
       Node: props.node.Name,
       WorkDir: props.path,
@@ -134,7 +135,7 @@ async function request(action) {
         no-caps
         color="primary"
         label="Use new worktree"
-        @click="emit('choose', result.Created, source)"
+        @click="emit('choose', result.Created, source, result.Head)"
       />
     </template>
     <template v-else-if="result">
@@ -184,7 +185,7 @@ async function request(action) {
         operators can see it. Review only trusted repositories.
       </p>
       <q-btn
-        v-if="!result.Diff"
+        v-if="operation !== 'diff' || !result.Diff"
         dense
         outline
         no-caps
@@ -192,11 +193,25 @@ async function request(action) {
         :disable="!online || !!pending"
         @click="request('diff')"
       />
+      <q-btn
+        v-if="review?.BaseCommit"
+        dense
+        outline
+        no-caps
+        label="Show committed stage diff"
+        :disable="!online || !!pending"
+        @click="request('stage-diff')"
+      />
+      <p v-if="operation === 'stage-diff' && !pending">
+        Committed changes · {{ review.BaseCommit.slice(0, 12) }} →
+        {{ result.Head.slice(0, 12)
+        }}<span v-if="!result.Diff"> · No changes</span>
+      </p>
       <p v-if="operation === 'diff' && !pending && !result.Diff">
         No tracked changes to show.
       </p>
       <pre
-        v-if="result.Diff"
+        v-if="result.Diff && !pending"
         class="patch"
       ><span v-for="(line,i) in result.Diff.split('\n')" :key="i" :class="{added:line.startsWith('+'),removed:line.startsWith('-')}">{{line+'\n'}}</span></pre>
       <div v-if="review">
