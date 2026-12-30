@@ -16,6 +16,16 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        id: go_setup
+        continue-on-error: true
+        timeout-minutes: 6
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Retry Go setup once
+        if: steps.go_setup.outcome != 'success'
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        timeout-minutes: 6
         with:
           go-version-file: go.mod
           cache: false
