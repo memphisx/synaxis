@@ -15,6 +15,7 @@ const node = computed(() => nodes.value?.[name.value])
 const job = computed(() => node.value?.Sessions?.find((s) => s.ID === id.value))
 const connected = ref(false)
 const watchNext = ref(false)
+const delegations = ref()
 const runTask = ref(null)
 const tools = computed(() =>
   runTask.value
@@ -443,6 +444,14 @@ watch(
         />
         <span v-else-if="alertState">Pushover · {{ alertState }}</span>
         <q-btn
+          v-if="job.Status === 'running'"
+          flat
+          no-caps
+          label="Supervise"
+          :disable="!online(node)"
+          @click="delegations.configure(name, job.ID)"
+        />
+        <q-btn
           outline
           no-caps
           color="negative"
@@ -466,6 +475,7 @@ watch(
       </p>
     </section>
     <Delegations
+      ref="delegations"
       :operator-key="key"
       :connected="connected"
       :nodes="nodes"

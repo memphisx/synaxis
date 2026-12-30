@@ -139,6 +139,18 @@ The client invokes `codex exec`, `claude --print`, or [Hermes chat with the one-
 
 Treat peer-provided text as untrusted. Descriptions (up to 4096 bytes) and results (up to 8192 bytes) are stored in plaintext under the history directory and travel over the configured connection. Never include credentials. The board stores up to 250 tasks and removes the oldest closed task first. When every slot is active, resolve a task before adding another.
 
+## Supervise a session from another client
+
+Select a running session and choose **Supervise**. The destination must be a different online client registered in `SYNAXIS_MCP_KEYS` with a supported task harness. Choose its harness and an authenticated profile. Add optional context (up to 2048 bytes) and select **Schedule supervisor**. This authorizes one automatic run, even if the dashboard closes.
+
+- **Only on failure or interruption** is on by default. A clean exit marks the watch skipped. Turn this option off to review every outcome, including a successful exit.
+- The control plane waits for a source report confirming an exit or a missing session. A network disconnect alone leaves the watch active. Once triggered, the task waits for a fresh destination report with a free session slot and the selected tool. Cancel a watching or waiting task in **Delegations**. To stop a launched supervisor, open its session and use **Stop**.
+- The prompt includes the source client name, session ID, a normalized outcome and your notes. It omits the transcript, profile name and raw errors. Notes are stored with the task and passed to the supervisor as part of the prompt. Avoid sensitive information.
+- The prompt asks for recommendations only. The harness retains the permissions of its destination profile and may incur charges. Use a restricted profile and working directory. Resource settings from the source session do not transfer to the supervisor.
+- **View session** opens the supervisor output. **Save review** records your own summary privately on the operator board. **Draft follow-up** copies the summary into an editable assignment form. Verify the recipient and text before assigning. Supervisor tasks and reviews are excluded from MCP inboxes.
+
+Watches survive control plane restarts. Synaxis records a dispatch before sending it. If a restart loses the queued launch, the next destination report marks the absent run interrupted. It does not automatically retry a potentially billable run. This first version reviews session endings. It does not detect stalled work or intervene in a running terminal.
+
 ## Per-session resource controls
 
 Choose a client and enter CPU percent or memory in MiB before launch. Leave a field blank to omit that limit. CPU is measured in units of one logical core, so 50% means half a core and 200% means two cores. Limits are fixed for that launch. The dashboard and history show the requested settings.

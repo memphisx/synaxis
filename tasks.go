@@ -15,6 +15,7 @@ import (
 )
 
 type task struct {
+	Supervisor                                *supervision `json:",omitempty"`
 	SessionID                                 string
 	ID, From, To, Description, Status, Result string
 	Created, Updated                          time.Time
@@ -86,7 +87,7 @@ func (b *board) handle(w http.ResponseWriter, r *http.Request, actor, key string
 		}
 		sort.Strings(out.Clients)
 		for _, t := range b.tasks {
-			if actor == "" || actor == t.From || (actor == t.To && t.Status != "pending" && t.Status != "rejected") {
+			if actor == "" || (t.Supervisor == nil && (actor == t.From || (actor == t.To && t.Status != "pending" && t.Status != "rejected"))) {
 				out.Tasks = append(out.Tasks, t)
 			}
 		}
@@ -106,18 +107,12 @@ func (b *board) handle(w http.ResponseWriter, r *http.Request, actor, key string
 			status = "ready"
 		}
 		updated = task{ID: rand.Text(), From: actor, To: q.To, Description: q.Description, Status: status, Created: now, Updated: now}
-		if len(rows) >= 250 {
-			i := len(rows) - 1
-			for i >= 0 && rows[i].Status != "completed" && rows[i].Status != "rejected" && rows[i].Status != "cancelled" {
-				i--
-			}
-			if i < 0 {
-				w.WriteHeader(409)
-				return
-			}
-			rows = slices.Delete(rows, i, i+1)
+		if err := b.insert(updated); err != nil {
+			http.Error(w, err.Error(), 409)
+			return
 		}
-		rows = append([]task{updated}, rows...)
+		json.NewEncoder(w).Encode(updated)
+		return
 	} else {
 		i := slices.IndexFunc(rows, func(t task) bool { return t.ID == q.ID })
 		if i < 0 {
@@ -133,10 +128,10 @@ func (b *board) handle(w http.ResponseWriter, r *http.Request, actor, key string
 		case actor == "" && q.Action == "publish" && q.SessionID == t.SessionID && t.Status == "review" && strings.TrimSpace(q.Result) != "" && len(q.Result) <= 8192:
 			t.Result = q.Result
 			t.Status = "completed"
-		case actor == "" && q.Action == "reopen" && slices.Contains([]string{"failed", "interrupted", "review"}, t.Status):
+		case actor == "" && q.Action == "reopen" && t.Supervisor == nil && slices.Contains([]string{"failed", "interrupted", "review"}, t.Status):
 			t.Status = "ready"
 			t.SessionID = ""
-		case actor == "" && q.Action == "cancel" && slices.Contains([]string{"ready", "claimed", "failed", "interrupted", "review"}, t.Status):
+		case actor == "" && q.Action == "cancel" && slices.Contains([]string{"watching", "waiting", "ready", "claimed", "failed", "interrupted", "review"}, t.Status):
 			t.Status = "cancelled"
 		case actor == t.To && q.Action == "claim" && t.Status == "ready":
 			t.Status = "claimed"
@@ -226,4 +221,20 @@ func (b *board) reconcile(name string, sessions []*Session, waiting []Command) e
 		return nil
 	}
 	return b.commit(rows)
+}
+
+// The caller holds the board lock.
+func (b *board) insert(t task) error {
+	rows := slices.Clone(b.tasks)
+	if len(rows) >= 250 {
+		i := len(rows) - 1
+		for i >= 0 && !slices.Contains([]string{"completed", "rejected", "cancelled", "skipped"}, rows[i].Status) {
+			i--
+		}
+		if i < 0 {
+			return errors.New("task board full")
+		}
+		rows = slices.Delete(rows, i, i+1)
+	}
+	return b.commit(append([]task{t}, rows...))
 }

@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, nextTick } from 'vue'
 import { Notify } from 'quasar'
 const props = defineProps({
   operatorKey: String,
@@ -15,9 +15,107 @@ const tasks = ref([]),
   open = ref(false),
   error = ref(''),
   busy = ref(false)
-const pending = computed(
-  () => tasks.value.filter((t) => t.Status === 'pending').length,
+const oversized = computed(
+  () => new TextEncoder().encode(description.value).length > 4096,
 )
+const pending = computed(
+  () =>
+    tasks.value.filter((t) => ['pending', 'review'].includes(t.Status)).length,
+)
+const panel = ref(),
+  source = ref(null),
+  destination = ref(''),
+  harness = ref(''),
+  profile = ref('default'),
+  notes = ref(''),
+  failuresOnly = ref(true)
+const candidates = computed(() =>
+  clients.value.filter(
+    (c) =>
+      c !== source.value?.name &&
+      props.nodes[c]?.Online &&
+      props.nodes[c].TaskTools?.length,
+  ),
+)
+const available = computed(() =>
+  (props.nodes[destination.value]?.TaskTools || []).filter(
+    (t) => t !== 'Shell',
+  ),
+)
+watch(destination, () => (harness.value = available.value[0] || ''))
+const running = computed(
+  () =>
+    props.nodes[source.value?.name]?.Online &&
+    props.nodes[source.value?.name]?.Sessions?.some(
+      (s) => s.ID === source.value.id && s.Status === 'running',
+    ),
+)
+const existing = computed(() =>
+  tasks.value.find(
+    (t) =>
+      t.Supervisor &&
+      t.Supervisor.Source === source.value?.name &&
+      t.Supervisor.Session === source.value?.id &&
+      t.Status !== 'cancelled',
+  ),
+)
+async function configure(name, id) {
+  source.value = { name, id }
+  open.value = true
+  await refresh()
+  destination.value = candidates.value[0] || ''
+  harness.value = available.value[0] || ''
+  notes.value = ''
+  profile.value = 'default'
+  failuresOnly.value = true
+  await nextTick()
+  panel.value?.scrollIntoView()
+}
+defineExpose({ configure })
+async function supervise() {
+  busy.value = true
+  try {
+    const response = await fetch('/api', {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer ' + props.operatorKey,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        Action: 'supervise',
+        Node: source.value.name,
+        ID: source.value.id,
+        Supervisor: {
+          Destination: destination.value,
+          Tool: harness.value,
+          Profile: profile.value,
+          Notes: notes.value,
+          FailuresOnly: failuresOnly.value,
+        },
+      }),
+    })
+    if (!response.ok)
+      throw Error(
+        'Unable to start supervision. Check the source session and destination.',
+      )
+    source.value = null
+    Notify.create('Supervisor scheduled')
+  } catch (e) {
+    Notify.create(e.message)
+  } finally {
+    await refresh()
+    busy.value = false
+  }
+}
+function followUp(task) {
+  to.value = clients.value.includes(task.Supervisor.Source)
+    ? task.Supervisor.Source
+    : task.To
+  description.value = task.Result
+  if (new TextEncoder().encode(task.Result).length > 4096)
+    Notify.create('Shorten the review to 4096 bytes before assigning it.')
+  panel.value?.scrollIntoView()
+}
 async function request(body, signal) {
   const response = await fetch('/tasks', {
     method: 'POST',
@@ -46,6 +144,18 @@ async function refresh(signal) {
     error.value = ''
     if (!data) return
     revision = data.Revision
+    if (revision) {
+      const previous = new Map(
+        tasks.value.map((task) => [task.ID, task.Status]),
+      )
+      for (const t of data.Tasks) {
+        if (!t.Supervisor || t.Status === previous.get(t.ID)) continue
+        if (t.Status === 'review')
+          Notify.create('Supervisor on ' + t.To + ' is ready for review')
+        if (['interrupted', 'failed'].includes(t.Status))
+          Notify.create('Supervisor on ' + t.To + ' · ' + t.Status)
+      }
+    }
     clients.value = data.Clients
     tasks.value = data.Tasks
   } catch (e) {
@@ -94,7 +204,11 @@ async function change(Action, ID, SessionID) {
 }
 </script>
 <template>
-  <section v-if="clients.length || tasks.length || error" class="delegations">
+  <section
+    ref="panel"
+    v-if="source || clients.length || tasks.length || error"
+    class="delegations"
+  >
     <q-btn
       flat
       no-caps
@@ -104,6 +218,76 @@ async function change(Action, ID, SessionID) {
     />
     <p v-if="error" class="text-negative">{{ error }}</p>
     <template v-if="open">
+      <div v-if="source" class="supervisor">
+        <h2>Supervise {{ source.name }} · {{ source.id.slice(-8) }}</h2>
+        <p v-if="existing">
+          Supervisor on {{ existing.To }} · {{ existing.Status }}
+        </p>
+        <p v-else-if="!running">
+          The source session is no longer online and running.
+        </p>
+        <p v-else-if="!candidates.length">
+          Connect a different MCP-enabled client with a supported harness to run
+          a supervisor.
+        </p>
+        <template v-else>
+          <div class="assign">
+            <q-select
+              outlined
+              dense
+              v-model="destination"
+              label="Supervisor client"
+              :options="candidates"
+            />
+            <q-select
+              outlined
+              dense
+              v-model="harness"
+              label="Supervisor harness"
+              :options="available"
+            />
+            <q-input
+              outlined
+              dense
+              v-model="profile"
+              label="Supervisor profile"
+            />
+          </div>
+          <q-input
+            outlined
+            dense
+            label="Optional context for the supervisor"
+            v-model="notes"
+            maxlength="2048"
+            autogrow
+          />
+          <q-toggle
+            v-model="failuresOnly"
+            label="Only on failure or interruption"
+          />
+          <p>
+            Start one run on {{ destination }}
+            {{ failuresOnly ? 'after an abnormal stop' : 'after any stop' }}. It
+            receives the source name, session ID, outcome and these notes. No
+            transcript is shared. The selected profile can use tools and incur
+            provider charges.
+          </p>
+          <q-btn
+            color="primary"
+            no-caps
+            label="Schedule supervisor"
+            :disable="
+              busy ||
+              !connected ||
+              !candidates.includes(destination) ||
+              !available.includes(harness) ||
+              !profile
+            "
+            @click="supervise"
+          />
+        </template>
+        <q-btn flat no-caps label="Close setup" @click="source = null" />
+      </div>
       <form
         class="assign"
         v-if="clients.length"
@@ -120,6 +304,9 @@ async function change(Action, ID, SessionID) {
           outlined
           dense
           label="Task description"
+          :error="oversized"
+          error-message="Limit the task to 4096 bytes."
+          hide-bottom-space
           v-model="description"
           autogrow
           maxlength="4096"
@@ -129,7 +316,9 @@ async function change(Action, ID, SessionID) {
           no-caps
           color="primary"
           label="Assign task"
-          :disable="busy || !connected || !to || !description.trim()"
+          :disable="
+            busy || !connected || !to || !description.trim() || oversized
+          "
         />
       </form>
       <p>
@@ -138,9 +327,26 @@ async function change(Action, ID, SessionID) {
       </p>
       <div class="task-list">
         <article v-for="task in tasks" :key="task.ID">
-          <b>{{ task.From || 'Operator' }} → {{ task.To }}</b> ·
+          <b v-if="task.Supervisor"
+            >Supervisor · {{ task.Supervisor.Source }} /
+            {{ task.Supervisor.Session.slice(-8) }} → {{ task.To }} ·
+            {{ task.Supervisor.Tool }} / {{ task.Supervisor.Profile }}</b
+          >
+          <b v-else>{{ task.From || 'Operator' }} → {{ task.To }}</b> ·
           {{ task.Status }} · {{ new Date(task.Updated).toLocaleString() }}
+          <p v-if="task.Supervisor && task.Status === 'watching'">
+            {{
+              task.Supervisor.FailuresOnly ? 'Abnormal stops only' : 'Any stop'
+            }}
+          </p>
           <p>{{ task.Description }}</p>
+          <q-btn
+            v-if="task.Supervisor && task.Status === 'completed'"
+            flat
+            no-caps
+            label="Draft follow-up"
+            @click="followUp(task)"
+          />
           <p v-if="task.Result"><b>Result</b> {{ task.Result }}</p>
           <template v-if="task.Status === 'pending'">
             <q-btn
@@ -186,20 +392,27 @@ async function change(Action, ID, SessionID) {
               outlined
               dense
               autogrow
-              label="Summary to share with requester"
+              :label="
+                task.Supervisor
+                  ? 'Private review summary'
+                  : 'Summary to share with requester'
+              "
               v-model="results[task.SessionID]"
               maxlength="8192"
             />
             <q-btn
               color="primary"
               no-caps
-              label="Publish result"
+              :label="task.Supervisor ? 'Save review' : 'Publish result'"
               :disable="busy || !connected || !results[task.SessionID]?.trim()"
               @click="change('publish', task.ID, task.SessionID)"
             />
           </template>
           <q-btn
-            v-if="['failed', 'interrupted', 'review'].includes(task.Status)"
+            v-if="
+              !task.Supervisor &&
+              ['failed', 'interrupted', 'review'].includes(task.Status)
+            "
             flat
             no-caps
             label="Return to inbox"
@@ -208,14 +421,20 @@ async function change(Action, ID, SessionID) {
           />
           <q-btn
             v-if="
-              ['ready', 'claimed', 'review', 'failed', 'interrupted'].includes(
-                task.Status,
-              )
+              [
+                'watching',
+                'waiting',
+                'ready',
+                'claimed',
+                'review',
+                'failed',
+                'interrupted',
+              ].includes(task.Status)
             "
             flat
             no-caps
             :disable="busy || !connected"
-            label="Cancel task"
+            :label="task.Supervisor ? 'Cancel supervision' : 'Cancel task'"
             @click="change('cancel', task.ID)"
           />
         </article>
@@ -224,6 +443,16 @@ async function change(Action, ID, SessionID) {
   </section>
 </template>
 <style scoped>
+.supervisor {
+  padding: 14px;
+  background: var(--hd-c-bg);
+  border-radius: 12px;
+}
+.supervisor h2 {
+  font-size: 18px;
+  line-height: 1.4;
+  margin: 0 0 12px;
+}
 .delegations {
   grid-column: 1/-1;
   min-width: 0;

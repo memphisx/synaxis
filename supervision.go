@@ -1,0 +1,127 @@
+package main
+
+import (
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+)
+
+// A one-shot authorization, bound to one source session and one destination
+// harness. No terminal contents are part of the persisted watch or prompt.
+type supervision struct {
+	Source, Session, Destination, Tool, Profile, Notes string
+	FailuresOnly                                       bool
+}
+
+func (p *peer) slots() int {
+	available := 12
+	for _, s := range p.Sessions {
+		if s.Status == "running" {
+			available--
+		}
+	}
+	for _, c := range p.queue {
+		if c.Action == "start" {
+			available--
+		}
+	}
+	return available
+}
+
+func (p *peer) supportsTask(tool string) bool {
+	return p != nil && tool != "Shell" && binaries[tool] != "" && slices.Contains(p.TaskTools, tool) && slices.Contains(p.Tools, tool)
+}
+
+func (b *board) supervise(source *peer, c Command, peers map[string]*peer) error {
+	b.Lock()
+	defer b.Unlock()
+	w := c.Supervisor
+	if w == nil {
+		return errors.New("missing supervisor")
+	}
+	w.Source = c.Node
+	w.Session = c.ID
+	dest := peers[w.Destination]
+	if w.Source == w.Destination || b.keys[w.Destination] == "" || !dest.supportsTask(w.Tool) || time.Since(dest.Seen) > 5*time.Second || !valid.MatchString(w.Profile) || len(w.Notes) > 2048 || strings.ContainsRune(w.Notes, 0) {
+		return errors.New("invalid supervisor or destination")
+	}
+	if !slices.ContainsFunc(source.Sessions, func(s *Session) bool { return s.ID == w.Session && s.Status == "running" }) {
+		return errors.New("source session is not running")
+	}
+	for _, t := range b.tasks {
+		if t.Supervisor != nil && t.Supervisor.Source == w.Source && t.Supervisor.Session == w.Session && t.Status != "cancelled" {
+			return errors.New("session already supervised")
+		}
+	}
+	now := time.Now().UTC()
+	t := task{ID: rand.Text(), To: w.Destination, Status: "watching", Supervisor: w, Created: now, Updated: now, Description: w.Notes}
+	return b.insert(t)
+}
+
+func supervisionOutcome(sessions []*Session, id string) string {
+	for _, s := range sessions {
+		if s.ID != id {
+			continue
+		}
+		switch s.Status {
+		case "running", "exited", "failed", "memory threshold exceeded", "CPU threshold exceeded", "resource sampling unavailable":
+			return s.Status
+		default:
+			return "ended abnormally"
+		}
+	}
+	return "interrupted"
+}
+
+// Called with the hub lock on each authenticated report. Only the source can
+// trigger a watch, and only a fresh destination report can consume it.
+func (b *board) advance(name string, p *peer) ([]Command, error) {
+	b.Lock()
+	defer b.Unlock()
+	var rows []task
+	var launches []Command
+	for i, t := range b.tasks {
+		w := t.Supervisor
+		if w == nil {
+			continue
+		}
+		switch {
+		case t.Status == "watching" && w.Source == name:
+			outcome := supervisionOutcome(p.Sessions, w.Session)
+			if outcome == "running" {
+				continue
+			}
+			t.Status = "waiting"
+			if w.FailuresOnly && outcome == "exited" {
+				t.Status = "skipped"
+			}
+			t.Description = fmt.Sprintf("Review session %s on client %s. Observed outcome: %s. Summarize the outcome, distinguish unknowns, and recommend follow-up steps. Do not modify files or run corrective actions. No terminal transcript is available.", w.Session, w.Source, outcome)
+			if w.Notes != "" {
+				t.Description += "\nOperator context: " + w.Notes
+			}
+		case t.Status == "waiting" && t.To == name:
+			if b.keys[name] == "" || !p.supportsTask(w.Tool) || len(p.queue)+len(launches) >= 64 || p.slots() <= len(launches) {
+				continue
+			}
+			t.Status = "dispatched"
+			t.SessionID = rand.Text()
+			launches = append(launches, Command{Action: "start", Node: name, Tool: w.Tool, Profile: w.Profile, TaskID: t.ID, ID: t.SessionID, Input: t.Description})
+		default:
+			continue
+		}
+		if rows == nil {
+			rows = slices.Clone(b.tasks)
+		}
+		t.Updated = time.Now().UTC()
+		rows[i] = t
+	}
+	if rows != nil {
+		if err := b.commit(rows); err != nil {
+			return nil, err
+		}
+	}
+	return launches, nil
+}

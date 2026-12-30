@@ -11,7 +11,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strings"
 	"time"
 )
@@ -38,6 +37,7 @@ type Node struct {
 	Seen         time.Time
 }
 type Command struct {
+	Supervisor                             *supervision `json:",omitempty"`
 	TaskID                                 string
 	Limits                                 Limits
 	Watch                                  bool
@@ -77,6 +77,13 @@ func hubWithBoard(admin string, keys map[string]string, h *history, b *board) ht
 	retry := map[string]time.Time{}
 	changed := make(chan struct{})
 	commands := make(chan struct{})
+	enqueue := func(p *peer, c Command) {
+		p.seq++
+		c.Seq = p.seq
+		p.queue = append(p.queue, c)
+		close(commands)
+		commands = make(chan struct{})
+	}
 	snapshot := func() (map[string]Node, <-chan struct{}) {
 		mu.Lock()
 		defer mu.Unlock()
@@ -165,6 +172,15 @@ func hubWithBoard(admin string, keys map[string]string, h *history, b *board) ht
 				log.Printf("updating task for %s: %v", name, err)
 			}
 		}
+		if b != nil {
+			launches, err := b.advance(name, p)
+			if err != nil {
+				log.Printf("supervision for %s: %v", name, err)
+			}
+			for _, launch := range launches {
+				enqueue(p, launch)
+			}
+		}
 		close(changed)
 		changed = make(chan struct{})
 		return true
@@ -246,6 +262,17 @@ func hubWithBoard(admin string, keys map[string]string, h *history, b *board) ht
 			return
 		}
 		switch c.Action {
+		case "supervise":
+			if b == nil {
+				w.WriteHeader(409)
+				return
+			}
+			if err := b.supervise(p, c, peers); err != nil {
+				http.Error(w, err.Error(), 409)
+				return
+			}
+			w.WriteHeader(204)
+			return
 		case "watch":
 			if err := h.watch(c.Node, c.ID, c.Watch); err != nil {
 				http.Error(w, "Unable to update alert", 409)
@@ -264,25 +291,14 @@ func hubWithBoard(admin string, keys map[string]string, h *history, b *board) ht
 				w.WriteHeader(400)
 				return
 			}
-			active := 0
-			for _, s := range p.Sessions {
-				if s.Status == "running" {
-					active++
-				}
-			}
-			for _, queued := range p.queue {
-				if queued.Action == "start" {
-					active++
-				}
-			}
-			if active >= 12 {
+			if p.slots() <= 0 {
 				http.Error(w, "No session slots available", 409)
 				return
 			}
 			c.ID = fmt.Sprintf("%x", rand.Text()[:12])
 			c.Input = ""
 			if c.TaskID != "" {
-				if b == nil || c.Tool == "Shell" || !slices.Contains(p.TaskTools, c.Tool) || !slices.Contains(p.Tools, c.Tool) || b.reserve(&c) != nil {
+				if b == nil || !p.supportsTask(c.Tool) || b.reserve(&c) != nil {
 					http.Error(w, "Task or harness unavailable", 409)
 					return
 				}
@@ -296,11 +312,8 @@ func hubWithBoard(admin string, keys map[string]string, h *history, b *board) ht
 			w.WriteHeader(400)
 			return
 		}
-		p.seq++
-		c.Seq = p.seq
-		p.queue = append(p.queue, c)
-		close(commands)
-		commands = make(chan struct{})
+		c.Supervisor = nil
+		enqueue(p, c)
 		w.Write([]byte(c.ID))
 	})
 	mux.Handle("/", http.FileServer(http.Dir("web/dist")))

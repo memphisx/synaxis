@@ -1,0 +1,154 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+func TestSupervisionLifecycle(t *testing.T) {
+	dir := t.TempDir()
+	admin := strings.Repeat("o", 24)
+	keys := map[string]string{"src": strings.Repeat("s", 24), "dst": strings.Repeat("d", 24)}
+	mcp := map[string]string{"dst": strings.Repeat("m", 24)}
+	var mux *http.ServeMux
+	var b *board
+	restart := func() {
+		var err error
+		b, err = openBoard(dir, mcp)
+		if err != nil {
+			t.Fatal(err)
+		}
+		h, err := openHistory(dir, keys)
+		if err != nil {
+			t.Fatal(err)
+		}
+		mux = http.NewServeMux()
+		b.register(mux, admin)
+		mux.Handle("/", hubWithBoard(admin, keys, h, b))
+	}
+	post := func(path, key string, data any, want int) string {
+		t.Helper()
+		buf, _ := json.Marshal(data)
+		req := httptest.NewRequest("POST", path, bytes.NewReader(buf))
+		req.Header.Set("Authorization", "Bearer "+key)
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, req)
+		if w.Code != want {
+			t.Fatalf("%s got %d %s", path, w.Code, w.Body.String())
+		}
+		return w.Body.String()
+	}
+	sync := func(name string, r Report) []Command {
+		var commands []Command
+		if err := json.Unmarshal([]byte(post("/sync/"+name, keys[name], r, 200)), &commands); err != nil {
+			t.Fatal(err)
+		}
+		return commands
+	}
+	restart()
+	src := Report{Instance: "host", Node: Node{Sessions: []*Session{{ID: "session", Status: "running", Output: []byte("private transcript"), Profile: "private profile"}}}}
+	dst := Report{Instance: "reviewer", Node: Node{TaskTools: []string{"Codex", "Shell"}, Tools: []string{"Codex", "Shell"}}}
+	sync("src", src)
+	sync("dst", dst)
+	cmd := Command{Node: "src", ID: "session", Action: "supervise", Supervisor: &supervision{Destination: "dst", Tool: "Shell", Profile: "review", FailuresOnly: true, Notes: "Suggest next steps"}}
+	post("/api", admin, cmd, 409)
+	cmd.Supervisor.Tool = "Codex"
+	post("/api", mcp["dst"], cmd, 401)
+	post("/api", admin, cmd, 204)
+	post("/api", admin, cmd, 409)
+	restart()
+	if len(sync("dst", dst)) != 0 || b.tasks[0].Status != "watching" {
+		t.Fatal("silence triggered supervisor")
+	}
+	src.Sessions[0].Status = "private error text"
+	sync("src", src)
+	sync("src", src)
+	if b.tasks[0].Status != "waiting" {
+		t.Fatal(b.tasks)
+	}
+	restart()
+	busy := dst
+	for i := range 12 {
+		busy.Sessions = append(busy.Sessions, &Session{ID: string(rune('a' + i)), Status: "running"})
+	}
+	if len(sync("dst", busy)) != 0 {
+		t.Fatal("over capacity")
+	}
+	launches := sync("dst", dst)
+	if len(launches) != 1 || launches[0].Tool != "Codex" || launches[0].Profile != "review" || strings.Contains(launches[0].Input, "private") || !strings.Contains(launches[0].Input, "Suggest next steps") {
+		t.Fatal(launches)
+	}
+	replay := sync("dst", dst)
+	if len(replay) != 1 || replay[0].ID != launches[0].ID || replay[0].Seq != launches[0].Seq {
+		t.Fatal("duplicate dispatch")
+	}
+	dst.Ack = launches[0].Seq
+	dst.Sessions = []*Session{{ID: launches[0].ID, Status: "exited"}}
+	sync("dst", dst)
+	if b.tasks[0].Status != "review" {
+		t.Fatal(b.tasks)
+	}
+	post("/tasks", admin, taskRequest{Action: "publish", ID: b.tasks[0].ID, SessionID: launches[0].ID, Result: "private recommendation"}, 200)
+	if strings.Contains(post("/tasks/dst", mcp["dst"], taskRequest{Action: "list"}, 200), "private") {
+		t.Fatal("private review exposed")
+	}
+	restart()
+	sync("src", src)
+	if len(sync("dst", dst)) != 0 || b.tasks[0].Status != "completed" {
+		t.Fatal("duplicate after restart")
+	}
+}
+
+func TestSupervisionTriggers(t *testing.T) {
+	for _, tc := range []struct {
+		status   string
+		failures bool
+		want     string
+	}{
+		{"running", true, "watching"}, {"exited", true, "skipped"}, {"exited", false, "waiting"}, {"", true, "waiting"}, {"CPU threshold exceeded", true, "waiting"},
+	} {
+		b, _ := openBoard(t.TempDir(), nil)
+		b.tasks = []task{{Status: "watching", Supervisor: &supervision{Source: "lab", Session: "s", FailuresOnly: tc.failures}}}
+		p := &peer{}
+		if tc.status != "" {
+			p.Sessions = []*Session{{ID: "s", Status: tc.status}}
+		}
+		if _, err := b.advance("lab", p); err != nil || b.tasks[0].Status != tc.want {
+			t.Fatal(tc, b.tasks, err)
+		}
+	}
+}
+
+func TestCancelWaitingSupervisor(t *testing.T) {
+	admin := strings.Repeat("a", 24)
+	keys := map[string]string{"reviewer": strings.Repeat("r", 24)}
+	dir := t.TempDir()
+	b, err := openBoard(dir, keys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.tasks = []task{{ID: "one", To: "reviewer", Status: "waiting", Supervisor: &supervision{Tool: "Codex", Source: "source", Session: "s"}}}
+	cancel := func(actor, key string) int {
+		req := httptest.NewRequest("POST", "/tasks", strings.NewReader(`{"Action":"cancel","ID":"one"}`))
+		req.Header.Set("Authorization", "Bearer "+key)
+		w := httptest.NewRecorder()
+		b.handle(w, req, actor, key)
+		return w.Code
+	}
+	if cancel("reviewer", keys["reviewer"]) != 409 || cancel("", admin) != 200 {
+		t.Fatal("operator-only cancellation failed")
+	}
+	b, err = openBoard(dir, keys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := &peer{Node: Node{Tools: []string{"Codex"}, TaskTools: []string{"Codex"}}}
+	launches, err := b.advance("reviewer", p)
+	if err != nil || len(launches) > 0 || b.tasks[0].Status != "cancelled" {
+		t.Fatal(launches, err)
+	}
+}

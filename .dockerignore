@@ -19,3 +19,4 @@ web/**
 !limits.go
 !tasks.go
 !web/Delegations.vue
+!supervision.go
