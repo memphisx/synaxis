@@ -110,6 +110,9 @@ function selectClient(client) {
           "
         >
           <b>{{ item.index + 1 }} · {{ item.To || 'Select client' }}</b>
+          <small v-if="item.Needs?.length"
+            >After tasks {{ item.Needs.join(', ') }}</small
+          >
           <span>{{ item.Description || 'Add instructions' }}</span>
         </button>
       </div>

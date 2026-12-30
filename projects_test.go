@@ -22,7 +22,7 @@ func TestProjectLifecycle(t *testing.T) {
 	if err != nil || len(b.projects) != 1 || b.projects[0].Team[0].Role != "Reviewer" {
 		t.Fatal(b, err)
 	}
-	stages := []stageInput{{1, "desk", "build"}, {2, "desk", "review"}}
+	stages := []stageInput{{1, "desk", "build", nil}, {2, "desk", "review", nil}}
 	if _, err := b.createWorkflow("check", stages, time.Now(), p.ID, "Reviewer", ""); err != nil || b.tasks[0].Workflow.ProjectID != p.ID {
 		t.Fatal(err)
 	}

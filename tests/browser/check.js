@@ -404,6 +404,10 @@ try {
   await page.setViewportSize({ width: 375, height: 812 })
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= 375))
   await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.getByRole('combobox', { name: 'Dependencies for task 3' }).click()
+  await page.getByRole('option', { name: /Task 1 · Atlas/ }).click()
+  await page.keyboard.press('Escape')
+  await map.getByText('After tasks 1').waitFor()
   await click('Create workflow')
   await page.locator('.task-list article').nth(2).waitFor()
   const yaml = page.waitForEvent('download')
@@ -411,6 +415,7 @@ try {
   const planPath = await (await yaml).path()
   const planText = await readFile(planPath, 'utf8')
   assert.match(planText, /version: 1/)
+  assert.match(planText, /needs:/)
   assert(!planText.includes('SessionID'))
   await page.locator('input[type=file]').setInputFiles(planPath)
   await page.getByLabel('Workflow name').waitFor()
@@ -418,6 +423,7 @@ try {
     await page.getByLabel('Workflow name').inputValue(),
     'Review component',
   )
+  await click('Clear custom dependencies')
   await page.getByRole('button', { name: 'Move down' }).first().click()
   assert.match(
     await page.getByLabel('Instructions', { exact: true }).first().inputValue(),

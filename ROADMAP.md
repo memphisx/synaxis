@@ -109,7 +109,8 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [ ] Shared file artifacts and enforced budgets.
 - [x] Pause and resume new assignments or cancel remaining work while preserving active runs.
 - [x] Visual workflow map with parallel stage groups, drag-and-drop task swaps and client assignment.
-- [ ] Custom dependencies, conditions, loops, automatic retries, dynamic tasks, context transfer and checkpoints.
+- [x] Custom task dependencies, independent branch approvals, downstream rejection and YAML round trips.
+- [ ] Conditions, loops, automatic retries, dynamic tasks, context transfer and checkpoints.
 - [x] YAML plan import and export, duplication, reordering and built-in templates for development, review, maintenance and release preparation.
 - [x] Bounded recurring schedules with missed-run expiry and series cancellation.
 - [ ] Webhook triggers.

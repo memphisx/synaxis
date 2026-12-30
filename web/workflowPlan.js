@@ -20,6 +20,9 @@ export function encodePlan(name, tasks) {
         stage: t.Workflow?.Number ?? t.Number,
         client: t.To,
         instructions: t.Description,
+        needs: (t.Workflow?.Needs ?? t.Needs)?.length
+          ? (t.Workflow?.Needs ?? t.Needs)
+          : undefined,
       })),
     },
     { lineWidth: 0 },
@@ -41,7 +44,7 @@ export function decodePlan(source) {
   )
     throw Error('Expected a version 1 plan with 2–12 tasks.')
   let previous = 0
-  const stages = plan.stages.map((s) => {
+  const stages = plan.stages.map((s, index) => {
     if (
       !Number.isInteger(s?.stage) ||
       s.stage < 1 ||
@@ -50,15 +53,32 @@ export function decodePlan(source) {
       typeof s.client !== 'string' ||
       !/^[A-Za-z0-9_-]{1,48}$/.test(s.client) ||
       Object.keys(s).some(
-        (k) => !['stage', 'client', 'instructions'].includes(k),
+        (k) => !['stage', 'client', 'instructions', 'needs'].includes(k),
       )
     )
       throw Error('Check stage numbers, fields and client names.')
+    if (
+      s.needs !== undefined &&
+      (!Array.isArray(s.needs) ||
+        !s.needs.length ||
+        new Set(s.needs).size !== s.needs.length ||
+        s.needs.some(
+          (id) =>
+            !Number.isInteger(id) ||
+            id < 1 ||
+            id > index ||
+            plan.stages[id - 1].stage >= s.stage,
+        ))
+    )
+      throw Error(
+        'Dependencies must point to distinct tasks in earlier stages.',
+      )
     const parallel = s.stage === previous
     previous = s.stage
     return {
       To: s.client,
       Description: validate(s.instructions, 4096),
+      Needs: s.needs,
       parallel,
     }
   })

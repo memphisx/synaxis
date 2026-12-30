@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestWorkflowReviewGates(t *testing.T) {
@@ -36,7 +37,7 @@ func TestWorkflowReviewGates(t *testing.T) {
 		}
 		return w.Body.String()
 	}
-	q := taskRequest{Action: "workflow", Description: "build", Stages: []stageInput{{1, "a", "design"}, {1, "b", "plan"}, {2, "a", "internal stage"}, {3, "b", "future stage"}}}
+	q := taskRequest{Action: "workflow", Description: "build", Stages: []stageInput{{1, "a", "design", nil}, {1, "b", "plan", nil}, {2, "a", "internal stage", nil}, {3, "b", "future stage", nil}}}
 	send("a", q, 403)
 	send("", q, 200)
 	if strings.Contains(send("a", taskRequest{Action: "list"}, 200), "internal stage") {
@@ -123,7 +124,7 @@ func TestStageHandoff(t *testing.T) {
 		}
 		return w.Body.String()
 	}
-	post("", taskRequest{Action: "workflow", Description: "Feature", Stages: []stageInput{{1, "author", "Implement"}, {2, "reviewer", "Review"}}}, 200)
+	post("", taskRequest{Action: "workflow", Description: "Feature", Stages: []stageInput{{1, "author", "Implement", nil}, {2, "reviewer", "Review", nil}}}, 200)
 	first, second := b.tasks[0].ID, b.tasks[1].ID
 	post("", taskRequest{Action: "approve", ID: first}, 200)
 	run := Command{BaseCommit: strings.Repeat("b", 40), Node: "author", TaskID: first, WorkDir: "/private/work", ID: "session"}
@@ -232,4 +233,33 @@ func TestStageHandoff(t *testing.T) {
 		t.Fatal("operator checkout details exposed")
 	}
 
+}
+
+func TestWorkflowDependencies(t *testing.T) {
+	b, _ := openBoard(t.TempDir(), map[string]string{"a": "fixture"})
+	now := time.Now()
+	plan := []stageInput{{1, "a", "Design", nil}, {1, "a", "Docs", nil}, {2, "a", "Build", []int{1}}, {2, "a", "Publish docs", []int{2}}, {3, "a", "Test", []int{3}}, {4, "a", "Release", []int{4, 5}}}
+	for _, bad := range [][]int{{0}, {1, 1}, {-1}, {3}, {4}, {7}} {
+		plan[2].Needs = bad
+		if _, err := b.createWorkflow("demo", plan, now, ""); err == nil {
+			t.Fatal("accepted", bad)
+		}
+	}
+	plan[2].Needs = []int{1}
+	if _, err := b.createWorkflow("demo", plan, now, ""); err != nil {
+		t.Fatal(err)
+	}
+	finish := func(i int, status string) { b.tasks[i].Status = status; advanceWorkflow(b.tasks, b.tasks[i], now) }
+	finish(0, "completed")
+	if b.tasks[2].Status != "pending" || b.tasks[3].Status != "blocked" {
+		t.Fatal("wrong branch released")
+	}
+	finish(1, "rejected")
+	if b.tasks[3].Status != "rejected" || b.tasks[5].Status != "rejected" || b.tasks[4].Status != "blocked" {
+		t.Fatal("wrong rejection propagation")
+	}
+	finish(2, "completed")
+	if b.tasks[4].Status != "pending" {
+		t.Fatal("independent task unavailable")
+	}
 }

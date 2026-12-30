@@ -48,7 +48,10 @@ export function operations(flow, rows, now) {
     let state = guidance[task.Status] || task.Status
     if (task.Status === 'blocked') {
       const blockers = flow.tasks.filter(
-        (t) => t.Workflow.Number < number && t.Status !== 'completed',
+        (t) =>
+          (task.Workflow.Needs?.length
+            ? task.Workflow.Needs.includes(t.Workflow.Index)
+            : t.Workflow.Number === number - 1) && t.Status !== 'completed',
       )
       const first = Math.min(...blockers.map((t) => t.Workflow.Number))
       state = blockers.length

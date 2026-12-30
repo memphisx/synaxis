@@ -73,7 +73,22 @@ function assign(index, client) {
     step.Role = ''
   }
 }
+const hasDependencies = computed(() =>
+  stages.value.some((s) => s.Needs?.length),
+)
+function clearDependencies() {
+  for (const s of stages.value) s.Needs = []
+}
+function choices(index) {
+  return plan.value.flatMap((s, i) =>
+    s.Number < plan.value[index].Number
+      ? [{ label: 'Task ' + (i + 1) + ' · ' + s.To, value: i + 1 }]
+      : [],
+  )
+}
 function move(i, delta) {
+  if (hasDependencies.value)
+    return Notify.create('Clear custom dependencies before moving tasks.')
   const target = i + delta
   if (target < 0 || target >= stages.value.length) return
   const a = stages.value[i],
@@ -221,6 +236,7 @@ function duplicate() {
   stages.value = group.tasks.map((t, i) => ({
     To: t.To,
     Role: t.Assignment?.Role,
+    Needs: t.Workflow.Needs?.slice(),
     Description: t.Description,
     parallel: i > 0 && group.tasks[i - 1].Workflow.Number === t.Workflow.Number,
   }))
@@ -238,7 +254,8 @@ function saved() {
 defineExpose({ saved, edit })
 const plan = computed(() => {
   let number = 0
-  return stages.value.map(({ To, Description, parallel }, i) => ({
+  return stages.value.map(({ To, Description, parallel, Needs }, i) => ({
+    Needs,
     To,
     Description,
     Number: !i || !parallel ? ++number : number,
@@ -335,6 +352,18 @@ const valid = computed(
         stay visible to you. Add any context you want to share before approving
         the next stage.
       </p>
+      <p>
+        Tasks normally wait for the full previous stage. Choose specific earlier
+        tasks to let branches progress independently. Every newly available task
+        still needs approval.
+      </p>
+      <q-btn
+        v-if="hasDependencies"
+        flat
+        no-caps
+        label="Clear custom dependencies"
+        @click="clearDependencies"
+      />
       <PlanMap
         :plan="plan"
         :clients="clients"
@@ -343,7 +372,21 @@ const valid = computed(
         @edit="editTask"
       />
       <div v-for="(step, i) in stages" :key="i" class="step">
-        <b>Stage {{ plan[i].Number }}</b>
+        <b>Stage {{ plan[i].Number }} · Task {{ i + 1 }}</b>
+        <q-select
+          v-if="plan[i].Number > 1"
+          dense
+          outlined
+          multiple
+          emit-value
+          map-options
+          use-chips
+          :label="'Dependencies for task ' + (i + 1)"
+          hint="Empty waits for the previous stage"
+          :options="choices(i)"
+          :model-value="step.Needs || []"
+          @update:model-value="step.Needs = $event"
+        />
         <q-btn
           v-if="selectedProject"
           flat
@@ -397,6 +440,7 @@ const valid = computed(
         />
         <q-toggle
           v-if="i > 0"
+          :disable="hasDependencies"
           v-model="step.parallel"
           label="Parallel with previous"
         />
@@ -405,7 +449,7 @@ const valid = computed(
           flat
           no-caps
           label="Move up"
-          :disable="!i"
+          :disable="hasDependencies || !i"
           @click="move(i, -1)"
         />
         <q-btn
@@ -413,14 +457,14 @@ const valid = computed(
           flat
           no-caps
           label="Move down"
-          :disable="i === stages.length - 1"
+          :disable="hasDependencies || i === stages.length - 1"
           @click="move(i, 1)"
         />
         <q-btn
           flat
           no-caps
           label="Remove"
-          :disable="stages.length <= 2"
+          :disable="hasDependencies || stages.length <= 2"
           @click="stages.splice(i, 1)"
         />
       </div>

@@ -119,7 +119,9 @@ function preceding(task) {
   return tasks.value.filter(
     (t) =>
       t.Workflow?.ID === task.Workflow.ID &&
-      t.Workflow.Number === task.Workflow.Number - 1 &&
+      (task.Workflow.Needs?.length
+        ? task.Workflow.Needs.includes(t.Workflow.Index)
+        : t.Workflow.Number === task.Workflow.Number - 1) &&
       t.Status === 'completed' &&
       t.Result,
   )
@@ -942,8 +944,12 @@ async function change(Action, ID, SessionID) {
         <template v-for="task in item.task ? [item.task] : []" :key="task.ID">
           <p v-if="task.Workflow">
             <small
-              >{{ task.Workflow.Name }} · Stage
-              {{ task.Workflow.Number }}</small
+              >{{ task.Workflow.Name }} · Stage {{ task.Workflow.Number
+              }}<template v-if="task.Workflow.Index">
+                · Task {{ task.Workflow.Index }}</template
+              ><template v-if="task.Workflow.Needs?.length">
+                · After tasks {{ task.Workflow.Needs.join(', ') }}</template
+              ></small
             >
           </p>
           <b v-if="task.Supervisor"

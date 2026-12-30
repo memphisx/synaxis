@@ -102,3 +102,21 @@ test('workflow reports include published outcomes and bounded diagnostics', () =
   assert.match(diagnosis('failed', 'exit status 7'), /status 7/)
   assert.doesNotMatch(diagnosis('failed', 'private message'), /private/)
 })
+
+test('operations excludes unrelated branches from dependency guidance', () => {
+  const group = {
+    tasks: [
+      { To: 'Unrelated', Status: 'running', Workflow: { Index: 1, Number: 1 } },
+      { To: 'Required', Status: 'running', Workflow: { Index: 2, Number: 1 } },
+      {
+        To: 'Next',
+        Status: 'blocked',
+        Workflow: { Index: 3, Number: 2, Needs: [2] },
+      },
+    ],
+  }
+  assert.equal(
+    operations(group, [], 0).stages[1][1][0].state,
+    'Waiting for stage 1 · Required',
+  )
+})

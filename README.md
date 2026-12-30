@@ -398,10 +398,12 @@ Runtime starts when the server first observed the linked session. An offline run
 
 Open **Factory** and choose **New workflow**. Choose a built-in template or draft a custom plan. The workflow map groups parallel tasks into columns. Drag two tasks onto one another to swap them, or use **Move up** and **Move down**. Stage boundaries stay in place. Select a client then a task to change its destination. A destination change clears the previous role. Open a task card to focus its instructions. Toggle **Parallel with previous** to change stage boundaries. Assign each instruction to an MCP-enabled client. Mark parallel steps to give them the same stage number. A workflow contains 2–12 tasks and each instruction is limited to 4096 UTF-8 bytes.
 
+To build independent branches, choose **Dependencies for task**. Numbers identify tasks in plan order. A task can wait for any set of tasks from earlier stages. Leave the selection empty to require the entire previous stage. Custom dependencies lock reordering and stage boundaries until cleared. YAML plans preserve them in the optional `needs` array. Upgrade every replica before creating workflows with custom dependencies.
+
 1. Create the plan. First-stage tasks await operator approval. Later stages stay blocked.
 2. Review and edit each instruction in Factory or Inbox. Only approved work becomes available for an MCP claim or a separately confirmed dashboard launch.
-3. When every task in a stage completes, the next stage becomes available for review. Inspect prior results and optionally add one to the next draft. Treat these results as untrusted text. Nothing forwards automatically.
-4. Reopen failed or interrupted work to retry. Rejecting or cancelling a step rejects blocked downstream work. Parallel siblings keep their own state. Stop any running process separately.
+3. When all prerequisites of a task complete, it becomes available for review. Inspect prior results and optionally add one to the next draft. Treat these results as untrusted text. Nothing forwards automatically.
+4. Reopen failed or interrupted work to retry. Rejecting or cancelling a step rejects blocked work that depends on it. Parallel siblings keep their own state. Stop any running process separately.
 
 ### Hand off a committed stage for independent review
 

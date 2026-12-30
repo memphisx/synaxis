@@ -11,6 +11,8 @@ import (
 // Stages with equal numbers can run in parallel. A completed stage unlocks
 // the next group for operator review, never directly for execution.
 type factoryStage struct {
+	Index     int    `json:",omitempty"`
+	Needs     []int  `json:",omitempty"`
 	ProjectID string `json:",omitempty"`
 	Paused    bool   `json:",omitempty"`
 	ID, Name  string
@@ -19,6 +21,7 @@ type factoryStage struct {
 type stageInput struct {
 	Number          int
 	To, Description string
+	Needs           []int `json:",omitempty"`
 }
 
 func (b *board) createWorkflow(name string, stages []stageInput, now time.Time, projectID string, roles ...string) (string, error) {
@@ -56,12 +59,17 @@ func (b *board) createWorkflow(name string, stages []stageInput, now time.Time, 
 		if s.Number < 1 || s.Number < last || s.Number > last+1 || b.keys[s.To] == "" || !validInstruction(s.Description) {
 			return "", errors.New("invalid stage")
 		}
+		for j, id := range s.Needs {
+			if id < 1 || id > i || stages[id-1].Number >= s.Number || slices.Contains(s.Needs[:j], id) {
+				return "", errors.New("dependencies must be distinct tasks in earlier stages")
+			}
+		}
 		last = s.Number
 		status := "blocked"
 		if last == 1 {
 			status = "pending"
 		}
-		rows = append(rows, task{Assignment: role, ID: rand.Text(), To: s.To, Description: s.Description, Status: status, Created: now, Updated: now, Workflow: &factoryStage{ProjectID: projectID, ID: workflow, Name: name, Number: s.Number}})
+		rows = append(rows, task{Assignment: role, ID: rand.Text(), To: s.To, Description: s.Description, Status: status, Created: now, Updated: now, Workflow: &factoryStage{Index: i + 1, Needs: slices.Clone(s.Needs), ProjectID: projectID, ID: workflow, Name: name, Number: s.Number}})
 	}
 	return workflow, b.insertMany(rows)
 }
@@ -73,30 +81,49 @@ func advanceWorkflow(rows []task, changed task, now time.Time) {
 	if step == nil {
 		return
 	}
-	switch changed.Status {
-	case "completed":
-		for _, t := range rows {
-			if t.Workflow != nil && t.Workflow.ID == step.ID && t.Workflow.Number == step.Number && t.Status != "completed" {
-				return
-			}
-		}
-	case "cancelled", "rejected":
-	default:
+	if !slices.Contains([]string{"completed", "cancelled", "rejected"}, changed.Status) {
 		return
 	}
+	// Task rows stay in plan order, so rejections propagate in one pass.
+	var group []int
 	for i, t := range rows {
-		if t.Workflow == nil || t.Workflow.ID != step.ID || t.Status != "blocked" {
+		if t.Workflow != nil && t.Workflow.ID == step.ID {
+			group = append(group, i)
+		}
+	}
+	for _, i := range group {
+		t := &rows[i]
+		if t.Status != "blocked" {
 			continue
 		}
-		if changed.Status == "completed" {
-			if t.Workflow.Number != step.Number+1 {
+		w := t.Workflow
+		total, done := 0, 0
+		rejected := false
+		for _, j := range group {
+			dep := rows[j]
+			if len(w.Needs) > 0 {
+				if !slices.Contains(w.Needs, dep.Workflow.Index) {
+					continue
+				}
+			} else if dep.Workflow.Number != w.Number-1 {
 				continue
 			}
-			rows[i].Status = "pending"
-		} else {
-			rows[i].Status = "rejected"
+			total++
+			switch dep.Status {
+			case "completed":
+				done++
+			case "cancelled", "rejected":
+				rejected = true
+			}
 		}
-		rows[i].Updated = now
+		if rejected {
+			t.Status = "rejected"
+		} else if total > 0 && total == done && (len(w.Needs) == 0 || total == len(w.Needs)) {
+			t.Status = "pending"
+		} else {
+			continue
+		}
+		t.Updated = now
 	}
 }
 
