@@ -161,6 +161,28 @@ try {
   await click('Cancel remaining work')
   await click('Confirm cancellation')
   await page.getByText(/Review component · Active/).waitFor({ state: 'hidden' })
+  await nav('Projects')
+  await click('New project')
+  await page.getByLabel('Project name').fill('Release pilot')
+  await page.getByLabel('Project goal').fill('Review deployment')
+  await click('Add role')
+  await page.getByLabel('Role', { exact: true }).fill('Reviewer')
+  await click('Save project')
+  await click('Plan workflow')
+  await page.getByLabel('Workflow name').waitFor()
+  assert.equal(
+    await page.getByLabel('Workflow name').inputValue(),
+    'Release pilot',
+  )
+  await click('Create workflow')
+  await page.getByText('Release pilot · Active').waitFor()
+  await page.getByText(/Launch defaults · Reviewer/).waitFor()
+  await click('Approve')
+  await click('Configure run')
+  await page.getByText('Use one-shot options').waitFor()
+  await click('Cancel')
+  await nav('Projects')
+  await page.getByRole('button', { name: 'Release pilot · 0/2' }).waitFor()
   await nav('Analytics')
   await page
     .locator('.analytics article')

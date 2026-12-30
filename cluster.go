@@ -77,6 +77,10 @@ func (s clusterStore) load(ctx context.Context, keys, mcp map[string]string) (*h
 			if err := h.loadOutbox(name, raw); err != nil {
 				return nil, nil, err
 			}
+		} else if k == "projects" {
+			if err := json.Unmarshal(raw, &b.projects); err != nil {
+				return nil, nil, err
+			}
 		} else if k == "tasks" {
 			if err := json.Unmarshal(raw, &b.tasks); err != nil {
 				return nil, nil, err
@@ -223,6 +227,9 @@ func importState(ctx context.Context, dir, url string) error {
 		if owner, ok := strings.CutPrefix(name, ".outbox-"); ok && valid.MatchString(owner) {
 			key = "outbox/" + owner
 			value = &outbox{}
+		} else if name == ".projects" {
+			key = "projects"
+			value = &[]project{}
 		} else if name == ".delegations" {
 			key = "tasks"
 			value = &[]task{}

@@ -27,3 +27,4 @@ web/*.test.js
 !web/public/**
 !cluster.go
 !outbox.go
+!projects.go

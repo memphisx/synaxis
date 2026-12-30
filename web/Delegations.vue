@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed, watch, nextTick } from 'vue'
 import { preferences, backgroundAlert } from './preferences.js'
+import Projects from './Projects.vue'
 import Factory from './Factory.vue'
 import { inboxItems } from './inbox.js'
 import { Notify } from 'quasar'
@@ -11,7 +12,18 @@ const props = defineProps({
   connected: Boolean,
   nodes: Object,
 })
-const emit = defineEmits(['inspect', 'navigate'])
+const emit = defineEmits(['inspect', 'navigate', 'launch-role'])
+const projects = ref([])
+async function saveProject(Project) {
+  await request({ Action: 'project', Project })
+  await refresh()
+}
+async function showWorkflow(id, project) {
+  selectedFlow.value = id
+  emit('navigate', 'Factory')
+  await nextTick()
+  if (project) factory.value?.edit(project)
+}
 const results = ref({})
 const tasks = ref([]),
   clients = ref([]),
@@ -261,7 +273,7 @@ async function configure(name, id) {
   await nextTick()
   panel.value?.scrollIntoView()
 }
-defineExpose({ configure, pending, tasks })
+defineExpose({ configure, pending, tasks, projects })
 async function supervise() {
   busy.value = true
   try {
@@ -358,6 +370,7 @@ async function refresh(signal) {
         backgroundAlert()
     }
     clients.value = data.Clients
+    projects.value = data.Projects || []
     tasks.value = data.Tasks
   } catch (e) {
     if (!signal?.aborted) error.value = e.message
@@ -416,7 +429,18 @@ async function change(Action, ID, SessionID) {
 }
 </script>
 <template>
-  <section ref="panel" class="delegations">
+  <Projects
+    v-if="page === 'Projects'"
+    :projects="projects"
+    :save="saveProject"
+    :nodes="nodes"
+    :connected="connected"
+    :workflows="workflows"
+    @plan="(p) => showWorkflow('', p)"
+    @inspect="showWorkflow"
+    @launch="(role, p) => emit('launch-role', role, p)"
+  />
+  <section v-else ref="panel" class="delegations">
     <div class="row items-center justify-between">
       <h1>{{ page }}</h1>
       <q-btn
@@ -438,6 +462,7 @@ async function change(Action, ID, SessionID) {
     <Factory
       v-if="page === 'Factory'"
       ref="factory"
+      :projects="projects"
       :clients="clients"
       :connected="connected"
       :busy="busy"
@@ -666,6 +691,11 @@ async function change(Action, ID, SessionID) {
             {{
               task.Supervisor.FailuresOnly ? 'Abnormal stops only' : 'Any stop'
             }}
+          </p>
+          <p v-if="task.Assignment">
+            Launch defaults · {{ task.Assignment.Role }} ·
+            {{ task.Assignment.Tool }} / {{ task.Assignment.Profile }}
+            {{ task.Assignment.WorkDir }}
           </p>
           <p v-if="task.Workflow?.Paused">
             <b>Paused</b> · Resume this workflow in Factory before starting

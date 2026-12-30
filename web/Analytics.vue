@@ -3,7 +3,12 @@ import { computed, ref } from 'vue'
 import { dayKey, usageGroups } from './analytics.js'
 import { usageSummary } from './usage.js'
 import { exportFile, Notify } from 'quasar'
-const props = defineProps({ rows: Array, tasks: Array, error: String })
+const props = defineProps({
+  rows: Array,
+  tasks: Array,
+  projects: Array,
+  error: String,
+})
 const dimension = ref('Harness')
 const start = ref(''),
   end = ref('')
@@ -13,6 +18,7 @@ const dimensions = [
   'Model',
   'Profile',
   'Workspace',
+  'Project',
   'Workflow',
   'Day',
   'Month',
@@ -26,7 +32,7 @@ const filtered = computed(() =>
   }),
 )
 const groups = computed(() =>
-  usageGroups(filtered.value, dimension.value, props.tasks),
+  usageGroups(filtered.value, dimension.value, props.tasks, props.projects),
 )
 const summary = computed(() => usageSummary(filtered.value))
 const peak = computed(() =>
@@ -115,6 +121,23 @@ function download() {
         <div class="row justify-between items-center">
           <b>{{ g.label }}</b
           ><span>{{ g.measured }} / {{ g.sessions }} reporting</span>
+        </div>
+        <div
+          v-if="g.budget"
+          :class="{
+            'text-negative':
+              (g.values.USD || 0) + (g.values.EstimatedUSD || 0) >= g.budget,
+          }"
+        >
+          Target USD {{ g.budget }} · {{ g.priced }} priced sessions in this
+          period
+          <b
+            v-if="
+              (g.values.USD || 0) + (g.values.EstimatedUSD || 0) >= g.budget
+            "
+          >
+            · Target reached including estimates</b
+          >
         </div>
         <div class="track" aria-hidden="true">
           <div

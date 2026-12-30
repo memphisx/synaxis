@@ -66,7 +66,8 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [ ] Supervisor selection, suggested interventions, controlled responses, retries, escalation, budgets, loop prevention and audit history. Support observation through explicitly bounded autonomy.
 
 ### Software factory
-- [ ] Persistent projects linking goals, repos, teams, instructions, tasks, decisions, artifacts and budget. Reusable agent roles and assignments.
+- [x] Persistent projects with goals, repository reference, team roles, instructions, workflow links and budget targets.
+- [ ] Shared project artifacts, decision timeline and enforced budgets.
 - [x] Pause and resume new assignments or cancel remaining work while preserving active runs.
 - [ ] Visual workflow editor with dependencies, conditions, loops, retries, dynamic tasks, context transfer and checkpoints.
 - [x] YAML plan import and export, duplication, reordering and built-in templates for development, review, maintenance and release preparation.

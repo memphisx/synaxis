@@ -19,6 +19,7 @@ type decision struct {
 	At     time.Time
 }
 type task struct {
+	Assignment                                *projectRole  `json:",omitempty"`
 	Choices                                   []string      `json:",omitempty"`
 	Decisions                                 []decision    `json:",omitempty"`
 	Workflow                                  *factoryStage `json:",omitempty"`
@@ -28,18 +29,23 @@ type task struct {
 	Created, Updated                          time.Time
 }
 type taskRequest struct {
+	Roles                                                    []string     `json:",omitempty"`
+	Project                                                  *project     `json:",omitempty"`
+	ProjectID                                                string       `json:",omitempty"`
 	Choices                                                  []string     `json:",omitempty"`
 	Stages                                                   []stageInput `json:",omitempty"`
 	Action, ID, To, Description, Result, Revision, SessionID string
 }
 type taskList struct {
+	Projects []project `json:",omitempty"`
 	Revision string
 	Clients  []string
 	Tasks    []task
 }
 
 type board struct {
-	store *clusterStore
+	projects []project
+	store    *clusterStore
 	sync.Mutex
 	revision string
 	path     string
@@ -49,6 +55,9 @@ type board struct {
 
 func openBoard(dir string, keys map[string]string) (*board, error) {
 	b := &board{revision: rand.Text(), path: filepath.Join(dir, ".delegations.json"), keys: keys}
+	if err := b.loadProjects(); err != nil {
+		return nil, err
+	}
 	data, err := os.ReadFile(b.path)
 	if errors.Is(err, os.ErrNotExist) {
 		return b, nil
@@ -103,6 +112,7 @@ func (b *board) handle(w http.ResponseWriter, r *http.Request, actor, key string
 		out := taskList{Clients: []string{}, Tasks: []task{}}
 		if actor == "" {
 			out.Revision = b.revision
+			out.Projects = b.projects
 		}
 		for client := range b.keys {
 			if client != actor {
@@ -112,6 +122,9 @@ func (b *board) handle(w http.ResponseWriter, r *http.Request, actor, key string
 		sort.Strings(out.Clients)
 		for _, t := range b.tasks {
 			if actor == "" || (t.Supervisor == nil && (actor == t.From || (actor == t.To && t.Status != "blocked" && t.Status != "pending" && t.Status != "rejected"))) {
+				if actor != "" {
+					t.Assignment = nil
+				}
 				out.Tasks = append(out.Tasks, t)
 			}
 		}
@@ -136,12 +149,25 @@ func (b *board) handle(w http.ResponseWriter, r *http.Request, actor, key string
 		json.NewEncoder(w).Encode(map[string]string{"ID": q.ID})
 		return
 	}
+	if q.Action == "project" {
+		if actor != "" || q.Project == nil {
+			w.WriteHeader(403)
+			return
+		}
+		p, err := b.saveProject(*q.Project)
+		if err != nil {
+			w.WriteHeader(409)
+			return
+		}
+		json.NewEncoder(w).Encode(p)
+		return
+	}
 	if q.Action == "workflow" {
 		if actor != "" {
 			w.WriteHeader(403)
 			return
 		}
-		id, err := b.createWorkflow(q.Description, q.Stages, now)
+		id, err := b.createWorkflow(q.Description, q.Stages, now, q.ProjectID, q.Roles...)
 		if err != nil {
 			http.Error(w, err.Error(), 409)
 			return
@@ -240,6 +266,9 @@ func (b *board) handle(w http.ResponseWriter, r *http.Request, actor, key string
 	if err := b.commit(rows); err != nil {
 		w.WriteHeader(500)
 		return
+	}
+	if actor != "" {
+		updated.Assignment = nil
 	}
 	json.NewEncoder(w).Encode(updated)
 }

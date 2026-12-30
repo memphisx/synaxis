@@ -71,6 +71,10 @@ sync_client(){
 }
 sync_client '{"Instance":"same-process"}' >/dev/null
 queued=$(api api -d '{"Node":"sim","Action":"start","Tool":"Codex","Profile":"test"}')
+if [[ "$baseline" == "$image" ]]; then
+ api tasks -d '{"Action":"project","Project":{"Name":"Recovery project","Goal":"Check persistence"}}' >/dev/null
+ api api -d "{\"Node\":\"desk\",\"Action\":\"organize\",\"ID\":\"$id\",\"Label\":{\"Title\":\"Retained label\"}}" >/dev/null
+fi
 start=$(python3 -c 'import time; print(time.monotonic())')
 docker kill "$group-$leader" >/dev/null
 wait_for probe "$standby" readyz
@@ -123,5 +127,9 @@ url="http://$(docker port "$group-restored" 8080/tcp |head -1)"
 wait_for ready
 ended
 api tasks -d '{"Action":"list"}' |grep -q 'Persist this task'
+if [[ "$baseline" == "$image" ]]; then
+ api history |grep -q 'Retained label'
+ api tasks -d '{"Action":"list"}' |grep -q 'Recovery project'
+fi
 echo 'PASS: PostgreSQL backup restored and verified through an isolated control plane.'
 echo 'PASS: standby promotion, task and history recovery, live session reconnect and post-failover command.'

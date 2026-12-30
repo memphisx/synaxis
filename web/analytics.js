@@ -7,17 +7,22 @@ export function dayKey(date) {
     String(d.getDate()).padStart(2, '0'),
   ].join('-')
 }
-export function usageGroups(rows, dimension, tasks = []) {
+export function usageGroups(rows, dimension, tasks = [], projects = []) {
   const links = new Map(
     tasks
       .filter((t) => t.SessionID && t.Workflow)
       .map((t) => [JSON.stringify([t.To, t.SessionID]), t.Workflow]),
   )
+  const catalog = new Map(projects.map((p) => [p.ID, p]))
   const groups = new Map()
   for (const row of rows) {
     const flow = links.get(JSON.stringify([row.client, row.ID]))
     const d = dayKey(row.FirstSeen)
+    const project = catalog.get(flow?.ProjectID)
     const key = {
+      Project: project
+        ? project.Name + ' · ' + project.ID
+        : 'No retained project',
       Day: d,
       Month: d.slice(0, 7),
       Harness: row.Tool,
@@ -30,6 +35,9 @@ export function usageGroups(rows, dimension, tasks = []) {
     if (!groups.has(key))
       groups.set(key, {
         label: key,
+        ...(dimension === 'Project' && project?.BudgetUSD
+          ? { budget: project.BudgetUSD }
+          : {}),
         sessions: 0,
         measured: 0,
         priced: 0,

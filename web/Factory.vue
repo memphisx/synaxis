@@ -1,12 +1,23 @@
 <script setup>
 import { ref, computed, watch } from 'vue'
 import { exportFile, Notify } from 'quasar'
+const projectID = ref('')
+const selectedProject = computed(() =>
+  props.projects.find((p) => p.ID === projectID.value),
+)
+function addContext(step) {
+  const p = selectedProject.value
+  step.Description = [step.Description, p.Goal, p.Instructions]
+    .filter(Boolean)
+    .join('\n\n')
+}
 const upload = ref()
 async function loadDraft(source) {
   try {
     const { decodePlan } = await import('./workflowPlan.js')
     const plan = decodePlan(source)
     stages.value = plan.stages
+    projectID.value = ''
     name.value = plan.name
     preset.value = 'Custom'
     editing.value = true
@@ -43,6 +54,7 @@ function move(i, delta) {
   stages.value.splice(target, 1, { ...a, parallel: b.parallel })
 }
 const props = defineProps({
+  projects: Array,
   clients: Array,
   busy: Boolean,
   connected: Boolean,
@@ -145,22 +157,52 @@ function reset(label) {
       (label === 'Independent review' && i === 1),
   }))
 }
-function edit() {
+function edit(project) {
   reset('Custom')
-  name.value = ''
+  projectID.value = project?.ID || ''
+  name.value = project?.Name || ''
+  if (project?.Team?.length) {
+    if (project.Team.length > 12)
+      Notify.create(
+        'Only the first 12 roles fit in this draft. Review the assignments.',
+      )
+    stages.value = project.Team.slice(0, 12).map((r) => ({
+      To: r.Client,
+      Role: r.Role,
+      Description: r.Role + ' · ' + project.Goal,
+      parallel: false,
+    }))
+    if (stages.value.length === 1)
+      stages.value.push({
+        To: project.Team[0].Client,
+        Description: 'Review the result.',
+        parallel: false,
+      })
+  }
   editing.value = true
 }
 function duplicate() {
   const group = current.value
   if (!group) return
+  projectID.value = props.projects.some(
+    (p) => !p.Archived && p.ID === group.ProjectID,
+  )
+    ? group.ProjectID
+    : ''
   name.value = group.Name
   stages.value = group.tasks.map((t, i) => ({
     To: t.To,
+    Role: t.Assignment?.Role,
     Description: t.Description,
     parallel: i > 0 && group.tasks[i - 1].Workflow.Number === t.Workflow.Number,
   }))
   preset.value = 'Custom'
   editing.value = true
+}
+function roleNames(step) {
+  return (selectedProject.value?.Team || [])
+    .filter((r) => r.Client === step.To)
+    .map((r) => r.Role)
 }
 function saved() {
   editing.value = false
@@ -198,7 +240,7 @@ const valid = computed(
         no-caps
         label="New workflow"
         :disable="!clients.length"
-        @click="edit"
+        @click="edit()"
       />
     </div>
     <input
@@ -245,6 +287,21 @@ const valid = computed(
         :model-value="preset"
         @update:model-value="reset"
       />
+      <q-select
+        v-if="projects.length"
+        v-model="projectID"
+        outlined
+        dense
+        emit-value
+        map-options
+        label="Project"
+        :options="[
+          { label: 'No project', value: '' },
+          ...projects
+            .filter((p) => !p.Archived)
+            .map((p) => ({ label: p.Name, value: p.ID })),
+        ]"
+      />
       <p>
         Include the actual goal and project context in each instruction. Results
         stay visible to you. Add any context you want to share before approving
@@ -252,6 +309,14 @@ const valid = computed(
       </p>
       <div v-for="(step, i) in stages" :key="i" class="step">
         <b>Stage {{ plan[i].Number }}</b>
+        <q-btn
+          v-if="selectedProject"
+          flat
+          no-caps
+          dense
+          label="Append project context"
+          @click="addContext(step)"
+        />
         <q-select
           dense
           outlined
@@ -261,6 +326,16 @@ const valid = computed(
           hide-bottom-space
           :options="clients"
           v-model="step.To"
+        />
+        <q-select
+          v-if="roleNames(step).length"
+          label="Launch defaults"
+          dense
+          outlined
+          clearable
+          :options="roleNames(step)"
+          :model-value="roleNames(step).includes(step.Role) ? step.Role : null"
+          @update:model-value="(v) => (step.Role = v)"
         />
         <q-input
           outlined
@@ -319,6 +394,10 @@ const valid = computed(
         @click="
           emit('create', {
             Action: 'workflow',
+            ProjectID: projectID,
+            Roles: stages.map((s) =>
+              roleNames(s).includes(s.Role) ? s.Role : '',
+            ),
             Description: name,
             Stages: plan,
           })

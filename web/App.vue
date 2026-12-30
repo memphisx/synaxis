@@ -142,9 +142,20 @@ async function inspectTask(task, launch) {
   if (!destination) return
   choose(destination)
   if (launch) {
+    const defaults = task.Assignment
+    if (defaults && !destination.TaskTools?.includes(defaults.Tool))
+      return Notify.create(
+        'The assigned harness is unavailable on this client.',
+      )
     runTask.value = task
-    tool.value = tools.value[0] || ''
-    profile.value = 'default'
+    tool.value = defaults?.Tool || tools.value[0] || ''
+    profile.value = defaults?.Profile || 'default'
+    workDir.value = defaults?.WorkDir || ''
+    await nextTick()
+    if (defaults && canRunOnce.value) {
+      oneShot.value = true
+      model.value = defaults.Model || ''
+    }
     id.value = ''
     navigate('New session')
   } else {
@@ -191,6 +202,21 @@ const validDir = computed(
       !/[\0\r\n]/.test(workDir.value) &&
       new TextEncoder().encode(workDir.value).length <= 4096),
 )
+async function prepareRole(role, project) {
+  await openClient(role.Client, null, {
+    tool: role.Tool,
+    profile: role.Profile,
+    workDir: role.WorkDir,
+  })
+  await nextTick()
+  if (canRunOnce.value) {
+    oneShot.value = true
+    model.value = role.Model
+    prompt.value = [project.Goal, project.Instructions]
+      .filter(Boolean)
+      .join('\n\n')
+  }
+}
 async function preparePrompt(text) {
   const s = job.value
   if (!s || !online(node.value))
@@ -1177,6 +1203,7 @@ watch(
             'Supervision',
             'Factory',
             'Approvals',
+            'Projects',
           ].includes(page)
         "
         :page="page"
@@ -1187,11 +1214,13 @@ watch(
         :connected="connected"
         :nodes="nodes"
         @inspect="inspectTask"
+        @launch-role="prepareRole"
       />
       <Analytics
         v-if="page === 'Analytics'"
         :rows="rows"
         :tasks="delegations?.tasks || []"
+        :projects="delegations?.projects || []"
         :error="historyError"
       />
       <SessionHistory

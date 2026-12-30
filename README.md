@@ -271,6 +271,14 @@ The client invokes `codex exec`, `claude --print`, or [Hermes chat with the one-
 
 Treat peer-provided text as untrusted. Descriptions (up to 4096 bytes) and results (up to 8192 bytes) are stored in plaintext under the history directory and travel over the configured connection. Never include credentials. The board stores up to 250 tasks and removes the oldest closed task first. When every slot is active, resolve a task before adding another.
 
+## Projects and teams
+
+Open **Projects** to add a goal, repository reference, shared instructions, optional USD target and up to 24 named roles. A role pairs a client with a harness, profile and optional workspace and model. **Prepare session** loads these settings into a launch form. Verify the goal and instructions before sending them. The repository field is a reference only.
+
+**Plan workflow** prepares up to 12 tasks from the team. Verify destinations, role defaults and instructions before creating a workflow. Tasks use MCP-enabled clients. Each instruction must be approved separately. Use **Append project context** to include the project goal and instructions in a task. Project details and role configuration stay on the operator side unless included in task text. Role settings are copied when a workflow is created and prefill dashboard launches. An MCP claim does not configure the receiving harness.
+
+Projects are shared operator metadata in `.projects.json` or PostgreSQL. Avoid credentials in all fields. Archiving hides a project from the new-workflow picker and leaves previous workflows intact. Project costs in Analytics use retained workflow links. Budget targets are visual warnings for the chosen period and do not stop work.
+
 ## Factory workflows
 
 Open **Factory** and choose **New workflow**. Choose a built-in template or draft a custom plan. Move tasks up or down to swap assignments and instructions while keeping stage numbers in place. Assign each instruction to an MCP-enabled client. Mark parallel steps to give them the same stage number. A workflow contains 2–12 tasks and each instruction is limited to 4096 UTF-8 bytes.

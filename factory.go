@@ -11,16 +11,20 @@ import (
 // Stages with equal numbers can run in parallel. A completed stage unlocks
 // the next group for operator review, never directly for execution.
 type factoryStage struct {
-	Paused   bool `json:",omitempty"`
-	ID, Name string
-	Number   int
+	ProjectID string `json:",omitempty"`
+	Paused    bool   `json:",omitempty"`
+	ID, Name  string
+	Number    int
 }
 type stageInput struct {
 	Number          int
 	To, Description string
 }
 
-func (b *board) createWorkflow(name string, stages []stageInput, now time.Time) (string, error) {
+func (b *board) createWorkflow(name string, stages []stageInput, now time.Time, projectID string, roles ...string) (string, error) {
+	if projectID != "" && !slices.ContainsFunc(b.projects, func(p project) bool { return p.ID == projectID && !p.Archived }) {
+		return "", errors.New("project unavailable")
+	}
 	name = strings.TrimSpace(name)
 	if name == "" || len(name) > 100 || len(stages) < 2 || len(stages) > 12 {
 		return "", errors.New("invalid workflow")
@@ -28,7 +32,27 @@ func (b *board) createWorkflow(name string, stages []stageInput, now time.Time) 
 	rows := make([]task, 0, len(stages))
 	workflow := rand.Text()
 	last := 0
-	for _, s := range stages {
+	if len(roles) > 0 && len(roles) != len(stages) {
+		return "", errors.New("invalid assignment count")
+	}
+	for i, s := range stages {
+		var role *projectRole
+		if len(roles) > 0 && roles[i] != "" {
+			for _, p := range b.projects {
+				if p.ID != projectID {
+					continue
+				}
+				for _, r := range p.Team {
+					if r.Client == s.To && r.Role == roles[i] {
+						role = &r
+						break
+					}
+				}
+			}
+			if role == nil {
+				return "", errors.New("role unavailable")
+			}
+		}
 		if s.Number < 1 || s.Number < last || s.Number > last+1 || b.keys[s.To] == "" || !validInstruction(s.Description) {
 			return "", errors.New("invalid stage")
 		}
@@ -37,7 +61,7 @@ func (b *board) createWorkflow(name string, stages []stageInput, now time.Time) 
 		if last == 1 {
 			status = "pending"
 		}
-		rows = append(rows, task{ID: rand.Text(), To: s.To, Description: s.Description, Status: status, Created: now, Updated: now, Workflow: &factoryStage{ID: workflow, Name: name, Number: s.Number}})
+		rows = append(rows, task{Assignment: role, ID: rand.Text(), To: s.To, Description: s.Description, Status: status, Created: now, Updated: now, Workflow: &factoryStage{ProjectID: projectID, ID: workflow, Name: name, Number: s.Number}})
 	}
 	return workflow, b.insertMany(rows)
 }
