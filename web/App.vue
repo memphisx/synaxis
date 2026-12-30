@@ -2,6 +2,7 @@
 import { ref, computed, watch, nextTick } from 'vue'
 import { Notify } from 'quasar'
 import { Terminal } from '@xterm/xterm'
+import Activity from './Activity.vue'
 import Delegations from './Delegations.vue'
 const key = ref(''),
   nodes = ref(null),
@@ -64,6 +65,15 @@ function describeLimits(l) {
 }
 const alertState = computed(() => node.value?.Alerts?.[id.value] || '')
 const online = (n) => connected.value && n?.Online
+const attention = computed(() =>
+  Object.values(nodes.value || {})
+    .filter(online)
+    .flatMap((n) =>
+      (n.Sessions || [])
+        .filter((s) => n.Activity?.[s.ID]?.Attention)
+        .map((s) => ({ client: n.Name, session: s })),
+    ),
+)
 const expanded = ref(false),
   history = ref({}),
   query = ref(''),
@@ -94,7 +104,11 @@ const lifecycle = computed(() =>
       n.Name,
       n.HistoryError,
       n.Alerts,
-      (n.Sessions || []).map((s) => [s.ID, s.Status]),
+      (n.Sessions || []).map((s) => [
+        s.ID,
+        s.Status,
+        n.Activity?.[s.ID]?.Latest?.End,
+      ]),
     ]),
   ),
 )
@@ -184,6 +198,10 @@ function receive(data) {
       Notify.create(n.Name + (n.Online ? ' reconnected' : ' went offline'))
     for (const s of n.Sessions || []) {
       const prior = old?.Sessions?.find((o) => o.ID === s.ID)
+      if (n.Activity?.[s.ID]?.Attention && !old?.Activity?.[s.ID]?.Attention)
+        Notify.create(
+          n.Name + ' · ' + s.Tool + ' has been quiet. Check the session.',
+        )
       if (s.Status !== 'running' && prior?.Status === 'running')
         Notify.create(n.Name + ' · ' + s.Tool + ' · ' + s.Status)
       const chunk = atob(s.Output || '')
@@ -328,6 +346,19 @@ watch(
   </p>
   <main v-if="nodes">
     <aside>
+      <template v-if="attention.length">
+        <small>NEEDS ATTENTION</small>
+        <q-btn
+          v-for="a in attention"
+          :key="a.client + '/' + a.session.ID"
+          outline
+          no-caps
+          :label="
+            a.client + ' · ' + a.session.Tool + ' / ' + a.session.ID.slice(-4)
+          "
+          @click="inspectTask({ To: a.client, SessionID: a.session.ID }, false)"
+        />
+      </template>
       <small>CLIENTS · {{ Object.keys(nodes).length }}</small>
       <p v-if="!node">Waiting for a client to connect…</p>
       <q-btn
@@ -465,6 +496,13 @@ watch(
       <div v-if="job?.Limits?.Mode" class="text-caption">
         {{ describeLimits(job.Limits) }}
       </div>
+      <Activity
+        v-if="job?.Status === 'running'"
+        :key="name + '/' + id"
+        :online="online(node)"
+        :state="node.Activity?.[id]"
+        :update="(command) => api({ ...command, Node: name, ID: id })"
+      />
       <div class="console" ref="screen" v-show="job"></div>
       <p v-if="!job">
         {{
@@ -507,6 +545,7 @@ watch(
                 <th>Session</th>
                 <th>Status</th>
                 <th>Pushover</th>
+                <th>Activity</th>
                 <th>Requested limits</th>
                 <th>First seen</th>
                 <th>End observed</th>
@@ -519,6 +558,23 @@ watch(
                 <td :title="r.ID">{{ r.ID.slice(-8) }}</td>
                 <td>{{ r.status }}</td>
                 <td>{{ r.Alert || '—' }}</td>
+                <td>
+                  <details v-if="r.Activity?.Summaries?.length">
+                    <summary>
+                      {{ r.Activity.Summaries.length }} intervals
+                    </summary>
+                    <div
+                      v-for="sample in r.Activity.Summaries"
+                      :key="sample.End"
+                    >
+                      {{ new Date(sample.End).toLocaleString() }} ·
+                      {{ sample.Bytes }} bytes ·
+                      {{ sample.PeakCPU.toFixed(1) }}% peak CPU ·
+                      {{ Math.round(sample.PeakRSS / 1024) }} MiB peak RSS
+                    </div>
+                  </details>
+                  <span v-else>—</span>
+                </td>
                 <td>{{ describeLimits(r.Limits) }}</td>
                 <td>{{ new Date(r.FirstSeen).toLocaleString() }}</td>
                 <td>

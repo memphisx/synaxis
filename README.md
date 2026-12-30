@@ -149,7 +149,15 @@ Select a running session and choose **Supervise**. The destination must be a dif
 - The prompt asks for recommendations only. The harness retains the permissions of its destination profile and may incur charges. Use a restricted profile and working directory. Resource settings from the source session do not transfer to the supervisor.
 - **View session** opens the supervisor output. **Save review** records your own summary privately on the operator board. **Draft follow-up** copies the summary into an editable assignment form. Verify the recipient and text before assigning. Supervisor tasks and reviews are excluded from MCP inboxes.
 
-Watches survive control plane restarts. Synaxis records a dispatch before sending it. If a restart loses the queued launch, the next destination report marks the absent run interrupted. It does not automatically retry a potentially billable run. This first version reviews session endings. It does not detect stalled work or intervene in a running terminal.
+Watches survive control plane restarts. Synaxis records a dispatch before sending it. If a restart loses the queued launch, the next destination report marks the absent run interrupted. It does not automatically retry a potentially billable run. The supervisor reviews session endings. Use activity monitoring below to check on running sessions.
+
+## Activity monitoring
+
+In a running session choose **Monitor activity**. Set a quiet alert, a summary interval, or both. Enter 10 to 86400 seconds per interval. Blank fields turn off the corresponding feature. Saving restarts both timers.
+
+- **Needs attention** links to online sessions without new terminal bytes for the configured duration. Acknowledge once to silence the request for all operators until output resumes. A quiet session may still be working. Synaxis never stops it or sends keystrokes in response to silence.
+- **Activity summaries** report new output bytes, peak sampled CPU and peak resident memory for each completed interval. The most recent interval appears in the session. Expand the interval count in session history to see up to 12. These measurements cannot establish how much of a task is complete.
+- The control plane measures activity from client reports even when the dashboard is closed. A five-second reporting gap or server restart clears partial intervals and restarts the quiet timer. Settings and completed summaries survive restarts. Quiet notifications appear in the dashboard only.
 
 ## Per-session resource controls
 
@@ -174,7 +182,7 @@ A watch triggers on observed exit, failed launch, forced stop or interruption. A
 
 ## Session history
 
-Select **Show session history** below the terminal to search by client, tool, profile, status or session ID. The server keeps the latest 250 session records per client. It saves the session ID, tool, profile name, status and observation times, plus requested limits, alert state and retry metadata. It excludes terminal input, output, credentials and resource samples. Use profile names that are safe to display. The operator can also read these records through `GET /history` with the same bearer key as `/api`.
+Select **Show session history** below the terminal to search by client, tool, profile, status or session ID. The server keeps the latest 250 session records per client. It saves the session ID, tool, profile name, status and observation times, plus requested limits, alert state and retry metadata. It also stores optional monitoring settings and interval aggregates. It excludes terminal input, output, credentials and individual resource samples. Use profile names that are safe to display. The operator can also read these records through `GET /history` with the same bearer key as `/api`.
 
 Times describe when the server first observed a session and when it learned the session had ended. If a client goes offline, the dashboard shows its previously running sessions as **unconfirmed**. When the client reports again, a session missing from its list becomes **interrupted**. This can also happen if the client evicted a session before the server saw its final status.
 

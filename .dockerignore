@@ -20,3 +20,5 @@ web/**
 !tasks.go
 !web/Delegations.vue
 !supervision.go
+!activity.go
+!web/Activity.vue

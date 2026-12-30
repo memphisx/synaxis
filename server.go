@@ -25,6 +25,7 @@ type Session struct {
 	Offset                    int64
 }
 type Node struct {
+	Activity     map[string]activityView `json:",omitempty"`
 	TaskTools    []string
 	LimitMode    string
 	Pushover     bool
@@ -37,6 +38,8 @@ type Node struct {
 	Seen         time.Time
 }
 type Command struct {
+	Activity                               activitySettings
+	QuietSince                             time.Time
 	Supervisor                             *supervision `json:",omitempty"`
 	TaskID                                 string
 	Limits                                 Limits
@@ -50,6 +53,7 @@ type Report struct {
 	Instance string
 }
 type peer struct {
+	observations map[string]*observation
 	Node
 	instance  string
 	seq       int
@@ -92,7 +96,13 @@ func hubWithBoard(admin string, keys map[string]string, h *history, b *board) ht
 			n := p.Node
 			n.Pushover = h.enabled
 			n.Alerts = make(map[string]string)
+			n.Activity = make(map[string]activityView)
 			for _, r := range h.rows[k] {
+				if r.Activity != nil {
+					if o := p.observations[r.ID]; o != nil && r.Status == "running" {
+						n.Activity[r.ID] = o.view(r.Activity)
+					}
+				}
 				if r.Alert != "" {
 					n.Alerts[r.ID] = r.Alert
 				}
@@ -162,6 +172,11 @@ func hubWithBoard(admin string, keys map[string]string, h *history, b *board) ht
 		p.Node = report.Node
 		p.Name = name
 		p.Seen = time.Now()
+		if err := h.sampleActivity(p, p.Seen.UTC()); err != nil {
+			log.Printf("activity for %s: %v", name, err)
+			retry[name] = time.Now().Add(10 * time.Second)
+			p.HistoryError = true
+		}
 		for len(p.queue) > 0 && p.queue[0].Seq <= report.Ack {
 			p.queue = p.queue[1:]
 		}
@@ -262,6 +277,24 @@ func hubWithBoard(admin string, keys map[string]string, h *history, b *board) ht
 			return
 		}
 		switch c.Action {
+		case "monitor", "acknowledge":
+			if c.Action == "monitor" {
+				if err := h.configureActivity(p, c, time.Now().UTC()); err != nil {
+					http.Error(w, "Cannot configure monitoring", 409)
+					return
+				}
+			} else {
+				o := p.observations[c.ID]
+				if o == nil || !o.quietSince.Equal(c.QuietSince) {
+					http.Error(w, "Attention request expired", 409)
+					return
+				}
+				o.acknowledged = true
+			}
+			close(changed)
+			changed = make(chan struct{})
+			w.WriteHeader(204)
+			return
 		case "supervise":
 			if b == nil {
 				w.WriteHeader(409)
