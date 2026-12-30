@@ -217,6 +217,18 @@ try {
   await page.getByText('Operator decision').waitFor()
   await nav('Clients')
   await page.getByText(/Codex 1.2.3/).waitFor()
+  const capacitySummary = page
+    .locator('summary')
+    .filter({ hasText: 'Session capacity' })
+  await capacitySummary.click()
+  await page.getByLabel('Concurrent sessions').fill('10')
+  await click('Save capacity')
+  await page.getByText(/Session capacity .*\/ 10/).waitFor()
+  await click('Drain client')
+  await page.getByText(/Session capacity .*Drain/).waitFor()
+  await click('Resume launches')
+  await page.getByRole('button', { name: 'Drain client' }).waitFor()
+  await capacitySummary.click()
   await page
     .getByText('Host resources', { exact: false })
     .or(page.getByText('HOST RESOURCES'))

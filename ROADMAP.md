@@ -75,9 +75,10 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 ### Fleet
 - [x] Generate, install, inspect and remove systemd user services and launchd agents.
 - [ ] Live login and logout checks, guided pairing, version compatibility, verified client and harness upgrades.
-- [ ] Host details, GPU and network metrics, historical charts, diagnostics, machine groups, maintenance and drain.
+- [ ] Host details, GPU and network metrics, historical charts, diagnostics, machine groups and maintenance scheduling.
 - [ ] Harness installation, environment and MCP management, health checks and capability matrix.
-- [ ] Profile and host budgets, concurrency, priorities and resource-aware scheduling.
+- [x] Persistent per-client concurrency limits, capacity-aware supervisor dispatch and client drain and resume controls.
+- [ ] Profile and host budgets, per-profile concurrency, priorities and resource-aware scheduling.
 
 ### Collaboration
 - [x] Discover participating clients, task harnesses and availability across replicas with MCP list_agents.

@@ -193,7 +193,16 @@ type workspacePage struct {
 	Partial                        bool
 }
 type profileResult struct{ Request, Error string }
+type launchPolicy struct {
+	Limit int
+	Drain bool
+}
+
+func (l *launchPolicy) valid() bool { return l != nil && l.Limit >= 1 && l.Limit <= 12 }
+
 type Node struct {
+	Capacity        *launchPolicy            `json:",omitempty"`
+	CapacityError   bool                     `json:",omitempty"`
 	CanTimeRuns     bool                     `json:",omitempty"`
 	CanHandoff      bool                     `json:",omitempty"`
 	GitMode         string                   `json:",omitempty"`
@@ -256,6 +265,7 @@ func (c Command) validProfileEdit() bool {
 }
 
 type Command struct {
+	Capacity                               *launchPolicy    `json:",omitempty"`
 	TimeoutMinutes                         int              `json:",omitempty"`
 	Defaults                               *profileDefaults `json:",omitempty"`
 	SourceTask                             string           `json:",omitempty"`
@@ -560,6 +570,12 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 			return
 		}
 		switch c.Action {
+		case "capacity":
+			if !p.Capacity.valid() || !c.Capacity.valid() || slices.ContainsFunc(p.queue, func(cmd Command) bool { return cmd.Action == "capacity" }) {
+				http.Error(w, "Invalid or pending capacity change", 409)
+				return
+			}
+			c = Command{Action: c.Action, Node: c.Node, Capacity: c.Capacity, ID: rand.Text()}
 		case "monitor", "acknowledge":
 			if c.Action == "monitor" {
 				if err := h.configureActivity(p, c, time.Now().UTC()); err != nil {

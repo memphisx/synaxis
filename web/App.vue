@@ -311,10 +311,23 @@ async function prepareRole(role, project) {
   })
   await usePreset({ role, project })
 }
+const launchBlocked = computed(() => {
+  const n = node.value
+  if (n?.Capacity?.Drain)
+    return 'This client is draining. Resume launches in Clients.'
+  if (
+    n?.Capacity &&
+    (n.Sessions || []).filter((s) => s.Status === 'running').length >=
+      n.Capacity.Limit
+  )
+    return 'This client is at its session limit.'
+  return ''
+})
 const canRetry = computed(() => {
   const session = job.value
   return (
     online(node.value) &&
+    !launchBlocked.value &&
     !!session?.OneShot &&
     session.Status !== 'running' &&
     !starting.value &&
@@ -602,7 +615,8 @@ function send(Action, Input = '', Adjustment) {
   if (
     !online(node.value) ||
     (Action === 'start' &&
-      (starting.value ||
+      (launchBlocked.value ||
+        starting.value ||
         !validRun.value ||
         !validTimeout.value ||
         !limitsValid.value ||
@@ -694,7 +708,7 @@ async function submitChat() {
     !chat.value ||
     !online(node.value) ||
     (job.value.OneShot
-      ? !job.value.CanContinue
+      ? launchBlocked.value || !job.value.CanContinue
       : job.value.Status !== 'running') ||
     state.pending
   )
@@ -1021,6 +1035,7 @@ watch(
         @open="openClient"
       />
       <Clients
+        :api="api"
         v-if="page === 'Clients'"
         :nodes="nodes"
         :connected="connected"
@@ -1351,6 +1366,9 @@ watch(
                 · Stage {{ selectedBase.source.Workflow.Number }}</span
               >
             </div>
+            <div v-if="launchBlocked" class="text-negative">
+              {{ launchBlocked }}
+            </div>
             <div v-if="!online(node)" class="text-negative">
               Waiting for the client to reconnect.
             </div>
@@ -1362,6 +1380,7 @@ watch(
             color="primary"
             :label="runTask ? 'Run task on ' + runTask.To : 'Start session'"
             :disable="
+              !!launchBlocked ||
               !validRun ||
               !validTimeout ||
               !validDir ||
@@ -1529,6 +1548,9 @@ watch(
                 @click="pressKey(key)"
               />
             </div>
+            <p v-if="job?.CanContinue && launchBlocked" role="status">
+              {{ launchBlocked }}
+            </p>
             <SessionChat
               v-if="chat && conversation"
               :key="JSON.stringify([name, id])"
@@ -1548,7 +1570,9 @@ watch(
               :disabled="
                 !online(node) ||
                 starting ||
-                (job.OneShot ? !job.CanContinue : job.Status !== 'running') ||
+                (job.OneShot
+                  ? !!launchBlocked || !job.CanContinue
+                  : job.Status !== 'running') ||
                 conversation.pending
               "
               v-model="conversation.draft"

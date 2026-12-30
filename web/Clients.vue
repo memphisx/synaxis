@@ -1,7 +1,8 @@
 <script setup>
+import ClientCapacity from './ClientCapacity.vue'
 import { computed } from 'vue'
 import { fleetSnapshot } from './fleet.js'
-const props = defineProps({ nodes: Object, connected: Boolean })
+const props = defineProps({ api: Function, nodes: Object, connected: Boolean })
 function capacity(value) {
   return (value / 1073741824).toFixed(1) + ' GiB'
 }
@@ -88,6 +89,13 @@ const clients = computed(() =>
       <p v-else-if="client.seen">
         Last report · {{ new Date(client.seen).toLocaleString() }}
       </p>
+      <ClientCapacity
+        v-if="client.online && nodes[client.name].Capacity"
+        :node="nodes[client.name]"
+        :online="client.online"
+        :api="api"
+        :running="client.live.length"
+      />
       <p>
         Limits ·
         {{
@@ -129,7 +137,7 @@ const clients = computed(() =>
             no-caps
             color="primary"
             label="New session"
-            :disable="!client.online"
+            :disable="!client.online || nodes[client.name].Capacity?.Drain"
             @click="
               $emit('open', client.name, null, { tool, profile: 'default' })
             "
@@ -153,7 +161,7 @@ const clients = computed(() =>
               rounded
               color="primary"
               :label="profile"
-              :disable="!client.online"
+              :disable="!client.online || nodes[client.name].Capacity?.Drain"
               @click="$emit('open', client.name, null, { tool, profile })"
             />
           </div>

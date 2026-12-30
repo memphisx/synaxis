@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"crypto/rand"
+	"encoding/json"
 	"fmt"
 	"log"
 	"net/http"
@@ -35,6 +36,9 @@ type proc struct {
 	input chan string
 }
 type agent struct {
+	capacity        *launchPolicy
+	capacityPath    string
+	capacityError   bool
 	recovery        *recoveryStore
 	recoveryError   bool
 	profileResult   *profileResult
@@ -105,6 +109,14 @@ func (a *agent) gracefulStop(p *proc, reason string) {
 func (a *agent) apply(c Command) {
 	a.Lock()
 	defer a.Unlock()
+	if c.Action == "capacity" {
+		a.capacityError = !c.Capacity.valid() || a.capacityPath == "" || saveJSON(a.capacityPath, c.Capacity) != nil
+		if !a.capacityError {
+			a.capacity = c.Capacity
+		}
+		a.notify()
+		return
+	}
 	if c.Action == "edit-profile" {
 		a.profileResult = &profileResult{Request: c.ID, Error: a.editProfile(c)}
 		return
@@ -174,6 +186,20 @@ func (a *agent) apply(c Command) {
 	}
 	if !allowed {
 		return
+	}
+	if a.capacity != nil {
+		if a.capacity.Drain || !a.capacity.valid() {
+			return
+		}
+		running := 0
+		for _, job := range a.jobs {
+			if job.Status == "running" {
+				running++
+			}
+		}
+		if running >= a.capacity.Limit {
+			return
+		}
 	}
 	if len(a.jobs) >= 12 {
 		for i, p := range a.jobs {
@@ -509,6 +535,10 @@ func worker(name, server, key string, shell bool) {
 		log.Fatal(err)
 	}
 	a := agent{dirty: make(chan struct{}, 1), root: filepath.Join(home, ".synaxis", "profiles")}
+	a.capacityPath = filepath.Join(home, ".synaxis", "capacity-"+name+".json")
+	if err := a.loadCapacity(); err != nil {
+		log.Fatal(err)
+	}
 	if root := os.Getenv("SYNAXIS_WORKSPACE_ROOT"); root != "" {
 		if !filepath.IsAbs(root) || !validWorkspace(root) {
 			log.Fatal("SYNAXIS_WORKSPACE_ROOT requires an absolute directory")
@@ -658,6 +688,7 @@ func (a *agent) stream(ctx context.Context, url, key string, rep *Report) error 
 		a.Lock()
 		n := rep.Node
 		n.Host = a.host
+		n.Capacity, n.CapacityError = a.capacity, a.capacityError
 		n.RecoveryError = a.recoveryError
 		n.ProfileResult = a.profileResult
 		n.Workspace = a.workspace
@@ -795,4 +826,22 @@ func (p *proc) adjust(change adjustment, mode string) {
 		}
 	}
 	p.ControlError = ""
+}
+
+func (a *agent) loadCapacity() error {
+	if err := os.MkdirAll(filepath.Dir(a.capacityPath), 0700); err != nil {
+		return err
+	}
+	a.capacity = &launchPolicy{Limit: 12}
+	data, err := os.ReadFile(a.capacityPath)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if json.Unmarshal(data, &a.capacity) != nil || !a.capacity.valid() {
+		return fmt.Errorf("invalid launch settings in %s", a.capacityPath)
+	}
+	return nil
 }

@@ -247,3 +247,39 @@ func TestRuntimeStops(t *testing.T) {
 		})
 	}
 }
+
+func TestClientCapacity(t *testing.T) {
+	a := agent{capacityPath: filepath.Join(t.TempDir(), "capacity.json"), tools: []string{"Shell"}}
+	if err := a.loadCapacity(); err != nil || a.capacity.Limit != 12 {
+		t.Fatal(err)
+	}
+	a.apply(Command{Action: "capacity", Capacity: &launchPolicy{Limit: 2, Drain: true}})
+	if a.capacityError {
+		t.Fatal("capacity change failed")
+	}
+	a.apply(Command{Action: "capacity", Capacity: &launchPolicy{Limit: 13}})
+	if !a.capacityError || !a.capacity.Drain {
+		t.Fatal("invalid capacity accepted")
+	}
+	if err := a.loadCapacity(); err != nil || !a.capacity.Drain || a.capacity.Limit != 2 {
+		t.Fatal(err)
+	}
+	a.apply(Command{Action: "start", Tool: "Shell", Profile: "work", ID: "new"})
+	if len(a.jobs) != 0 {
+		t.Fatal("launch while drained")
+	}
+	p := peer{Node: Node{Capacity: a.capacity}}
+	if p.slots() != 0 {
+		t.Fatal("drained slots")
+	}
+	p.Capacity = &launchPolicy{Limit: 3}
+	p.Sessions = []*Session{{Status: "running"}, {Status: "exited"}}
+	p.queue = []Command{{Action: "start"}}
+	if p.slots() != 1 {
+		t.Fatal("running and queued jobs must consume slots")
+	}
+	p.queue = append(p.queue, Command{Action: "capacity"})
+	if p.slots() != 0 {
+		t.Fatal("launch during pending policy change")
+	}
+}

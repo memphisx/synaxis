@@ -18,12 +18,21 @@ type supervision struct {
 
 func (p *peer) slots() int {
 	available := 12
+	if p.Capacity != nil {
+		if !p.Capacity.valid() || p.Capacity.Drain {
+			return 0
+		}
+		available = p.Capacity.Limit
+	}
 	for _, s := range p.Sessions {
 		if s.Status == "running" {
 			available--
 		}
 	}
 	for _, c := range p.queue {
+		if c.Action == "capacity" {
+			return 0
+		}
 		if c.Action == "start" {
 			available--
 		}
