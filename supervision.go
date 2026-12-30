@@ -12,6 +12,9 @@ import (
 // A one-shot authorization, bound to one source session and one destination
 // harness. No terminal contents are part of the persisted watch or prompt.
 type supervision struct {
+	OnQuiet                                            bool `json:",omitempty"`
+	OnPermission                                       bool `json:",omitempty"`
+	TimeoutMinutes                                     int  `json:",omitempty"`
 	Source, Session, Destination, Tool, Profile, Notes string
 	FailuresOnly                                       bool
 }
@@ -57,6 +60,9 @@ func (b *board) supervise(source *peer, c Command, peers map[string]*peer) error
 	if w.Source == w.Destination || b.keys[w.Destination] == "" || !dest.supportsTask(w.Tool) || time.Since(dest.Seen) > 5*time.Second || !valid.MatchString(w.Profile) || len(w.Notes) > 2048 || strings.ContainsRune(w.Notes, 0) {
 		return errors.New("invalid supervisor or destination")
 	}
+	if w.TimeoutMinutes < 0 || w.TimeoutMinutes > maxRunMinutes || w.TimeoutMinutes > 0 && !dest.CanTimeRuns {
+		return errors.New("unsupported supervisor time limit")
+	}
 	if !slices.ContainsFunc(source.Sessions, func(s *Session) bool { return s.ID == w.Session && s.Status == "running" }) {
 		return errors.New("source session is not running")
 	}
@@ -87,7 +93,7 @@ func supervisionOutcome(sessions []*Session, id string) string {
 
 // Called with the hub lock on each authenticated report. Only the source can
 // trigger a watch, and only a fresh destination report can consume it.
-func (b *board) advance(name string, p *peer) ([]Command, error) {
+func (b *board) advance(name string, p *peer, history []record) ([]Command, error) {
 	b.Lock()
 	defer b.Unlock()
 	var rows []task
@@ -101,7 +107,10 @@ func (b *board) advance(name string, p *peer) ([]Command, error) {
 		case t.Status == "watching" && w.Source == name:
 			outcome := supervisionOutcome(p.Sessions, w.Session)
 			if outcome == "running" {
-				continue
+				outcome = w.attention(p, history)
+				if outcome == "" {
+					continue
+				}
 			}
 			t.Status = "waiting"
 			if w.FailuresOnly && outcome == "exited" {
@@ -112,12 +121,12 @@ func (b *board) advance(name string, p *peer) ([]Command, error) {
 				t.Description += "\nOperator context: " + w.Notes
 			}
 		case t.Status == "waiting" && t.To == name:
-			if b.keys[name] == "" || !p.supportsTask(w.Tool) || len(p.queue)+len(launches) >= 64 || p.slots() <= len(launches) {
+			if (w.TimeoutMinutes > 0 && !p.CanTimeRuns) || b.keys[name] == "" || !p.supportsTask(w.Tool) || len(p.queue)+len(launches) >= 64 || p.slots() <= len(launches) {
 				continue
 			}
 			t.Status = "dispatched"
 			t.SessionID = rand.Text()
-			launches = append(launches, Command{Action: "start", Node: name, Tool: w.Tool, Profile: w.Profile, TaskID: t.ID, ID: t.SessionID, Input: t.Description})
+			launches = append(launches, Command{Action: "start", Node: name, Tool: w.Tool, Profile: w.Profile, TimeoutMinutes: w.TimeoutMinutes, TaskID: t.ID, ID: t.SessionID, Input: t.Description})
 		default:
 			continue
 		}
@@ -133,4 +142,24 @@ func (b *board) advance(name string, p *peer) ([]Command, error) {
 		}
 	}
 	return launches, nil
+}
+
+// Only normalized events cross into the review prompt. The supervisor cannot
+// answer a permission request or consume the operator's quiet alert.
+func (w *supervision) attention(p *peer, rows []record) string {
+	if w.OnPermission {
+		for _, session := range p.Sessions {
+			if session.ID == w.Session && session.Permission != nil && session.Permission.Expires.After(p.Seen) {
+				return "running with a tool permission request awaiting operator review"
+			}
+		}
+	}
+	if o := p.observations[w.Session]; w.OnQuiet && o != nil && !p.HistoryError {
+		for _, r := range rows {
+			if r.ID == w.Session && r.Activity != nil && o.needsAttention(r.Activity.IdleSeconds) {
+				return fmt.Sprintf("running with no terminal output for at least %d seconds", r.Activity.IdleSeconds)
+			}
+		}
+	}
+	return ""
 }

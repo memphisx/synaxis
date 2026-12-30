@@ -87,7 +87,8 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [ ] Version shared artifacts and project instructions, decisions, documentation, Git context and handovers.
 
 ### Supervision
-- [ ] Detect blocked input, repeated errors, stalls, exhaustion, authentication issues, rate limits and completion.
+- [x] Opt-in supervisor triggers for quiet alerts and outstanding tool permissions, with a per-review runtime limit.
+- [ ] Detect other blocked input, repeated errors, stalls, exhaustion, authentication issues, rate limits and completion.
 - [ ] Supervisor selection, suggested interventions, controlled responses, retries, escalation, budgets, loop prevention and audit history. Support observation through explicitly bounded autonomy.
 
 ### Software factory

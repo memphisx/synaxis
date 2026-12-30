@@ -303,7 +303,17 @@ const panel = ref(),
   harness = ref(''),
   profile = ref('default'),
   notes = ref(''),
+  onQuiet = ref(false),
+  onPermission = ref(false),
+  reviewMinutes = ref(''),
   failuresOnly = ref(true)
+const validReviewTime = computed(
+  () =>
+    !reviewMinutes.value ||
+    (props.nodes[destination.value]?.CanTimeRuns &&
+      /^[1-9][0-9]*$/.test(reviewMinutes.value) &&
+      Number(reviewMinutes.value) <= 10080),
+)
 const candidates = computed(() =>
   clients.value.filter(
     (c) =>
@@ -317,7 +327,10 @@ const available = computed(() =>
     (t) => t !== 'Shell',
   ),
 )
-watch(destination, () => (harness.value = available.value[0] || ''))
+watch(destination, () => {
+  harness.value = available.value[0] || ''
+  reviewMinutes.value = ''
+})
 const running = computed(
   () =>
     props.nodes[source.value?.name]?.Online &&
@@ -343,6 +356,8 @@ async function configure(name, id) {
   notes.value = ''
   profile.value = 'default'
   failuresOnly.value = true
+  onPermission.value = onQuiet.value = false
+  reviewMinutes.value = ''
   await nextTick()
   panel.value?.scrollIntoView()
 }
@@ -381,6 +396,9 @@ async function supervise() {
           Profile: profile.value,
           Notes: notes.value,
           FailuresOnly: failuresOnly.value,
+          OnQuiet: onQuiet.value,
+          OnPermission: onPermission.value,
+          TimeoutMinutes: Number(reviewMinutes.value),
         },
       }),
     })
@@ -734,16 +752,38 @@ async function change(Action, ID, SessionID) {
           maxlength="2048"
           autogrow
         />
+        <q-toggle v-model="failuresOnly" label="Ignore successful exits" />
         <q-toggle
-          v-model="failuresOnly"
-          label="Only on failure or interruption"
+          v-model="onQuiet"
+          label="Also review unacknowledged quiet alerts"
+        />
+        <p v-if="onQuiet">
+          Set a quiet interval under Monitor activity on the source session.
+          Silence alone cannot establish a stall.
+        </p>
+        <q-toggle
+          v-model="onPermission"
+          label="Also review pending tool permission requests"
+        />
+        <p v-if="onPermission">
+          The supervisor cannot answer requests. You still need to review them
+          in Approvals.
+        </p>
+        <q-input
+          v-if="nodes[destination]?.CanTimeRuns"
+          outlined
+          dense
+          label="Supervisor runtime limit (minutes)"
+          inputmode="numeric"
+          v-model="reviewMinutes"
+          :error="!validReviewTime"
+          error-message="Choose 1 to 10080 or leave blank."
         />
         <p>
-          Start one run on {{ destination }}
-          {{ failuresOnly ? 'after an abnormal stop' : 'after any stop' }}. It
-          receives the source name, session ID, outcome and these notes. No
-          transcript is shared. The selected profile can use tools and incur
-          provider charges.
+          Start one run on {{ destination }} for the first selected alert or
+          {{ failuresOnly ? 'an abnormal stop' : 'any stop' }}. It receives the
+          source name, session ID, outcome and these notes. No transcript is
+          shared. The selected profile can use tools and incur provider charges.
         </p>
         <q-btn
           color="primary"
@@ -752,6 +792,7 @@ async function change(Action, ID, SessionID) {
           :disable="
             busy ||
             !connected ||
+            !validReviewTime ||
             !candidates.includes(destination) ||
             !available.includes(harness) ||
             !profile
@@ -873,9 +914,12 @@ async function change(Action, ID, SessionID) {
           >
           · {{ task.Status }} · {{ new Date(task.Updated).toLocaleString() }}
           <p v-if="task.Supervisor && task.Status === 'watching'">
-            {{
-              task.Supervisor.FailuresOnly ? 'Abnormal stops only' : 'Any stop'
-            }}
+            {{ task.Supervisor.FailuresOnly ? 'Abnormal stops' : 'Any stop' }}
+            <span v-if="task.Supervisor.OnQuiet"> · Quiet alerts</span>
+            <span v-if="task.Supervisor.OnPermission"> · Tool requests</span>
+            <span v-if="task.Supervisor.TimeoutMinutes">
+              · {{ task.Supervisor.TimeoutMinutes }} min limit</span
+            >
           </p>
           <p v-if="task.Assignment">
             Launch defaults · {{ task.Assignment.Role }} ·

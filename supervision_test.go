@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestSupervisionLifecycle(t *testing.T) {
@@ -117,7 +118,7 @@ func TestSupervisionTriggers(t *testing.T) {
 		if tc.status != "" {
 			p.Sessions = []*Session{{ID: "s", Status: tc.status}}
 		}
-		if _, err := b.advance("lab", p); err != nil || b.tasks[0].Status != tc.want {
+		if _, err := b.advance("lab", p, nil); err != nil || b.tasks[0].Status != tc.want {
 			t.Fatal(tc, b.tasks, err)
 		}
 	}
@@ -147,8 +148,39 @@ func TestCancelWaitingSupervisor(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := &peer{Node: Node{Tools: []string{"Codex"}, TaskTools: []string{"Codex"}}}
-	launches, err := b.advance("reviewer", p)
+	launches, err := b.advance("reviewer", p, nil)
 	if err != nil || len(launches) > 0 || b.tasks[0].Status != "cancelled" {
 		t.Fatal(launches, err)
+	}
+}
+
+func TestRunningAttentionReview(t *testing.T) {
+	now := time.Now()
+	for _, quiet := range []bool{false, true} {
+		b, _ := openBoard(t.TempDir(), map[string]string{"dst": "test"})
+		watch := &supervision{Source: "src", Session: "s", Destination: "dst", Tool: "Codex", Profile: "work", OnQuiet: quiet, OnPermission: !quiet, TimeoutMinutes: 5}
+		b.tasks = []task{{ID: "one", Status: "watching", To: "dst", Supervisor: watch}}
+		o := &observation{last: now, quietSince: now.Add(-30 * time.Second), acknowledged: true}
+		req := &permissionRequest{Expires: now.Add(-time.Minute), Input: "private args"}
+		src := &peer{Node: Node{Seen: now, Sessions: []*Session{{ID: "s", Status: "running", Output: []byte("private output"), Permission: req}}}, observations: map[string]*observation{"s": o}}
+		history := []record{{ID: "s", Activity: &activity{activitySettings: activitySettings{IdleSeconds: 30}}}}
+		if _, err := b.advance("src", src, history); err != nil || b.tasks[0].Status != "watching" {
+			t.Fatal("expired or acknowledged attention triggered")
+		}
+		req.Expires = now.Add(time.Minute)
+		o.acknowledged = false
+		if _, err := b.advance("src", src, history); err != nil || b.tasks[0].Status != "waiting" {
+			t.Fatal("no review", err)
+		}
+		dst := &peer{Node: Node{Tools: []string{"Codex"}, TaskTools: []string{"Codex"}, CanTimeRuns: true}}
+		launches, err := b.advance("dst", dst, nil)
+		if err != nil || len(launches) != 1 || launches[0].TimeoutMinutes != 5 || strings.Contains(launches[0].Input, "private") || strings.Contains(launches[0].Input, "terminal output for") != quiet {
+			t.Fatal(launches, err)
+		}
+		src.Sessions[0].Status = "failed"
+		b.advance("src", src, history)
+		if again, err := b.advance("dst", dst, nil); err != nil || len(again) != 0 {
+			t.Fatal("duplicate review")
+		}
 	}
 }

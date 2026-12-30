@@ -467,7 +467,7 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 			}
 		}
 		if b != nil {
-			launches, err := b.advance(name, p)
+			launches, err := b.advance(name, p, h.rows[name])
 			if err != nil {
 				log.Printf("supervision for %s: %v", name, err)
 			}

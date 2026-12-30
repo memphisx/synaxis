@@ -427,13 +427,15 @@ Plans and progress are saved on the task board. Its 250-task retention limit app
 
 Select a running session and choose **Supervise**. The destination must be a different online client registered in `SYNAXIS_MCP_KEYS` with a supported task harness. Choose its harness and an authenticated profile. Add optional context (up to 2048 bytes) and select **Schedule supervisor**. This authorizes one automatic run, even if the dashboard closes.
 
-- **Only on failure or interruption** is on by default. A clean exit marks the watch skipped. Turn this option off to review every outcome, including a successful exit.
-- The control plane waits for a source report confirming an exit or a missing session. A network disconnect alone leaves the watch active. Once triggered, the task waits for a fresh destination report with a free session slot and the selected tool. Cancel a watching or waiting task in **Delegations**. To stop a launched supervisor, open its session and use **Stop**.
+- **Ignore successful exits** is on by default. A clean exit marks the watch skipped. Turn this option off to review every outcome, including a successful exit.
+- Optionally review unacknowledged quiet alerts or pending tool permissions while the source is running. Set the quiet interval in **Monitor activity** first. The first matching event consumes the watch, including an active alert seen on the next report. The review describes a snapshot that may be out of date by the time the destination has capacity. It cannot answer permission requests or acknowledge alerts.
+- A supervisor can have its own optional runtime limit, enforced on the destination. When set, a destination without timer support leaves the review waiting.
+- Without these alert triggers, the control plane waits for a source report confirming an exit or a missing session. A network disconnect alone leaves the watch active. Once triggered, the task waits for a fresh destination report with a free session slot and the selected tool. Cancel a watching or waiting task in **Supervision**. To stop a launched supervisor, open its session and use **Stop gracefully**.
 - The prompt includes the source client name, session ID, a normalized outcome and your notes. It omits the transcript, profile name and raw errors. Notes are stored with the task and passed to the supervisor as part of the prompt. Avoid sensitive information.
 - The prompt asks for recommendations only. The harness retains the permissions of its destination profile and may incur charges. Use a restricted profile and working directory. Resource settings from the source session do not transfer to the supervisor.
 - **View session** opens the supervisor output. **Save review** records your own summary privately on the operator board. **Draft follow-up** copies the summary into an editable assignment form. Verify the recipient and text before assigning. Supervisor tasks and reviews are excluded from MCP inboxes.
 
-Watches survive control plane restarts. Synaxis records a dispatch before sending it. If dispatch was recorded but queue storage failed or the worker was replaced, the next destination report marks the absent run interrupted. It does not automatically retry a potentially billable run. The supervisor reviews session endings. Use activity monitoring below to check on running sessions.
+Watches survive control plane restarts. Synaxis records a dispatch before sending it. If dispatch was recorded but queue storage failed or the worker was replaced, the next destination report marks the absent run interrupted. It does not automatically retry a potentially billable run. Use activity monitoring below to configure quiet alerts.
 
 ## Activity monitoring
 
