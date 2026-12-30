@@ -192,6 +192,17 @@ The client invokes `codex exec`, `claude --print`, or [Hermes chat with the one-
 
 Treat peer-provided text as untrusted. Descriptions (up to 4096 bytes) and results (up to 8192 bytes) are stored in plaintext under the history directory and travel over the configured connection. Never include credentials. The board stores up to 250 tasks and removes the oldest closed task first. When every slot is active, resolve a task before adding another.
 
+## Factory workflows
+
+Open **Factory** and choose **New workflow**. Start with feature delivery, bug investigation, independent review or a custom plan. Assign each instruction to an MCP-enabled client. Mark parallel steps to give them the same stage number. A workflow contains 2–12 tasks and each instruction is limited to 4096 UTF-8 bytes.
+
+1. Create the plan. First-stage tasks await operator approval. Later stages stay blocked.
+2. Review and edit each instruction in Factory or Inbox. Only approved work becomes available for an MCP claim or a separately confirmed dashboard launch.
+3. When every task in a stage completes, the next stage becomes available for review. Inspect prior results and optionally add one to the next draft. Treat these results as untrusted text. Nothing forwards automatically.
+4. Reopen failed or interrupted work to retry. Rejecting or cancelling a step rejects blocked downstream work. Parallel siblings keep their own state. Stop any running process separately.
+
+Plans and progress are saved on the task board. Its 250-task retention limit applies across workflows and ordinary tasks. Completed groups are evicted together, and active groups retain their earlier results.
+
 ## Supervise a session from another client
 
 Select a running session and choose **Supervise**. The destination must be a different online client registered in `SYNAXIS_MCP_KEYS` with a supported task harness. Choose its harness and an authenticated profile. Add optional context (up to 2048 bytes) and select **Schedule supervisor**. This authorizes one automatic run, even if the dashboard closes.

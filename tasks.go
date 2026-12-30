@@ -15,12 +15,16 @@ import (
 )
 
 type task struct {
-	Supervisor                                *supervision `json:",omitempty"`
+	Workflow                                  *factoryStage `json:",omitempty"`
+	Supervisor                                *supervision  `json:",omitempty"`
 	SessionID                                 string
 	ID, From, To, Description, Status, Result string
 	Created, Updated                          time.Time
 }
-type taskRequest struct{ Action, ID, To, Description, Result, Revision, SessionID string }
+type taskRequest struct {
+	Stages                                                   []stageInput `json:",omitempty"`
+	Action, ID, To, Description, Result, Revision, SessionID string
+}
 type taskList struct {
 	Revision string
 	Clients  []string
@@ -87,7 +91,7 @@ func (b *board) handle(w http.ResponseWriter, r *http.Request, actor, key string
 		}
 		sort.Strings(out.Clients)
 		for _, t := range b.tasks {
-			if actor == "" || (t.Supervisor == nil && (actor == t.From || (actor == t.To && t.Status != "pending" && t.Status != "rejected"))) {
+			if actor == "" || (t.Supervisor == nil && (actor == t.From || (actor == t.To && t.Status != "blocked" && t.Status != "pending" && t.Status != "rejected"))) {
 				out.Tasks = append(out.Tasks, t)
 			}
 		}
@@ -96,9 +100,22 @@ func (b *board) handle(w http.ResponseWriter, r *http.Request, actor, key string
 	}
 	rows := slices.Clone(b.tasks)
 	now := time.Now().UTC()
+	if q.Action == "workflow" {
+		if actor != "" {
+			w.WriteHeader(403)
+			return
+		}
+		id, err := b.createWorkflow(q.Description, q.Stages, now)
+		if err != nil {
+			http.Error(w, err.Error(), 409)
+			return
+		}
+		json.NewEncoder(w).Encode(map[string]string{"ID": id})
+		return
+	}
 	var updated task
 	if q.Action == "propose" || q.Action == "ask" {
-		if len(q.Description) > 4096 || strings.TrimSpace(q.Description) == "" || strings.ContainsRune(q.Description, 0) {
+		if !validInstruction(q.Description) {
 			w.WriteHeader(400)
 			return
 		}
@@ -140,6 +157,13 @@ func (b *board) handle(w http.ResponseWriter, r *http.Request, actor, key string
 		t := &rows[i]
 		switch {
 		case actor == "" && q.Action == "approve" && t.Status == "pending" && b.keys[t.To] != "":
+			if t.Workflow != nil && q.Description != "" {
+				if !validInstruction(q.Description) {
+					w.WriteHeader(400)
+					return
+				}
+				t.Description = q.Description
+			}
 			t.Status = "ready"
 		case actor == "" && q.Action == "answer" && t.Status == "question" && len(q.Result) <= 8192 && strings.TrimSpace(q.Result) != "":
 			t.Status = "completed"
@@ -165,6 +189,7 @@ func (b *board) handle(w http.ResponseWriter, r *http.Request, actor, key string
 		}
 		t.Updated = now
 		updated = *t
+		advanceWorkflow(rows, updated, now)
 	}
 	if err := b.commit(rows); err != nil {
 		w.WriteHeader(500)
@@ -245,17 +270,4 @@ func (b *board) reconcile(name string, sessions []*Session, waiting []Command) e
 }
 
 // The caller holds the board lock.
-func (b *board) insert(t task) error {
-	rows := slices.Clone(b.tasks)
-	if len(rows) >= 250 {
-		i := len(rows) - 1
-		for i >= 0 && !slices.Contains([]string{"completed", "rejected", "cancelled", "skipped"}, rows[i].Status) {
-			i--
-		}
-		if i < 0 {
-			return errors.New("task board full")
-		}
-		rows = slices.Delete(rows, i, i+1)
-	}
-	return b.commit(append([]task{t}, rows...))
-}
+func (b *board) insert(t task) error { return b.insertMany([]task{t}) }

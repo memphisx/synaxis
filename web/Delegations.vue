@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed, watch, nextTick } from 'vue'
 import { preferences } from './preferences.js'
+import Factory from './Factory.vue'
 import { inboxItems } from './inbox.js'
 import { Notify } from 'quasar'
 const props = defineProps({
@@ -47,18 +48,87 @@ const filter = ref('All'),
   unread = ref(false)
 const isInbox = computed(() => props.page === 'Inbox')
 const supervision = computed(() => props.page === 'Supervision')
+const factory = ref()
+const selectedFlow = ref('')
+const instructions = ref({})
+function preceding(task) {
+  return tasks.value.filter(
+    (t) =>
+      t.Workflow?.ID === task.Workflow.ID &&
+      t.Workflow.Number === task.Workflow.Number - 1 &&
+      t.Status === 'completed' &&
+      t.Result,
+  )
+}
+function includeResult(task, previous) {
+  const text =
+    (instructions.value[task.ID] ?? task.Description) +
+    '\n\nPrior result from ' +
+    previous.To +
+    ':\n' +
+    previous.Result
+  if (new TextEncoder().encode(text).length > 4096) {
+    Notify.create(
+      'Result would exceed 4096 bytes. Add a shorter summary instead.',
+    )
+    return
+  }
+  instructions.value[task.ID] = text
+}
+function tooLong(task) {
+  return (
+    new TextEncoder().encode(instructions.value[task.ID] ?? task.Description)
+      .length > 4096
+  )
+}
+const workflows = computed(() => {
+  const groups = new Map()
+  for (const task of tasks.value) {
+    const w = task.Workflow
+    if (!w) continue
+    if (!groups.has(w.ID)) groups.set(w.ID, { ...w, tasks: [] })
+    groups.get(w.ID).tasks.push(task)
+  }
+  return [...groups.values()]
+})
+const flow = computed(
+  () =>
+    workflows.value.find((w) => w.ID === selectedFlow.value) ||
+    workflows.value[0],
+)
+async function createWorkflow(command) {
+  busy.value = true
+  try {
+    const result = await request(command)
+    selectedFlow.value = result.ID
+    factory.value?.saved()
+    await refresh()
+  } catch (e) {
+    Notify.create(e.message)
+  } finally {
+    busy.value = false
+  }
+}
 const items = computed(() =>
   isInbox.value
     ? inbox.value
     : tasks.value
-        .filter((t) => Boolean(t.Supervisor) === supervision.value)
+        .filter((t) =>
+          props.page === 'Factory'
+            ? t.Workflow && t.Workflow.ID === flow.value?.ID
+            : !t.Workflow && Boolean(t.Supervisor) === supervision.value,
+        )
         .map((task) => ({
           key: task.ID,
           kind: task.Status,
           updated: task.Updated,
           task,
         }))
-        .sort((a, b) => Date.parse(b.updated) - Date.parse(a.updated)),
+        .sort((a, b) =>
+          props.page === 'Factory'
+            ? a.task.Workflow.Number - b.task.Workflow.Number
+            : Date.parse(b.updated) - Date.parse(a.updated),
+        ),
 )
 const filters = computed(() => [
   'All',
@@ -79,6 +149,7 @@ const visible = computed(() =>
       t?.Description,
       t?.Result,
       t?.Supervisor?.Source,
+      t?.Workflow?.Name,
       t?.ID,
     ]
       .join(' ')
@@ -304,6 +375,8 @@ async function change(Action, ID, SessionID) {
             Action,
             ID,
             SessionID,
+            Description:
+              Action === 'approve' ? instructions.value[ID] : undefined,
             Result:
               Action === 'answer'
                 ? results.value[ID]
@@ -314,7 +387,10 @@ async function change(Action, ID, SessionID) {
     )
     if (Action === 'propose') description.value = ''
     if (SessionID) delete results.value[SessionID]
-    if (ID) delete results.value[ID]
+    if (ID) {
+      delete results.value[ID]
+      delete instructions.value[ID]
+    }
   } catch (e) {
     Notify.create(e.message)
   } finally {
@@ -336,6 +412,17 @@ async function change(Action, ID, SessionID) {
         @click="mark(visible.map((i) => i.key))"
       />
     </div>
+    <Factory
+      v-if="page === 'Factory'"
+      ref="factory"
+      :clients="clients"
+      :connected="connected"
+      :busy="busy"
+      :workflows="workflows"
+      :selected="flow?.ID"
+      @create="createWorkflow"
+      @select="selectedFlow = $event"
+    />
     <div class="assign">
       <q-input dense outlined v-model="search" label="Search" />
       <q-select
@@ -528,6 +615,12 @@ async function change(Action, ID, SessionID) {
           />
         </template>
         <template v-for="task in item.task ? [item.task] : []" :key="task.ID">
+          <p v-if="task.Workflow">
+            <small
+              >{{ task.Workflow.Name }} · Stage
+              {{ task.Workflow.Number }}</small
+            >
+          </p>
           <b v-if="task.Supervisor"
             >Supervisor · {{ task.Supervisor.Source }} /
             {{ task.Supervisor.Session.slice(-8) }} → {{ task.To }} ·
@@ -576,10 +669,45 @@ async function change(Action, ID, SessionID) {
             />
           </template>
           <template v-if="task.Status === 'pending'">
+            <template v-if="task.Workflow">
+              <p>
+                Check the instructions before sharing with {{ task.To }}.
+                Rejecting this step also rejects blocked downstream work.
+              </p>
+              <details v-for="previous in preceding(task)" :key="previous.ID">
+                <summary>
+                  Review prior result · {{ previous.To }} /
+                  {{ previous.ID.slice(-6) }}
+                </summary>
+                <p>{{ previous.Result }}</p>
+                <q-btn
+                  flat
+                  no-caps
+                  label="Add to draft"
+                  @click="includeResult(task, previous)"
+                />
+              </details>
+              <q-input
+                outlined
+                dense
+                autogrow
+                :error="tooLong(task)"
+                error-message="Use at most 4096 bytes."
+                maxlength="4096"
+                label="Instructions to approve"
+                :model-value="instructions[task.ID] ?? task.Description"
+                @update:model-value="(value) => (instructions[task.ID] = value)"
+              />
+            </template>
             <q-btn
               color="primary"
               no-caps
-              :disable="busy || !connected"
+              :disable="
+                busy ||
+                !connected ||
+                tooLong(task) ||
+                !(instructions[task.ID] ?? task.Description).trim()
+              "
               label="Approve"
               @click="change('approve', task.ID)"
             />

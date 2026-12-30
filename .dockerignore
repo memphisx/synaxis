@@ -22,3 +22,4 @@ web/**
 !web/*.vue
 !web/*.js
 web/*.test.js
+!factory.go

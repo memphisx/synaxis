@@ -906,7 +906,9 @@ watch(
         </section>
       </div>
       <Delegations
-        v-show="['Delegations', 'Inbox', 'Supervision'].includes(page)"
+        v-show="
+          ['Delegations', 'Inbox', 'Supervision', 'Factory'].includes(page)
+        "
         :page="page"
         :api="api"
         @navigate="navigate"
