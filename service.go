@@ -56,6 +56,9 @@ func (s clientService) render() (string, error) {
 		args = append(args, "-shell")
 	}
 	env := [][2]string{{"SYNAXIS_KEY_FILE", s.keyFile()}, {"PATH", s.path}}
+	if os.Getenv("SYNAXIS_HOST_HISTORY") == "1" {
+		env = append(env, [2]string{"SYNAXIS_HOST_HISTORY", "1"})
+	}
 	if key := os.Getenv("SYNAXIS_RESUME_KEY_FILE"); key != "" {
 		if !filepath.IsAbs(key) || strings.ContainsAny(key, "\r\n") {
 			return "", fmt.Errorf("invalid recovery key path")

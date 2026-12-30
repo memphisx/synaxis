@@ -154,12 +154,18 @@ type gpuUsage struct {
 	Busy        int
 	Used, Total uint64
 }
+type hostSample struct {
+	Stamp    time.Time
+	CPU, RAM *float64
+}
 type hostUsage struct {
-	GPUs    []gpuUsage   `json:",omitempty"`
-	Uptime  uint64       `json:",omitempty"`
-	Load    *[3]float64  `json:",omitempty"`
-	Sampled time.Time    `json:",omitzero"`
-	Network *networkRate `json:",omitempty"`
+	Trend      []hostSample `json:",omitempty"`
+	TrendError bool         `json:",omitempty"`
+	GPUs       []gpuUsage   `json:",omitempty"`
+	Uptime     uint64       `json:",omitempty"`
+	Load       *[3]float64  `json:",omitempty"`
+	Sampled    time.Time    `json:",omitzero"`
+	Network    *networkRate `json:",omitempty"`
 
 	Options                       map[string]toolOptions `json:",omitempty"`
 	CPU                           *float64               `json:",omitempty"`

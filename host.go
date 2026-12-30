@@ -4,11 +4,15 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -23,7 +27,21 @@ import (
 
 // Sample separately from process limit enforcement, including when a filesystem
 // query is slow. Publish an immutable snapshot without mount or device names.
-func (a *agent) monitorHost(ctx context.Context, home string) {
+func (a *agent) monitorHost(ctx context.Context, home, name, server string) {
+	var trend []hostSample
+	var path string
+	var failed bool
+	if os.Getenv("SYNAXIS_HOST_HISTORY") == "1" {
+		path = filepath.Join(home, ".synaxis", fmt.Sprintf("host-%s-%x.json", name, sha256.Sum256([]byte(server))))
+		if raw, err := os.ReadFile(path); err == nil {
+			if len(raw) > 32768 || json.Unmarshal(raw, &trend) != nil || len(trend) > 60 {
+				trend = nil
+				failed = true
+			}
+		} else if !os.IsNotExist(err) {
+			failed = true
+		}
+	}
 	var previous *hostnet.IOCountersStat
 	var sampled time.Time
 	var versions map[string]string
@@ -51,6 +69,13 @@ func (a *agent) monitorHost(ctx context.Context, home string) {
 			usage.Load = &[3]float64{averages.Load1, averages.Load5, averages.Load15}
 		}
 		usage.Sampled = time.Now()
+		if path != "" {
+			if next, changed := hostTrend(trend, usage); changed {
+				trend = next
+				failed = saveJSON(path, trend) != nil
+			}
+			usage.Trend, usage.TrendError = trend, failed
+		}
 		if counters, err := hostnet.IOCountersWithContext(ctx, false); err == nil && len(counters) == 1 {
 			usage.Network = networkSample(previous, counters[0], usage.Sampled.Sub(sampled))
 			previous = &counters[0]
@@ -150,4 +175,19 @@ func readGPUUsage(root string) []gpuUsage {
 		}
 	}
 	return out
+}
+
+func hostTrend(rows []hostSample, h *hostUsage) ([]hostSample, bool) {
+	now := h.Sampled.UTC()
+	if len(rows) > 0 && !rows[len(rows)-1].Stamp.After(now) && now.Sub(rows[len(rows)-1].Stamp) < time.Minute {
+		return rows, false
+	}
+	out := slices.DeleteFunc(slices.Clone(rows), func(s hostSample) bool { return s.Stamp.After(now) || now.Sub(s.Stamp) >= time.Hour })
+	sample := hostSample{Stamp: now, CPU: h.CPU}
+	if h.Memory > 0 && h.Available <= h.Memory {
+		ram := 100 * (1 - float64(h.Available)/float64(h.Memory))
+		sample.RAM = &ram
+	}
+	out = append(out, sample)
+	return out[max(0, len(out)-60):], true
 }

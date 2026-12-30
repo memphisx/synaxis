@@ -12,6 +12,14 @@ watch(
   (stamp) => {
     const h = props.host
     if (!stamp || !Number.isFinite(Date.parse(stamp))) return
+    if (h.Trend?.length) {
+      samples.value = h.Trend.map((s) => ({
+        stamp: s.Stamp,
+        cpu: s.CPU,
+        ram: s.RAM,
+      }))
+      return
+    }
     const cpu = Number.isFinite(h.CPU) ? h.CPU : null
     const ram = h.Memory ? 100 * (1 - h.Available / h.Memory) : null
     samples.value = [...samples.value.slice(-59), { stamp, cpu, ram }]
@@ -48,11 +56,18 @@ watch(
       {{ rate(host.Network.Send) }}</span
     >
   </div>
+  <p v-if="host.TrendError" role="alert">
+    Client could not persist host usage history.
+  </p>
   <details v-if="samples.length">
     <summary>Recent host usage · {{ samples.length }} samples</summary>
     <p>
-      Up to 60 samples while this page is open. Times use this browser’s clock
-      zone.
+      {{
+        host.Trend?.length
+          ? 'One sample per minute retained by this client for up to one hour.'
+          : 'Up to 60 samples while this page is open.'
+      }}
+      Times use this browser’s clock zone.
     </p>
     <div v-for="metric in ['cpu', 'ram']" :key="metric">
       <b>{{ metric.toUpperCase() }}</b>
