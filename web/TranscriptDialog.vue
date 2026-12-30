@@ -2,7 +2,17 @@
 import { computed, ref, watch, onUnmounted } from 'vue'
 import { exportFile, Notify } from 'quasar'
 import { snapshots, saveSnapshot, readSnapshot } from './transcripts.js'
-const props = defineProps({ source: Function })
+const props = defineProps({
+  source: Function,
+  insert: Boolean,
+  disabled: Boolean,
+})
+const emit = defineEmits(['restore'])
+function restore() {
+  if (!matches.value.trim() || props.disabled) return
+  emit('restore', matches.value)
+  open.value = false
+}
 const supported = Boolean(
   globalThis.crypto?.subtle && globalThis.crypto.randomUUID,
 )
@@ -109,7 +119,14 @@ function download() {
     dense
     no-caps
     color="primary"
-    :label="source ? 'Save snapshot' : 'Local snapshots'"
+    :disable="disabled"
+    :label="
+      source
+        ? 'Save snapshot'
+        : insert
+          ? 'Recover from snapshot'
+          : 'Local snapshots'
+    "
     @click="show"
   />
   <q-dialog v-if="open" v-model="open" :persistent="busy">
@@ -186,6 +203,19 @@ function download() {
                 :disable="!matches"
                 @click="download"
               />
+              <template v-if="insert">
+                <p>
+                  Only the lines shown above will be added to the draft. Review
+                  them and check the destination before starting.
+                </p>
+                <q-btn
+                  no-caps
+                  color="primary"
+                  label="Add visible text to draft"
+                  :disable="disabled || !matches.trim()"
+                  @click="restore"
+                />
+              </template>
               <q-btn no-caps flat label="Lock snapshot" @click="clear" />
             </template>
           </template>

@@ -345,6 +345,14 @@ try {
   await page.getByLabel('Harness', { exact: true }).click()
   await page.getByRole('option', { name: 'Hermes' }).click()
   await page.getByText('Structured chat').click()
+  await click('Recover from snapshot')
+  await page.getByLabel('Snapshot passphrase').fill('browser fixture only')
+  await click('Unlock snapshot')
+  await click('Add visible text to draft')
+  assert.match(
+    await page.getByLabel('Prompt', { exact: true }).inputValue(),
+    /Browser fixture redacted/,
+  )
   await page.getByLabel('Prompt', { exact: true }).fill('Read docs')
   const timeoutField = page.getByLabel('Runtime limit (minutes)')
   await timeoutField.fill('10081')

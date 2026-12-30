@@ -18,6 +18,7 @@ import CommandPalette from './CommandPalette.vue'
 import Dictation from './Dictation.vue'
 import { profileDefaults } from './profileDefaults.js'
 import { harnessOptions } from './harnessOptions.js'
+import TranscriptDialog from './TranscriptDialog.vue'
 import PromptFile from './PromptFile.vue'
 import { ref, computed, watch, nextTick, shallowRef } from 'vue'
 import { Notify } from 'quasar'
@@ -274,6 +275,17 @@ const validRun = computed(
         (prompt.value.trim() &&
           new TextEncoder().encode(prompt.value).length <= 4096))),
 )
+function recoverText(text) {
+  if (starting.value || runTask.value || !oneShot.value) return
+  const draft = [prompt.value, 'Prior conversation for reference:\n' + text]
+    .filter(Boolean)
+    .join('\n\n')
+  if (new TextEncoder().encode(draft).length > 4096)
+    return Notify.create(
+      'Draft exceeds 4096 bytes. Filter to fewer lines or shorten the existing prompt.',
+    )
+  prompt.value = draft
+}
 function resetRun() {
   reviewTools.value = false
   oneShot.value = false
@@ -1216,6 +1228,13 @@ watch(
                 :key="JSON.stringify(['voice', name, tool, profile])"
                 v-model="prompt"
                 :disabled="starting || !online(node)"
+              />
+              <TranscriptDialog
+                v-if="!runTask"
+                insert
+                :disabled="starting"
+                :key="JSON.stringify(['snapshot', name, tool, profile])"
+                @restore="recoverText"
               />
               <PromptFile
                 v-if="!runTask"

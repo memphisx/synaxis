@@ -75,7 +75,8 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [x] Optional encrypted client recovery for completed structured turns across restarts.
 - [x] Cross-client session groups with filtering and scoped usage totals.
 - [x] Duplicate prompts and fork retained structured chat through a selected reply into a reviewed new session.
-- [ ] Recover interrupted work when the original client or process disappears.
+- [x] Recover selected conversation text into a new session from a saved browser snapshot, including on another client.
+- [ ] Recover interrupted provider turns without a manual snapshot where supported.
 - [x] Client-enforced per-run timeouts and graceful stop with automatic escalation.
 - [x] Persistent one-time scheduled launches, availability checks, cancellation and operator review.
 - [x] Configurable age and count limits for encrypted recovery checkpoints.
