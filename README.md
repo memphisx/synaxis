@@ -84,6 +84,8 @@ Open http://127.0.0.1:8080 and enter the operator key. Use the sidebar on deskto
 
 Overview shows running sessions across online clients. Quiet alerts appear first. Session memory sums the reported resident memory of those running sessions. Choose a session to inspect it, or choose a client to open its launch controls. Select a tool, name a profile and start a session. Click the terminal to type. Stop forcibly terminates the process group. Prefer exiting normally to save work. Ctrl-C stops the foreground client. Run `kill "$server_pid"` to stop the server.
 
+On **Sessions**, select a client and switch between its sessions using the horizontal tabs. The details panel shows CPU and resident memory with independent scales and peak values. Charts keep the last two minutes of reports in browser memory, grouped into two-second intervals. Offline and completed sessions retain their last samples until reload or session removal. On phones the panel appears below the conversation or terminal.
+
 For Codex, Claude Code and Hermes, switch between **Terminal** and **Chat** without restarting the session. Terminal is the default. The browser remembers the view preference. Chat shows recent rendered terminal output, so redraws or echoed prompts can repeat text. Use Terminal for interactive menus and sensitive input. Shell sessions always use Terminal.
 
 In Chat, Enter sends and Shift+Enter inserts a newline. Multiline sends require bracketed paste support. Each message is limited to 4096 UTF-8 bytes. Each session keeps its draft and up to 30 sent chat turns in page memory until reload or session removal.

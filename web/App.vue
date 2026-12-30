@@ -2,6 +2,8 @@
 import { ref, computed, watch, nextTick } from 'vue'
 import { Notify } from 'quasar'
 import { Terminal } from '@xterm/xterm'
+import SessionUsage from './SessionUsage.vue'
+import { recordUsage } from './resources.js'
 import SessionChat from './SessionChat.vue'
 import Overview from './Overview.vue'
 import Activity from './Activity.vue'
@@ -41,9 +43,7 @@ async function openClient(client, session, launch) {
   if (launch) return navigate('New session')
   navigate('Sessions')
   await nextTick()
-  document
-    .querySelector(session ? '.session-panel' : 'main > aside')
-    .scrollIntoView({ block: 'nearest' })
+  document.querySelector('.session-panel').scrollIntoView({ block: 'nearest' })
 }
 const key = ref(''),
   nodes = ref(null),
@@ -55,6 +55,18 @@ const key = ref(''),
   screen = ref()
 const node = computed(() => nodes.value?.[name.value])
 const job = computed(() => node.value?.Sessions?.find((s) => s.ID === id.value))
+const strip = ref()
+watch(
+  [name, id, inSessions, () => job.value?.ID],
+  () => {
+    if (!inSessions.value) return
+    const bar = strip.value
+    const tab = bar?.querySelector('[aria-pressed=true]')
+    if (tab)
+      bar.scrollLeft = tab.offsetLeft - (bar.clientWidth - tab.offsetWidth) / 2
+  },
+  { flush: 'post' },
+)
 const view = ref('Terminal')
 try {
   if (localStorage.getItem('synaxis.sessionView') === 'Chat')
@@ -338,6 +350,7 @@ function receive(data) {
         )
       if (s.Status !== 'running' && prior?.Status === 'running')
         Notify.create(n.Name + ' · ' + s.Tool + ' · ' + s.Status)
+      s.samples = recordUsage(prior?.samples, s, n)
       const chunk = atob(s.Output || '')
       const previous =
         prior && prior.Offset + prior.Output.length === s.Offset
@@ -696,19 +709,32 @@ watch(
           />
         </section>
       </div>
-      <aside v-show="inSessions">
-        <q-btn
-          no-caps
-          color="primary"
-          label="+ New session"
-          @click="newSession"
-        />
-        <template v-if="attention.length">
+      <div v-show="inSessions" class="session-panel">
+        <div class="session-head">
+          <h1>Sessions</h1>
+          <q-select
+            v-if="node"
+            outlined
+            dense
+            label="Client"
+            :options="Object.keys(nodes)"
+            :model-value="name"
+            @update:model-value="choose(nodes[$event])"
+          />
+          <q-btn
+            no-caps
+            color="primary"
+            label="+ New session"
+            @click="newSession"
+          />
+        </div>
+        <div v-if="attention.length" class="quiet-links">
           <small>NEEDS ATTENTION</small>
           <q-btn
             v-for="a in attention"
             :key="a.client + '/' + a.session.ID"
-            outline
+            dense
+            flat
             no-caps
             :label="
               a.client + ' · ' + a.session.Tool + ' / ' + a.session.ID.slice(-4)
@@ -717,121 +743,134 @@ watch(
               inspectTask({ To: a.client, SessionID: a.session.ID }, false)
             "
           />
-        </template>
-        <small>CLIENTS · {{ Object.keys(nodes).length }}</small>
-        <p v-if="!node">Waiting for a client to connect…</p>
-        <q-btn
-          flat
-          no-caps
-          align="left"
-          v-for="n in nodes"
-          :key="n.Name"
-          :class="{ active: n.Name === name }"
-          @click="choose(n)"
-        >
-          <i :class="{ up: online(n) }"></i>{{ n.Name }} ·
-          {{ online(n) ? 'online' : 'offline' }}</q-btn
-        >
-        <template v-if="node">
-          <small>SESSIONS</small>
-          <q-btn
-            flat
-            no-caps
-            align="left"
-            v-for="s in node.Sessions"
-            :key="s.ID"
-            :class="{ active: id === s.ID }"
-            @click="id = s.ID"
-            ><i :class="{ up: s.Status === 'running' }"></i>{{ s.Tool }} /
-            {{ s.Profile }} · {{ s.ID.slice(-4) }}</q-btn
+        </div>
+        <section class="session-work">
+          <div
+            class="session-tabs"
+            role="group"
+            aria-label="Client sessions"
+            ref="strip"
           >
-        </template>
-      </aside>
-      <section class="session-panel" v-show="inSessions">
-        <div v-if="job" class="row items-center q-gutter-sm">
-          <h1 class="col">{{ job.Tool }} · {{ job.Profile }}</h1>
-          {{ job.Status }} · {{ job.CPU.toFixed(1) }}% CPU ·
-          {{ Math.round(job.RSS / 1024) }} MiB
-          <q-toggle
-            v-if="node.Pushover && job.Status === 'running'"
-            :model-value="alertState === 'watching'"
-            label="Pushover on exit"
-            :disable="!online(node)"
-            @update:model-value="send('watch')"
-          />
-          <span v-else-if="alertState">Pushover · {{ alertState }}</span>
-          <q-btn
-            v-if="job.Status === 'running'"
-            flat
-            no-caps
-            label="Supervise"
-            :disable="!online(node)"
-            @click="supervise()"
-          />
-          <q-btn
-            outline
-            no-caps
-            color="negative"
-            label="Stop"
-            :disable="!online(node)"
-            v-if="job.Status === 'running'"
-            @click="send('stop')"
-          />
-        </div>
-        <h1 v-else>{{ node ? 'Start a session' : 'No clients connected' }}</h1>
-        <p v-if="job?.WorkDir" style="overflow-wrap: anywhere">
-          Workspace · {{ job.WorkDir }}
-        </p>
-        <div v-if="job?.Limits?.Mode" class="text-caption">
-          {{ describeLimits(job.Limits) }}
-        </div>
-        <Activity
-          v-if="job?.Status === 'running'"
-          :key="name + '/' + id"
-          :online="online(node)"
-          :state="node.Activity?.[id]"
-          :update="(command) => api({ ...command, Node: name, ID: id })"
-        />
-        <div
-          v-if="job && job.Tool !== 'Shell'"
-          role="group"
-          aria-label="Session view"
-          class="row q-mt-md q-gutter-xs"
-        >
-          <q-btn
-            v-for="mode in ['Terminal', 'Chat']"
-            :key="mode"
-            no-caps
-            dense
-            padding="6px 18px"
-            :flat="view !== mode"
-            color="primary"
-            :aria-pressed="view === mode"
-            :label="mode"
-            @click="switchView(mode)"
-          />
-        </div>
-        <div class="console" ref="screen" v-show="job && !chat"></div>
-        <SessionChat
-          v-if="chat && conversation"
-          :key="JSON.stringify([name, id])"
-          :tool="job.Tool"
-          :output="rendered"
-          :turns="conversation.turns"
-          :disabled="
-            !online(node) || job.Status !== 'running' || conversation.pending
-          "
-          v-model="conversation.draft"
-          @send="submitChat"
-        />
-        <p v-if="!job">
-          {{
-            node
-              ? 'Choose New session to configure a harness and profile.'
-              : 'Launch the Synaxis client on a machine to see its available tools.'
-          }}
-        </p>
-      </section>
+            <button
+              v-for="s in node?.Sessions"
+              :key="s.ID"
+              :aria-pressed="s.ID === id"
+              @click="id = s.ID"
+            >
+              <i :class="{ up: online(node) && s.Status === 'running' }"></i
+              >{{ s.Tool }} / {{ s.Profile }} · {{ s.ID.slice(-4) }}
+            </button>
+          </div>
+          <div class="session-body">
+            <div class="row items-center justify-between">
+              <strong v-if="job">{{
+                online(node)
+                  ? job.Status
+                  : 'Offline · ' + job.Status + ' at last report'
+              }}</strong>
+              <div
+                v-if="job && job.Tool !== 'Shell'"
+                role="group"
+                aria-label="Session view"
+                class="row q-gutter-xs"
+              >
+                <q-btn
+                  v-for="mode in ['Terminal', 'Chat']"
+                  :key="mode"
+                  no-caps
+                  dense
+                  padding="6px 18px"
+                  :flat="view !== mode"
+                  color="primary"
+                  :aria-pressed="view === mode"
+                  :label="mode"
+                  @click="switchView(mode)"
+                />
+              </div>
+            </div>
+            <div class="console" ref="screen" v-show="job && !chat"></div>
+            <SessionChat
+              v-if="chat && conversation"
+              :key="JSON.stringify([name, id])"
+              :tool="job.Tool"
+              :output="rendered"
+              :turns="conversation.turns"
+              :disabled="
+                !online(node) ||
+                job.Status !== 'running' ||
+                conversation.pending
+              "
+              v-model="conversation.draft"
+              @send="submitChat"
+            />
+            <p v-if="!job">
+              {{
+                node
+                  ? 'Choose New session to configure a harness and profile.'
+                  : 'Launch the Synaxis client on a machine to see its available tools.'
+              }}
+            </p>
+          </div>
+        </section>
+        <section class="details" v-if="job">
+          <h2>Session details</h2>
+          <div
+            class="pair"
+            v-for="[label, value] in [
+              ['Client', name],
+              ['Harness', job.Tool],
+              ['Profile', job.Profile],
+              ['Session', job.ID],
+            ]"
+            :key="label"
+          >
+            <span>{{ label }}</span
+            ><b>{{ value }}</b>
+          </div>
+          <p v-if="job?.WorkDir" style="overflow-wrap: anywhere">
+            Workspace · {{ job.WorkDir }}
+          </p>
+          <div v-if="job?.Limits?.Mode" class="text-caption">
+            {{ describeLimits(job.Limits) }}
+          </div>
+
+          <SessionUsage :job="job" :online="online(node)" />
+          <div class="session-actions">
+            <Activity
+              v-if="job?.Status === 'running'"
+              :key="name + '/' + id"
+              :online="online(node)"
+              :state="node.Activity?.[id]"
+              :update="(command) => api({ ...command, Node: name, ID: id })"
+            />
+            <q-toggle
+              v-if="node.Pushover && job.Status === 'running'"
+              :model-value="alertState === 'watching'"
+              label="Pushover on exit"
+              :disable="!online(node)"
+              @update:model-value="send('watch')"
+            />
+            <span v-else-if="alertState">Pushover · {{ alertState }}</span>
+            <q-btn
+              v-if="job.Status === 'running'"
+              flat
+              no-caps
+              label="Supervise"
+              :disable="!online(node)"
+              @click="supervise()"
+            />
+            <q-btn
+              outline
+              no-caps
+              color="negative"
+              label="Stop"
+              :disable="!online(node)"
+              v-if="job.Status === 'running'"
+              @click="send('stop')"
+            />
+          </div>
+        </section>
+      </div>
       <Delegations
         v-show="page === 'Delegations'"
         ref="delegations"
@@ -903,6 +942,127 @@ watch(
   </div>
 </template>
 <style>
+.session-panel {
+  grid-column: 1/-1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 312px;
+  gap: 18px;
+  align-items: start;
+}
+.session-head,
+.quiet-links {
+  grid-column: 1/-1;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.session-head h1 {
+  margin: 0 auto 0 0;
+}
+.session-head .q-select {
+  width: 230px;
+}
+.session-work {
+  padding: 0;
+  overflow: hidden;
+}
+.session-work:only-of-type {
+  grid-column: 1/-1;
+}
+.session-body {
+  padding: 18px;
+  overflow-wrap: anywhere;
+}
+.session-tabs {
+  position: relative;
+  display: flex;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.session-tabs button {
+  white-space: nowrap;
+  background: transparent;
+  border: none;
+  border-right: 1px solid var(--hd-c-divider);
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  padding: 16px;
+  flex: none;
+}
+.session-tabs:not(:empty) {
+  border-bottom: 1px solid var(--hd-c-divider);
+}
+.session-tabs button[aria-pressed='true'] {
+  box-shadow: inset 0 -3px #1685d8;
+  color: var(--hd-c-link);
+  background: var(--hd-c-pressed);
+}
+.session-tabs button:focus-visible {
+  outline-offset: -3px;
+}
+.details {
+  overflow-wrap: anywhere;
+}
+.details h2 {
+  font-size: 18px;
+  line-height: 1.5;
+  margin: 0 0 16px;
+  font-weight: 600;
+  letter-spacing: normal;
+}
+.details .pair {
+  display: flex;
+  gap: 18px;
+  justify-content: space-between;
+  font-size: 13px;
+  margin-bottom: 10px;
+}
+.details .pair b {
+  text-align: right;
+}
+.details .usage,
+.session-actions {
+  border-top: 1px solid var(--hd-c-divider);
+  margin-top: 16px;
+  padding-top: 14px;
+}
+.session-actions {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.session-actions .q-field {
+  width: 100%;
+}
+@media (max-width: 1100px) {
+  .session-panel {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .details .usage {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .details .usage .text-caption {
+    grid-column: 1/-1;
+  }
+}
+@media (max-width: 600px) {
+  .session-head .q-select {
+    order: 3;
+    width: 100%;
+  }
+  .session-body {
+    padding: 12px;
+  }
+  .session-body .console {
+    padding: 8px;
+  }
+}
+
 .launch {
   grid-column: 1/-1;
   display: grid;
@@ -987,7 +1147,6 @@ header > button {
   margin-left: auto;
 }
 form,
-aside,
 section {
   background: var(--hd-c-surface);
   border: 1px solid var(--hd-c-divider);
@@ -1006,26 +1165,12 @@ main {
   width: 94%;
   max-width: 1350px;
 }
-aside {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
 small {
   font-weight: 700;
   letter-spacing: 1.5px;
   font-size: 11px;
 }
-aside small:not(:first-child) {
-  margin-top: 20px;
-}
-aside .active {
-  background: var(--hd-c-pressed);
-  color: var(--hd-c-link);
-}
-aside .q-btn {
-  overflow-wrap: anywhere;
-}
+
 i {
   display: inline-block;
   width: 8px;
