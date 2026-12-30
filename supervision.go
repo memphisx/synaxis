@@ -180,10 +180,31 @@ func (b *board) advance(name string, p *peer, history []record) ([]Command, erro
 		t := b.tasks[i]
 		w := t.Supervisor
 		schedule := t.Schedule
-		if w == nil && schedule == nil {
+		if w == nil && schedule == nil && t.StageRetry == nil {
 			continue
 		}
 		switch {
+		case t.StageRetry != nil && t.Workflow != nil && t.Status == "waiting":
+			if t.held() || p.Seen.Before(t.RetryAfter) {
+				continue
+			}
+			if t.RetryAfter.IsZero() || !p.Seen.Before(t.RetryAfter.Add(10*time.Minute)) {
+				t.StageRetry = nil
+				t.RetryAfter = time.Time{}
+				t.Status = "failed"
+				break
+			}
+			cmd, ok := b.stageRetryCommand(t, p, history, launches)
+			if !ok {
+				continue
+			}
+			t.Previous = []previousAttempt{{SessionID: t.SessionID, Status: "failed", RunDir: t.RunDir, Reopened: p.Seen}}
+			t.Decisions = append(slices.Clone(t.Decisions), decision{Action: "retry-rate-limit", At: p.Seen})
+			t.StageRetry = nil
+			t.RetryAfter = time.Time{}
+			t.Status = "dispatched"
+			t.SessionID = cmd.ID
+			launches = append(launches, cmd)
 		case w != nil && t.Status == "watching" && w.Source == name:
 			outcome := supervisionOutcome(p.Sessions, w.Session)
 			if outcome == "running" {
@@ -357,4 +378,19 @@ func (l *launchPolicy) spent(rows []record, tool, profile string) bool {
 		}
 	}
 	return l.HostUSD > 0 && all >= l.HostUSD*(1-1e-12) || l.ProfileUSD > 0 && matching >= l.ProfileUSD*(1-1e-12)
+}
+
+// Retries are bound to the authorized client, profile, directory and options.
+// Never retry a lost acknowledgement, missing session, or ambiguous failure.
+func (b *board) stageRetryCommand(t task, p *peer, history []record, staged []Command) (Command, bool) {
+	r := t.StageRetry
+	if len(t.Previous) != 0 || t.BaseCommit != "" || b.destinations()[t.To] == "" || b.budgetReached(t) || p.Capacity.spent(history, r.Tool, r.Profile) ||
+		!p.CanReportIssues || !p.CanRunOnce || !p.supportsTask(r.Tool) || r.Tool == "Hermes" && !p.HermesStream || r.Options.Review && !p.CanReview ||
+		r.TimeoutMinutes > 0 && !p.CanTimeRuns || !r.Limits.validFor(p.LimitMode) || !workspaceAllowed(p.LaunchRoot, t.RunDir) || t.RunDir != "" && !p.CanSetWorkDir ||
+		r.Watch && (b.history == nil || !b.history.enabled) || p.Machine == nil || !slices.Contains(p.Machine.Profiles[r.Tool], r.Profile) ||
+		len(p.queue)+len(staged) >= 64 || !p.canLaunch(r.Tool, r.Profile, staged) {
+		return Command{}, false
+	}
+	opts := r.Options
+	return Command{Action: "start", Node: t.To, TaskID: t.ID, ID: rand.Text(), Input: t.Description, Tool: r.Tool, Profile: r.Profile, TimeoutMinutes: r.TimeoutMinutes, OneShot: &opts, WorkDir: t.RunDir, Limits: r.Limits, Watch: r.Watch}, true
 }

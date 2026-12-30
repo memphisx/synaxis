@@ -131,7 +131,7 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [x] Append approval-gated follow-up stages without modifying existing tasks.
 - [x] Commit conditions, manual stage retries with prior attempts, editable handoff summaries and stage approval checkpoints.
 - [x] Expand a finite workflow repetition in the editor with explicit synchronization across branches.
-- [ ] Automatic workflow retry policies.
+- [x] Opt-in single retry for a confirmed workflow rate-limit exit with bounded backoff and admission checks.
 - [x] YAML plan import and export, duplication, reordering and built-in templates for development, review, maintenance and release preparation.
 - [x] Bounded recurring schedules with missed-run expiry and series cancellation.
 - [x] Authenticated workflow webhooks with fixed templates, retained event deduplication and operator approval.

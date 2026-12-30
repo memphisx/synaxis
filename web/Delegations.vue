@@ -998,6 +998,14 @@ async function change(Action, ID, SessionID) {
               · {{ task.Supervisor.TimeoutMinutes }} min limit</span
             >
           </p>
+          <p v-if="task.StageRetry">
+            {{
+              task.Status === 'waiting'
+                ? 'Rate-limit retry after ' +
+                  new Date(task.RetryAfter).toLocaleString()
+                : 'One rate-limit retry authorized'
+            }}
+          </p>
           <p v-if="task.Schedule">
             <span v-if="task.Schedule.Candidates?.length">
               · Eligible machines

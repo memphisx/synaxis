@@ -245,6 +245,20 @@ const canRunOnce = computed(
     node.value.TaskTools?.includes(tool.value) &&
     tool.value !== 'Shell',
 )
+const retryStage = ref(false)
+const eligibleRetry = computed(
+  () =>
+    !!runTask.value?.Workflow &&
+    !runTask.value.Previous?.length &&
+    !selectedBase.value &&
+    oneShot.value &&
+    canRunOnce.value &&
+    node.value?.CanReportIssues &&
+    (tool.value !== 'Hermes' || node.value.HermesStream),
+)
+watch([runTask, tool, profile, eligibleRetry], () => {
+  retryStage.value = false
+})
 const selectedDefaults = computed(() =>
   profileDefaults(node.value, tool.value, profile.value),
 )
@@ -662,6 +676,7 @@ function send(Action, Input = '', Adjustment) {
         ? Number(timeoutMinutes.value)
         : undefined,
     WorkDir: Action === 'start' ? workDir.value : undefined,
+    RetryStage: Action === 'start' && eligibleRetry.value && retryStage.value,
     TaskID: Action === 'start' ? runTask.value?.ID : undefined,
     SourceTask:
       Action === 'start' && runTask.value
@@ -1214,6 +1229,17 @@ watch(
                     : 'Structured chat'
               "
             />
+            <template v-if="eligibleRetry">
+              <q-toggle
+                v-model="retryStage"
+                label="Retry this stage once after a rate limit"
+              />
+              <p v-if="retryStage">
+                The same prompt can run again in this workspace 5–15 minutes
+                after a rate-limit failure. Partial changes may remain.
+                Additional charges may apply.
+              </p>
+            </template>
             <template v-if="oneShot">
               <q-input
                 v-if="!runTask"

@@ -47,7 +47,15 @@ type scheduledRun struct {
 	Tool, Profile   string
 	TimeoutMinutes  int
 }
+type stageRetry struct {
+	Tool, Profile  string
+	TimeoutMinutes int
+	Options        runOptions
+	Limits         Limits
+	Watch          bool
+}
 type task struct {
+	StageRetry    *stageRetry       `json:",omitempty"`
 	RetryAfter    time.Time         `json:",omitzero"`
 	SeriesID      string            `json:",omitempty"`
 	Occurrence    int               `json:",omitempty"`
@@ -196,6 +204,7 @@ func (b *board) handle(w http.ResponseWriter, r *http.Request, actor, key string
 				if actor != "" {
 					t.Decisions = publicDecisions(t.Decisions)
 					t.Assignment = nil
+					t.StageRetry = nil
 					t.Previous = nil
 					t.OlderAttempts = 0
 					t.RunDir = ""
@@ -425,6 +434,8 @@ func (b *board) handle(w http.ResponseWriter, r *http.Request, actor, key string
 			t.RunDir = ""
 			t.BaseCommit = ""
 			t.Handoff = nil
+			t.StageRetry = nil
+			t.RetryAfter = time.Time{}
 		case actor == "" && q.Action == "cancel-series" && t.SeriesID != "" && t.Status == "waiting":
 			for j := range rows {
 				if rows[j].SeriesID == t.SeriesID && rows[j].Status == "waiting" {
@@ -434,6 +445,8 @@ func (b *board) handle(w http.ResponseWriter, r *http.Request, actor, key string
 			}
 		case actor == "" && q.Action == "cancel" && slices.Contains([]string{"watching", "waiting", "ready", "claimed", "failed", "interrupted", "review"}, t.Status):
 			t.Status = "cancelled"
+			t.StageRetry = nil
+			t.RetryAfter = time.Time{}
 		case q.Action == "message" && t.Supervisor == nil && t.Status == "claimed" && (actor == "" || actor == t.From || actor == t.To):
 			text := strings.TrimSpace(q.Description)
 			if text == "" || len(text) > 2048 || strings.ContainsRune(text, 0) {
@@ -471,6 +484,7 @@ func (b *board) handle(w http.ResponseWriter, r *http.Request, actor, key string
 	if actor != "" {
 		updated.Decisions = publicDecisions(updated.Decisions)
 		updated.Assignment = nil
+		updated.StageRetry = nil
 		updated.Previous = nil
 		updated.OlderAttempts = 0
 		updated.RunDir = ""
@@ -505,6 +519,14 @@ func (b *board) reserve(c *Command) error {
 				return errors.New("invalid source stage")
 			}
 			rows[i].BaseCommit = c.BaseCommit
+		}
+		rows[i].StageRetry = nil
+		if c.RetryStage {
+			if t.Workflow == nil || c.OneShot == nil || len(t.Previous) != 0 || c.BaseCommit != "" || c.SourceTask != "" {
+				return errors.New("stage retry unavailable")
+			}
+			rows[i].StageRetry = &stageRetry{Tool: c.Tool, Profile: c.Profile, TimeoutMinutes: c.TimeoutMinutes, Options: *c.OneShot, Limits: c.Limits, Watch: c.Watch}
+			c.RetryStage = false
 		}
 		rows[i].Status = "dispatched"
 		rows[i].SessionID = c.ID
@@ -570,6 +592,14 @@ func (b *board) reconcile(name string, sessions []*Session, waiting []Command) e
 			rows = slices.Clone(b.tasks)
 		}
 		now := time.Now().UTC()
+		if t.StageRetry != nil && status != "running" {
+			if rateLimited && t.Workflow != nil && len(t.Previous) == 0 {
+				rows[i].RetryAfter = now.Add(5 * time.Minute)
+				status = "waiting"
+			} else {
+				rows[i].StageRetry = nil
+			}
+		}
 		if rateLimited && t.Schedule != nil && t.Schedule.RetryRateLimit && len(t.Previous) == 0 && now.Add(5*time.Minute).Before(t.Schedule.At.Add(time.Duration(t.Schedule.MaxDelayMinutes)*time.Minute)) {
 			rows[i].RetryAfter = now.Add(5 * time.Minute)
 			rows[i].Previous = []previousAttempt{{SessionID: t.SessionID, Status: status, Reopened: now}}

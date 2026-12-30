@@ -489,6 +489,8 @@ stages:
     instructions: Summarise the reviewed findings.
 ```
 
+For a first stage attempt with one-shot options and no required handoff commit, **Retry this stage once after a rate limit** authorizes one additional launch. A nonzero exit with a structured rate-limit diagnostic starts a five-minute delay. The client then has ten minutes to become eligible. The retry keeps the client, prompt, profile, directory, options, timeout and limits. Check for partial edits before enabling it. Missed windows leave the stage failed for manual review. Pausing does not extend the window.
+
 **Pause workflow** blocks approvals, MCP claims, retries and dashboard launches for that plan. In-flight tasks may report results. **Resume workflow** restores the same review gates. **Cancel remaining work** closes unstarted, interrupted and failed stages after confirmation. It leaves assigned work and pending result reviews intact. Use the session stop control separately to end an active process.
 
 Plans and progress are saved on the task board. Its 250-task retention limit applies across workflows and ordinary tasks. Completed groups are evicted together, and active groups retain their earlier results.

@@ -431,3 +431,76 @@ func TestSchedulePlacement(t *testing.T) {
 	check("lab", 0)
 	check("backup", 1)
 }
+
+func TestStageRetry(t *testing.T) {
+	for _, scenario := range []string{"rate", "interrupted", "cancel", "expired", "error"} {
+		t.Run(scenario, func(t *testing.T) {
+			b, _ := openBoard(t.TempDir(), map[string]string{"lab": "key"})
+			b.tasks = []task{{ID: "work", Description: "Review", To: "lab", Status: "ready", Workflow: &factoryStage{ID: "flow", Number: 1}}}
+			c := Command{TaskID: "work", Node: "lab", ID: "first", Tool: "Codex", Profile: "work", WorkDir: "/project", OneShot: &runOptions{Model: "example"}, RetryStage: true, TimeoutMinutes: 10}
+			if err := b.reserve(&c); err != nil {
+				t.Fatal(err)
+			}
+			session := &Session{ID: "first", Status: "exit status 1", ProviderIssue: "rate"}
+			if scenario == "error" {
+				session.ProviderIssue = "auth"
+			}
+			if scenario == "interrupted" {
+				session.ID = "other"
+			}
+			if err := b.reconcile("lab", []*Session{session}, nil); err != nil {
+				t.Fatal(err)
+			}
+			if scenario == "error" || scenario == "interrupted" {
+				if b.tasks[0].StageRetry != nil || b.tasks[0].Status == "waiting" {
+					t.Fatal("unsafe retry")
+				}
+				return
+			}
+			due := b.tasks[0].RetryAfter
+			if due.IsZero() || b.tasks[0].Status != "waiting" {
+				t.Fatal(b.tasks[0])
+			}
+			p := &peer{Node: Node{Name: "lab", Tools: []string{"Codex"}, TaskTools: []string{"Codex"}, CanTimeRuns: true, CanRunOnce: true, CanReportIssues: true, CanSetWorkDir: true, Capacity: &launchPolicy{Limit: 1}, Machine: &machineInfo{Profiles: map[string][]string{"Codex": {"work"}}}}}
+			run := func(at time.Time, n int) []Command {
+				t.Helper()
+				p.Seen = at
+				out, err := b.advance("lab", p, nil)
+				if err != nil || len(out) != n {
+					t.Fatalf("got %d, want %d, err %v", len(out), n, err)
+				}
+				return out
+			}
+			run(due.Add(-time.Second), 0)
+			controlWorkflow(b.tasks, "flow", "pause-workflow", due)
+			run(due, 0)
+			if scenario == "cancel" {
+				controlWorkflow(b.tasks, "flow", "cancel-workflow", due)
+				run(due, 0)
+				return
+			}
+			controlWorkflow(b.tasks, "flow", "resume-workflow", due)
+			if scenario == "expired" {
+				run(due.Add(10*time.Minute), 0)
+				if b.tasks[0].Status != "failed" {
+					t.Fatal("window")
+				}
+				return
+			}
+			p.Capacity.Drain = true
+			run(due, 0)
+			p.Capacity.Drain = false
+			retry := run(due, 1)[0]
+			if retry.ID == c.ID || retry.Input != "Review" || retry.WorkDir != c.WorkDir || retry.OneShot.Model != "example" || retry.TimeoutMinutes != 10 || len(b.tasks[0].Previous) != 1 {
+				t.Fatal(retry)
+			}
+			session.ID = retry.ID
+			if err := b.reconcile("lab", []*Session{session}, nil); err != nil {
+				t.Fatal(err)
+			}
+			if b.tasks[0].Status != "failed" {
+				t.Fatal("unbounded retry")
+			}
+		})
+	}
+}

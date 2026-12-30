@@ -188,6 +188,13 @@ func (s *clusterStore) load(keys, mcp map[string]string, client string, boardNee
 			}
 		}
 	}
+	// A waiting retry must include retained costs from every project participant.
+	for _, t := range b.tasks {
+		if t.To == client && t.StageRetry != nil && t.Status == "waiting" && t.Workflow != nil && t.Workflow.ProjectID != "" {
+			client = ""
+			break
+		}
+	}
 	rows, err := s.tx.Query(`SELECT client,false,json_agg(payload ORDER BY position) FROM synaxis_sessions WHERE $1='' OR client=$1 GROUP BY client
  UNION ALL SELECT client,true,json_build_object('Instance',instance,'Commands',json_agg(payload ORDER BY seq)) FROM synaxis_commands WHERE $1='' OR client=$1 GROUP BY client,instance`, client)
 	if err != nil {

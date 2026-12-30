@@ -208,10 +208,15 @@ func controlWorkflow(rows []task, id, action string, now time.Time) bool {
 		if action != "cancel-workflow" {
 			continue
 		}
+		if t.StageRetry != nil {
+			t.StageRetry = nil
+			t.RetryAfter = time.Time{}
+			changed = true
+		}
 		switch t.Status {
 		case "blocked", "pending":
 			t.Status = "rejected"
-		case "ready", "failed", "interrupted":
+		case "ready", "failed", "interrupted", "waiting":
 			t.Status = "cancelled"
 		default:
 			continue

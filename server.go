@@ -322,6 +322,7 @@ func (c Command) validProfileEdit() bool {
 }
 
 type Command struct {
+	RetryStage                             bool             `json:",omitempty"`
 	ConfirmProfile                         string           `json:",omitempty"`
 	Capacity                               *launchPolicy    `json:",omitempty"`
 	TimeoutMinutes                         int              `json:",omitempty"`
@@ -757,6 +758,10 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 				}
 				if b == nil || !p.supportsTask(c.Tool) {
 					http.Error(w, "Task or harness unavailable", 409)
+					return
+				}
+				if c.RetryStage && (!p.CanReportIssues || c.Tool == "Hermes" && !p.HermesStream) {
+					http.Error(w, "Rate-limit detection unavailable", 409)
 					return
 				}
 				if err := b.reserve(&c); err != nil {
