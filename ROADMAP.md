@@ -94,7 +94,8 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [x] Discover participating clients, task harnesses and availability across replicas with MCP list_agents.
 - [x] Scoped progress messages and operator replies for claimed tasks, with sender and time retained on the board.
 - [ ] Additional scoped tools for reviews, assistance, decisions and artifacts with audited permissions.
-- [ ] Version shared artifacts and project instructions, decisions, documentation, Git context and handovers.
+- [x] Version project goals, repository references and shared instructions. Preview and restore into a draft.
+- [x] Link published results and Git handovers to project note revisions.
 
 ### Supervision
 - [x] Opt-in supervisor triggers for quiet alerts and outstanding tool permissions, with a per-review runtime limit.
@@ -107,7 +108,8 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [x] Persistent projects with goals, repository reference, team roles, instructions, workflow links and budget targets.
 - [x] Versioned project notes, explicit stage snapshots and a workflow decision timeline.
 - [x] Optional project spending gate at approval, claim and dashboard task launch based on retained costs.
-- [ ] Shared file artifacts.
+- [x] Import and download small versioned plain text artifacts and save published results to notes.
+- [ ] Larger file artifacts and binary storage.
 - [x] Pause and resume new assignments or cancel remaining work while preserving active runs.
 - [x] Visual workflow map with parallel stage groups, drag-and-drop task swaps and client assignment.
 - [x] Custom task dependencies, independent branch approvals, downstream rejection and YAML round trips.

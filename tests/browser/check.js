@@ -584,12 +584,38 @@ try {
   await page.getByLabel('Role', { exact: true }).fill('Reviewer')
   await directory.fill(mainCheckout)
   await click('Save project')
+  await click('Edit project')
+  await page.getByLabel('Project goal').fill('Check staged deployment')
+  await click('Save project')
+  await click('Edit project')
+  await page.getByText('Previous project instructions').click()
+  await click('Restore into draft')
+  assert.equal(
+    await page.getByLabel('Project goal').inputValue(),
+    'Review deployment',
+  )
+  await click('Save project')
   await page.getByText(/Project notes · 0/).click()
   await click('Add project note')
   await page.getByLabel('Note title').fill('Acceptance')
-  await page.getByLabel('Note text').fill('Check mobile layout')
+  await page.getByLabel('Choose project text file').setInputFiles({
+    name: 'acceptance.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('Check mobile layout'),
+  })
+  await page.waitForFunction(
+    () =>
+      document.querySelector('textarea[aria-label="Note text"]')?.value ===
+      'Check mobile layout',
+  )
   await click('Save note')
   await page.getByText('Acceptance', { exact: true }).click()
+  const noteDownload = page.waitForEvent('download')
+  await click('Download revision')
+  assert.equal(
+    await readFile(await (await noteDownload).path(), 'utf8'),
+    'Check mobile layout',
+  )
   await click('Revise note')
   await page.getByLabel('Note text').fill('Check both layouts')
   await click('Save revision')
@@ -705,6 +731,14 @@ try {
   await click('Publish result')
   await nav('Projects')
   await page.getByRole('button', { name: 'Release pilot · 2/2' }).waitFor()
+  await page.getByText(/Project notes · 1/).click()
+  await click('Add project note')
+  await page.getByLabel('Note title').fill('Implementation report')
+  await page.getByRole('combobox', { name: 'Import published result' }).click()
+  await page.getByRole('option', { name: /Stage 1 · Atlas/ }).click()
+  await click('Save note')
+  await page.getByText('Implementation report', { exact: true }).click()
+  await page.getByText(/Source commit · synaxis\/implementation/).waitFor()
   await page.getByText(/Workflow decisions ·/).click()
   await page
     .getByText(/Result published ·/)

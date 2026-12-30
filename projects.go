@@ -16,15 +16,27 @@ import (
 type projectRole struct {
 	Role, Client, Tool, Profile, WorkDir, Model string
 }
+type noteSource struct {
+	TaskID, Workflow, Client string
+	Stage                    int
+	Commit                   *stageCommit `json:",omitempty"`
+}
 type projectNote struct {
+	Source      *noteSource `json:",omitempty"`
 	Title, Text string
 	Version     int
 	At          time.Time
 }
 
+type projectBrief struct {
+	Goal, Instructions, Repository string
+	Revision                       int
+	At                             time.Time
+}
 type project struct {
-	EnforceBudget                            bool          `json:",omitempty"`
-	Notes                                    []projectNote `json:",omitempty"`
+	PriorBriefs                              []projectBrief `json:",omitempty"`
+	EnforceBudget                            bool           `json:",omitempty"`
+	Notes                                    []projectNote  `json:",omitempty"`
 	ID, Name, Goal, Repository, Instructions string
 	Team                                     []projectRole
 	BudgetUSD                                float64
@@ -75,7 +87,13 @@ func (b *board) saveProject(p project) (project, error) {
 		return project{}, errors.New("project changed")
 	}
 	// Project edits cannot replace or forge the independently versioned notes.
-	p.Notes = rows[i].Notes
+	previous := rows[i]
+	p.Notes = previous.Notes
+	p.PriorBriefs = previous.PriorBriefs
+	if previous.Revision > 0 && (previous.Goal != p.Goal || previous.Instructions != p.Instructions || previous.Repository != p.Repository) {
+		old := projectBrief{Goal: previous.Goal, Instructions: previous.Instructions, Repository: previous.Repository, Revision: previous.Revision, At: previous.Updated}
+		p.PriorBriefs = append([]projectBrief{old}, previous.PriorBriefs[:min(4, len(previous.PriorBriefs))]...)
+	}
 	return b.commitProject(rows, i, p)
 }
 func (b *board) commitProject(rows []project, i int, p project) (project, error) {
@@ -110,6 +128,17 @@ func (b *board) saveNote(q taskRequest, now time.Time) (projectNote, error) {
 	}
 	p := rows[i]
 	note := projectNote{Title: title, Text: q.Result, At: now, Version: 1}
+	if q.ID != "" {
+		for _, t := range b.tasks {
+			if t.ID == q.ID && t.Status == "completed" && t.Workflow != nil && t.Workflow.ProjectID == p.ID && t.Result == q.Result {
+				note.Source = &noteSource{TaskID: t.ID, Workflow: t.Workflow.Name, Client: t.To, Stage: t.Workflow.Number, Commit: t.Handoff}
+				break
+			}
+		}
+		if note.Source == nil {
+			return projectNote{}, errors.New("published result unavailable or changed")
+		}
+	}
 	next := []projectNote{{}}
 	count, titles := 0, map[string]bool{}
 	for _, old := range p.Notes {

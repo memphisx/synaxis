@@ -93,6 +93,7 @@ async function submit() {
     await props.save({
       ...draft.value,
       Notes: undefined,
+      PriorBriefs: undefined,
       BudgetUSD: Number(draft.value.BudgetUSD),
     })
     archived.value = !!draft.value.Archived
@@ -158,6 +159,34 @@ async function submit() {
         maxlength="4096"
         v-model="draft.Instructions"
       />
+      <details v-if="draft.PriorBriefs?.length">
+        <summary>Previous project instructions</summary>
+        <p>
+          Restoring a revision replaces the goal, repository and instructions in
+          this draft. Review before saving.
+        </p>
+        <section v-for="brief in draft.PriorBriefs" :key="brief.Revision">
+          <b
+            >Project revision {{ brief.Revision }} ·
+            {{ new Date(brief.At).toLocaleString() }}</b
+          >
+          <p>{{ brief.Repository }}</p>
+          <p>{{ brief.Goal }}</p>
+          <p style="white-space: pre-wrap">{{ brief.Instructions }}</p>
+          <q-btn
+            no-caps
+            flat
+            label="Restore into draft"
+            @click="
+              Object.assign(draft, {
+                Goal: brief.Goal,
+                Instructions: brief.Instructions,
+                Repository: brief.Repository,
+              })
+            "
+          />
+        </section>
+      </details>
       <q-toggle
         label="Block new workflow work at target"
         v-model="draft.EnforceBudget"

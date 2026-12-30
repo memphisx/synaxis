@@ -144,3 +144,55 @@ func TestProjectBudgetGate(t *testing.T) {
 	}
 	request("claim", "b", 200)
 }
+
+func TestProjectBriefHistory(t *testing.T) {
+	dir := t.TempDir()
+	b, _ := openBoard(dir, nil)
+	p, err := b.saveProject(project{Name: "Pilot", Goal: "Test", PriorBriefs: []projectBrief{{Goal: "forged"}}})
+	if err != nil || len(p.PriorBriefs) != 0 {
+		t.Fatal(err, p)
+	}
+	for i := 1; i <= 7; i++ {
+		p.Instructions = strings.Repeat("x", i)
+		p.PriorBriefs = nil
+		p, err = b.saveProject(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	p.BudgetUSD = 5
+	if _, err = b.saveProject(p); err != nil {
+		t.Fatal(err)
+	}
+	b, err = openBoard(dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	history := b.projects[0].PriorBriefs
+	if len(history) != 5 || history[0].Instructions != "xxxxxx" || history[4].Instructions != "xx" {
+		t.Fatal(history)
+	}
+}
+
+func TestNoteProvenance(t *testing.T) {
+	b, _ := openBoard(t.TempDir(), nil)
+	p, err := b.saveProject(project{Name: "Pilot", Goal: "Test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.tasks = []task{{ID: "source", To: "desk", Status: "completed", Result: "Reviewed", Workflow: &factoryStage{ProjectID: "elsewhere", Number: 1}, Handoff: &stageCommit{Head: strings.Repeat("a", 40)}}}
+	q := taskRequest{ID: "source", ProjectID: p.ID, Description: "Review", Result: "Reviewed"}
+	if _, err = b.saveNote(q, time.Now()); err == nil {
+		t.Fatal("cross-project source")
+	}
+	b.tasks[0].Workflow.ProjectID = p.ID
+	q.Result = "modified"
+	if _, err = b.saveNote(q, time.Now()); err == nil {
+		t.Fatal("misattributed text")
+	}
+	q.Result = "Reviewed"
+	note, err := b.saveNote(q, time.Now())
+	if err != nil || note.Source == nil || note.Source.Commit.Head != b.tasks[0].Handoff.Head {
+		t.Fatal(err, note)
+	}
+}
