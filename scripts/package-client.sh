@@ -1,5 +1,5 @@
 #!/bin/sh
-# Run on the target OS with a native C compiler for the PTY bindings.
+# Run on the target OS with a C compiler targeting GOARCH for the PTY bindings.
 set -eu
 os=$(go env GOOS)
 arch=$(go env GOARCH)

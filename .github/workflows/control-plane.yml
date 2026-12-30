@@ -48,8 +48,7 @@ jobs:
         include:
           - {runner: ubuntu-24.04, target: linux-amd64}
           - {runner: ubuntu-24.04-arm, target: linux-arm64}
-          - {runner: macos-15, target: darwin-arm64}
-          - {runner: macos-15-intel, target: darwin-amd64}
+          - {runner: macos-15-intel, target: darwin}
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -61,10 +60,21 @@ jobs:
           cache: false
       - run: go test ./...
       - run: scripts/package-client.sh release
+      - name: Cross-compile the Apple Silicon client with the macOS SDK
+        if: runner.os == 'macOS'
+        run: |
+          GOARCH=arm64 scripts/package-client.sh release
+          for arch in amd64 arm64; do
+            tar -xzf "release/synaxis-darwin-$arch.tar.gz" -C "$RUNNER_TEMP" synaxis
+            case "$arch" in
+              amd64) lipo -verify_arch x86_64 "$RUNNER_TEMP/synaxis" ;;
+              arm64) lipo -verify_arch arm64 "$RUNNER_TEMP/synaxis" ;;
+            esac
+          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: client-${{ matrix.target }}
-          path: release/synaxis-${{ matrix.target }}.tar.gz
+          path: release/synaxis-*.tar.gz
           if-no-files-found: error
 
   publish:
