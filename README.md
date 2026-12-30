@@ -51,6 +51,19 @@ docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build -
 - Give the repository's Actions token read access to the Etesian packages, or set the Actions secret `ETESIAN_PACKAGES_TOKEN` to a token with package read access. GHCR publishing uses the workflow's own GITHUB_TOKEN.
 - Push the project including the workflow to main to trigger the first build. Check the Actions run and the repository's Packages listing before pulling.
 
+## Automatic releases
+
+Use Conventional Commits for changes landing on main, including squash merge titles. The first release is v0.1.0. After that, the highest applicable change since the highest reachable stable version tag determines the release.
+
+| Example | Version change |
+| --- | --- |
+| `fix(api): handle disconnected clients` or `perf: reduce polling` | Patch |
+| `feat(console): show session alerts` | Minor |
+| `feat(client)!: change the wire protocol` or a `BREAKING CHANGE: ...` footer on a conventional commit | Major |
+| `docs:`, `test:`, `ci:`, `build:`, `chore:` or `refactor:` without a breaking change | None |
+
+The main workflow publishes the versioned image alongside latest and the SHA tag, then creates a GitHub release with generated notes targeting the same commit. Allow Actions to write repository contents for tags and releases. Merge commits are skipped. Preview the next tag with `python3 .github/scripts/version.py` in a full checkout. Empty output means no release.
+
 ## Local trial
 
 Use macOS or Linux with Go 1.27.4, cgo, a C compiler and Node 24 with npm. Run from the repository root. The web project maps the Etesian scope to GitHub Packages. Configure npm read access for npm.pkg.github.com in your user npm configuration if needed. Keep registry credentials outside this repository. The Etesian packages are pinned to 0.20.1 and declare AGPL-3.0-only.
