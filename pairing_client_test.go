@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -61,5 +63,38 @@ func TestClientPairAndReconnect(t *testing.T) {
 	}
 	if path == pairedFile(dir, "laptop", "http://other") || path == pairedFile(dir, "other", srv.URL) {
 		t.Fatal("scope")
+	}
+}
+
+func TestFirstServicePairing(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("PATH", home)
+	for _, bin := range []string{"launchctl", "systemctl"} {
+		if err := os.WriteFile(filepath.Join(home, bin), []byte("#!/bin/sh\nexit 0\n"), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p, _ := newPairs(nil, "", nil)
+	mux := p.routes(http.NotFoundHandler(), newAccounts(nil, home, ""), strings.Repeat("z", 32))
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mux.ServeHTTP(w, r)
+		rows, _ := p.change(t.Context(), pairInput{}, time.Now())
+		if len(rows) == 1 && rows[0].State == "pending" {
+			p.change(t.Context(), pairInput{Action: "approve", Name: "desk", ID: rows[0].ID}, time.Now())
+		}
+	}))
+	defer srv.Close()
+	if err := manageClient("install", "desk", srv.URL, false); err != nil {
+		t.Fatal(err)
+	}
+	s := clientService{platform: runtime.GOOS, home: home, server: srv.URL, name: "desk"}
+	file, err := os.ReadFile(s.file())
+	if err != nil || !strings.Contains(string(file), pairedFile(home, "desk", srv.URL)) {
+		t.Fatal("paired service missing key path", err)
+	}
+	key, err := os.ReadFile(s.keyFile())
+	if err != nil || strings.Contains(string(file), strings.TrimSpace(string(key))) {
+		t.Fatal("credential embedded in service")
 	}
 }

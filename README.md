@@ -135,7 +135,7 @@ The client creates its own random credential and stores it under `~/.synaxis` wi
 
 ### Start the client at login
 
-Use the installed binary as your normal user. This creates one launchd LaunchAgent on macOS or one systemd user unit on Linux. After foreground pairing, stop the foreground process and install the service with the same name and server. It reuses the saved credential. For a static registration, put the client key alone in `~/.synaxis/client.key` with permissions `0600`. Keep the directory private. A foreground client can also read this file via `SYNAXIS_KEY_FILE` instead of `SYNAXIS_KEY`.
+Use the installed binary as your normal user. This creates one launchd LaunchAgent on macOS or one systemd user unit on Linux. Select **Start at login** under **Clients → Pair a client** to get the service command. A first install waits for dashboard approval when there is no existing key. If you already paired in the foreground, stop that process first. Installing with the same name and server reuses its credential. For a static registration, put the client key alone in `~/.synaxis/client.key` with permissions `0600`. Keep the directory private. A foreground client can also read this file via `SYNAXIS_KEY_FILE` instead of `SYNAXIS_KEY`.
 
 ```sh
 # Preview the generated unit before installation

@@ -2,6 +2,7 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { copyText } from './copy.js'
 const props = defineProps({ token: String })
+const install = ref(false)
 const name = ref('desk'),
   rows = ref([]),
   error = ref(''),
@@ -9,7 +10,12 @@ const name = ref('desk'),
   confirm = ref('')
 const command = computed(() =>
   /^[a-zA-Z0-9_-]{1,48}$/.test(name.value)
-    ? 'synaxis -client ' + name.value + ' -server ' + location.origin
+    ? 'synaxis ' +
+      (install.value ? '-service install ' : '') +
+      '-client ' +
+      name.value +
+      ' -server ' +
+      location.origin
     : '',
 )
 const pending = computed(() => rows.value.filter((r) => r.State === 'pending'))
@@ -77,6 +83,11 @@ onUnmounted(() => {
         :error="!command"
         error-message="Use letters, digits, hyphens or underscores."
       />
+      <q-toggle v-model="install" label="Start at login on macOS or Linux" />
+      <p v-if="install">
+        Run this as the user who owns the harness profiles. The installer waits
+        for approval and starts the background service.
+      </p>
       <code>{{ command }}</code>
       <q-btn
         flat

@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"encoding/xml"
 	"fmt"
 	"net/url"
@@ -11,6 +12,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 )
 
 const agentLabel = "org.synaxis.client"
@@ -236,5 +238,17 @@ func manageClient(action, name, server string, shell bool) error {
 		}
 	}
 	s := clientService{platform: runtime.GOOS, home: home, exe: exe, name: name, server: server, shell: shell, workspace: os.Getenv("SYNAXIS_WORKSPACE_ROOT"), path: strings.Join(dirs, ":")}
+	if action == "install" {
+		if _, err := s.render(); err != nil {
+			return err
+		}
+		if _, err := os.Lstat(s.file()); os.IsNotExist(err) {
+			if _, err := os.Lstat(s.keyFile()); os.IsNotExist(err) {
+				if _, err := clientPair(context.Background(), s.home, s.name, s.server, os.Stderr, 2*time.Second); err != nil {
+					return err
+				}
+			}
+		}
+	}
 	return s.manage(action)
 }
