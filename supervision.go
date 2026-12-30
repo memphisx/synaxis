@@ -121,7 +121,34 @@ func (b *board) advance(name string, p *peer, history []record) ([]Command, erro
 	defer b.Unlock()
 	var rows []task
 	var launches []Command
+	// Order only eligible rows. Keep persisted board order unchanged.
+	var order []int
 	for i, t := range b.tasks {
+		if (t.Status == "waiting" && t.To == name && (t.Schedule == nil || !p.Seen.Before(t.Schedule.At))) || (t.Status == "watching" && t.Supervisor != nil && t.Supervisor.Source == name) {
+			order = append(order, i)
+		}
+	}
+	priority := func(t task) int {
+		if t.Schedule != nil {
+			return t.Schedule.Priority
+		}
+		return 0
+	}
+	slices.SortStableFunc(order, func(i, j int) int {
+		x, y := b.tasks[i], b.tasks[j]
+		if d := priority(y) - priority(x); d != 0 {
+			return d
+		}
+		due := func(t task) time.Time {
+			if t.Schedule != nil {
+				return t.Schedule.At
+			}
+			return t.Updated
+		}
+		return due(x).Compare(due(y))
+	})
+	for _, i := range order {
+		t := b.tasks[i]
 		w := t.Supervisor
 		schedule := t.Schedule
 		if w == nil && schedule == nil {
@@ -148,8 +175,9 @@ func (b *board) advance(name string, p *peer, history []record) ([]Command, erro
 			var tool, profile string
 			var timeout int
 			if schedule != nil {
-				if p.Seen.Before(schedule.At) {
-					continue
+				if schedule.MaxDelayMinutes > 0 && p.Seen.After(schedule.At.Add(time.Duration(schedule.MaxDelayMinutes)*time.Minute)) {
+					t.Status = "skipped"
+					break
 				}
 				tool, profile, timeout = schedule.Tool, schedule.Profile, schedule.TimeoutMinutes
 			} else {

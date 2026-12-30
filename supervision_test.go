@@ -210,6 +210,12 @@ func TestScheduleLaunch(t *testing.T) {
 	spec := &scheduledRun{At: when, Tool: "Codex", Profile: "work", TimeoutMinutes: 20}
 	req := taskRequest{Action: "schedule", To: "lab", Schedule: spec, Description: "scheduled review"}
 	post("lab", req, 403)
+	spec.Priority = 2
+	post("", req, 400)
+	spec.Priority = 0
+	spec.MaxDelayMinutes = -1
+	post("", req, 400)
+	spec.MaxDelayMinutes = 0
 	spec.At = when.Add(-2 * time.Hour)
 	post("", req, 400)
 	spec.At = when
@@ -241,4 +247,22 @@ func TestScheduleLaunch(t *testing.T) {
 	post("", req, 200)
 	post("", taskRequest{Action: "cancel", ID: b.tasks[0].ID}, 200)
 	advance(0)
+}
+
+func TestSchedulePriorityAndExpiry(t *testing.T) {
+	b, _ := openBoard(t.TempDir(), map[string]string{"lab": "key"})
+	now := time.Now().UTC()
+	for i, priority := range []int{-1, 1, 0, 1, 1} {
+		at := now.Add(-time.Duration(i) * time.Minute)
+		spec := &scheduledRun{Tool: "Codex", Profile: "test", At: at, Priority: priority}
+		if i == 4 {
+			spec.MaxDelayMinutes = 1
+		}
+		b.tasks = append(b.tasks, task{To: "lab", Status: "waiting", Schedule: spec, ID: string(rune('a' + i))})
+	}
+	p := &peer{Node: Node{Seen: now, Tools: []string{"Codex"}, TaskTools: []string{"Codex"}, Capacity: &launchPolicy{Limit: 2}}}
+	out, err := b.advance("lab", p, nil)
+	if err != nil || len(out) != 2 || out[0].TaskID != "d" || out[1].TaskID != "b" || b.tasks[4].Status != "skipped" || b.tasks[0].Status != "waiting" {
+		t.Fatalf("%v %+v %+v", err, out, b.tasks)
+	}
 }

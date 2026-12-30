@@ -81,7 +81,8 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [ ] Harness installation, environment and MCP management, health checks and capability matrix.
 - [x] Persistent per-client concurrency limits, capacity-aware supervisor dispatch and client drain and resume controls.
 - [x] Per-profile concurrency limits for manual, scheduled and supervised launches.
-- [ ] Profile and host budgets, priorities and resource-aware scheduling.
+- [x] Queue priorities and optional deadlines for scheduled dispatch.
+- [ ] Profile and host budgets and resource-aware scheduling.
 
 ### Collaboration
 - [x] Discover participating clients, task harnesses and availability across replicas with MCP list_agents.

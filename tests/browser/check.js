@@ -427,7 +427,12 @@ try {
   await page.getByLabel('Task description').fill('Scheduled fixture')
   await page.getByText('Schedule a one-time run').click()
   await page.getByLabel('Local start time').fill('2099-01-02T12:00')
+  await page.getByLabel('Maximum delay (minutes)').fill('20')
+  await page.getByRole('combobox', { name: 'Queue priority' }).click()
+  await page.getByRole('option', { name: 'High', exact: true }).click()
   await click('Schedule run')
+  await page.getByText(/High priority/).first().waitFor()
+  await page.getByText(/Dispatch by/).first().waitFor()
   await click('Cancel scheduled run')
   await page
     .getByRole('button', { name: 'Cancel scheduled run' })

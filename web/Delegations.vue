@@ -968,6 +968,18 @@ async function change(Action, ID, SessionID) {
           <p v-if="task.Schedule">
             Scheduled · {{ new Date(task.Schedule.At).toLocaleString() }} ·
             {{ task.Schedule.Tool }} / {{ task.Schedule.Profile }}
+            <span v-if="task.Schedule.Priority">
+              · {{ task.Schedule.Priority > 0 ? 'High' : 'Low' }} priority</span
+            >
+            <span v-if="task.Schedule.MaxDelayMinutes">
+              · Dispatch by
+              {{
+                new Date(
+                  Date.parse(task.Schedule.At) +
+                    task.Schedule.MaxDelayMinutes * 60000,
+                ).toLocaleString()
+              }}</span
+            >
             <span v-if="task.Schedule.TimeoutMinutes">
               · {{ task.Schedule.TimeoutMinutes }} min limit</span
             >

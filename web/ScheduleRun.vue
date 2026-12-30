@@ -8,6 +8,8 @@ const tools = computed(
 const tool = ref(tools.value[0])
 const profile = ref('default')
 const at = ref('')
+const priority = ref(0)
+const delay = ref('')
 const minutes = ref('')
 const invalid = ref(false)
 const date = computed(() => new Date(at.value))
@@ -16,6 +18,8 @@ const valid = computed(
     tools.value.includes(tool.value) &&
     /^[a-zA-Z0-9_-]{1,48}$/.test(profile.value) &&
     Number.isFinite(date.value.getTime()) &&
+    (!delay.value ||
+      (/^[1-9][0-9]*$/.test(delay.value) && Number(delay.value) <= 10080)) &&
     (!minutes.value ||
       (props.node.CanTimeRuns &&
         /^[1-9][0-9]*$/.test(minutes.value) &&
@@ -28,6 +32,8 @@ function schedule() {
     return
   }
   emit('schedule', {
+    Priority: priority.value,
+    MaxDelayMinutes: Number(delay.value),
     At: date.value.toISOString(),
     Tool: tool.value,
     Profile: profile.value,
@@ -73,11 +79,33 @@ function schedule() {
         inputmode="numeric"
         v-model="minutes"
       />
+      <q-select
+        dense
+        outlined
+        label="Queue priority"
+        emit-value
+        map-options
+        v-model="priority"
+        :options="[
+          { label: 'High', value: 1 },
+          { label: 'Normal', value: 0 },
+          { label: 'Low', value: -1 },
+        ]"
+      />
+      <q-input
+        dense
+        outlined
+        label="Maximum delay (minutes)"
+        inputmode="numeric"
+        hint="Blank waits indefinitely · 1 to 10080"
+        v-model="delay"
+      />
       <p>
         Authorize one run in the client's launch directory. The operator board
         stores the task description. Leave out credentials. If the client is
-        offline or full, work starts when capacity returns, even if the
-        dashboard is closed. Provider charges may apply.
+        offline or full, work waits for capacity, even when the dashboard is
+        closed. Runs past the maximum delay are skipped. Provider charges may
+        apply.
       </p>
       <p v-if="valid">
         {{ node.Name }} · {{ tool }} / {{ profile }} ·
