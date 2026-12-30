@@ -8,6 +8,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"sync"
@@ -22,11 +23,12 @@ type Session struct {
 	Offset                    int64
 }
 type Node struct {
-	Online   bool
-	Name     string
-	Tools    []string
-	Sessions []*Session
-	Seen     time.Time
+	HistoryError bool
+	Online       bool
+	Name         string
+	Tools        []string
+	Sessions     []*Session
+	Seen         time.Time
 }
 type Command struct {
 	Node, Action, ID, Tool, Profile, Input string
@@ -51,9 +53,14 @@ func authorized(r *http.Request, key string) bool {
 	return len(key) >= 24 && subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+key)) == 1
 }
 func hub(admin string, keys map[string]string) http.Handler {
+	h, _ := openHistory("", keys)
+	return hubWithHistory(admin, keys, h)
+}
+func hubWithHistory(admin string, keys map[string]string, h *history) http.Handler {
 	mux := http.NewServeMux()
 	var mu sync.Mutex
 	peers := map[string]*peer{}
+	retry := map[string]time.Time{}
 	changed := make(chan struct{})
 	commands := make(chan struct{})
 	snapshot := func() (map[string]Node, <-chan struct{}) {
@@ -67,6 +74,22 @@ func hub(admin string, keys map[string]string) http.Handler {
 		}
 		return nodes, changed
 	}
+	mux.HandleFunc("GET /history", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		if !authorized(r, admin) {
+			w.WriteHeader(401)
+			return
+		}
+		mu.Lock()
+		data, err := json.Marshal(h.rows)
+		mu.Unlock()
+		if err != nil {
+			w.WriteHeader(500)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Write(data)
+	})
 	mux.HandleFunc("GET /events", func(w http.ResponseWriter, r *http.Request) { dashboard(w, r, admin, snapshot) })
 	accept := func(name string, report Report, delta bool) bool {
 		if report.Instance == "" || len(report.Sessions) > 12 {
@@ -80,6 +103,15 @@ func hub(admin string, keys map[string]string) http.Handler {
 		mu.Lock()
 		defer mu.Unlock()
 		p := peers[name]
+		if p == nil || !sameLifecycle(p.Sessions, report.Sessions) || (!retry[name].IsZero() && time.Now().After(retry[name])) {
+			if err := h.observe(name, report.Sessions, time.Now().UTC()); err != nil {
+				log.Printf("history for %s: %v", name, err)
+				retry[name] = time.Now().Add(10 * time.Second)
+			} else {
+				delete(retry, name)
+			}
+		}
+		report.HistoryError = !retry[name].IsZero()
 		if p == nil || p.instance != report.Instance {
 			p = &peer{instance: report.Instance, seq: report.Ack}
 			peers[name] = p
@@ -211,7 +243,19 @@ func serve(listen string) {
 		keys[n] = k
 		used[k] = true
 	}
+	dir := os.Getenv("SYNAXIS_HISTORY_DIR")
+	if dir == "" {
+		config, err := os.UserConfigDir()
+		if err != nil {
+			log.Fatal(err)
+		}
+		dir = filepath.Join(config, "synaxis", "history")
+	}
+	history, err := openHistory(dir, keys)
+	if err != nil {
+		log.Fatal(err)
+	}
 	log.Println("Control plane listening on", listen)
-	s := http.Server{Addr: listen, Handler: hub(admin, keys), ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second}
+	s := http.Server{Addr: listen, Handler: hubWithHistory(admin, keys, history), ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second}
 	log.Fatal(s.ListenAndServe())
 }

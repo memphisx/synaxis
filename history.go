@@ -1,0 +1,127 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"time"
+)
+
+const historyLimit = 250
+
+// Only lifecycle metadata crosses the storage boundary. Never serialize Report
+// or Session directly: both can contain sensitive terminal data.
+type record struct {
+	ID, Tool, Profile, Status string
+	FirstSeen                 time.Time
+	Ended                     *time.Time `json:",omitempty"`
+}
+
+type history struct {
+	dir  string
+	rows map[string][]record
+}
+
+func openHistory(dir string, keys map[string]string) (*history, error) {
+	h := &history{dir: dir, rows: make(map[string][]record)}
+	if dir == "" {
+		return h, nil
+	}
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return nil, err
+	}
+	for name := range keys {
+		data, err := os.ReadFile(h.path(name))
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		var rows []record
+		if err = json.Unmarshal(data, &rows); err != nil {
+			return nil, fmt.Errorf("history for %s: %w", name, err)
+		}
+		h.rows[name] = rows
+	}
+	return h, nil
+}
+
+func (h *history) path(name string) string { return filepath.Join(h.dir, name+".json") }
+
+func (h *history) save(name string, rows []record) error {
+	if h.dir == "" {
+		return nil
+	}
+	f, err := os.CreateTemp(h.dir, ".history-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	err = json.NewEncoder(f).Encode(rows)
+	if err == nil {
+		err = f.Sync()
+	}
+	closeErr := f.Close()
+	if err != nil {
+		return err
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	return os.Rename(f.Name(), h.path(name))
+}
+
+// Called under the hub lock on lifecycle changes only. A missing session on a
+// fresh report is interrupted. Silence alone cannot establish that it ended.
+func (h *history) observe(name string, sessions []*Session, now time.Time) error {
+	old := h.rows[name]
+	rows := make([]record, 0, len(old)+len(sessions))
+	for _, s := range sessions {
+		r := record{ID: s.ID, Tool: s.Tool, Profile: s.Profile, Status: s.Status, FirstSeen: now}
+		for _, prev := range old {
+			if prev.ID == s.ID {
+				r.FirstSeen = prev.FirstSeen
+				r.Ended = prev.Ended
+				break
+			}
+		}
+		if r.Status == "running" {
+			r.Ended = nil
+		} else if r.Ended == nil {
+			r.Ended = &now
+		}
+		rows = append(rows, r)
+	}
+	slices.Reverse(rows)
+	for _, r := range old {
+		if slices.ContainsFunc(sessions, func(s *Session) bool { return s.ID == r.ID }) {
+			continue
+		}
+		if r.Ended == nil {
+			r.Status = "interrupted"
+			r.Ended = &now
+		}
+		rows = append(rows, r)
+		if len(rows) >= historyLimit {
+			break
+		}
+	}
+	if slices.Equal(old, rows) {
+		return nil
+	}
+	if err := h.save(name, rows); err != nil {
+		return err
+	}
+	h.rows[name] = rows
+	return nil
+}
+
+func sameLifecycle(a, b []*Session) bool {
+	return slices.EqualFunc(a, b, func(x, y *Session) bool {
+		return x.ID == y.ID && x.Status == y.Status && x.Profile == y.Profile && x.Tool == y.Tool
+	})
+}

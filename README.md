@@ -4,7 +4,7 @@ Synaxis is a LAN control plane for managing AI coding agents across multiple mac
 
 ## Docker Compose
 
-The image contains the control plane and the built dashboard. Run clients directly on each host with its own CLI installations. The container runs as UID 65532 with a read-only filesystem. It needs no volumes or Docker socket. Server state is in memory.
+The image contains the control plane and the built dashboard. Run clients directly on each host with its own CLI installations. The container runs as UID 65532 with a read-only filesystem. Compose mounts a named volume for session history at `/data`. The rest of the container filesystem is read-only. No Docker socket is needed.
 
 ### Run a published image
 
@@ -98,9 +98,17 @@ Upgrade the control plane before upgrading clients. The new server still accepts
 
 The dashboard sends its key in the first frame. Clients authenticate at the handshake. Terminal output travels as byte deltas with absolute offsets. The dashboard submits input and session commands over HTTP, and the server pushes them to the client. Heartbeats run every two seconds. A client is marked offline after five seconds without a report. Keep the client process running to preserve sessions through a server restart.
 
+## Session history
+
+Select **Show session history** below the terminal to search by client, tool, profile, status or session ID. The server keeps the latest 250 session records per client. It saves the session ID, tool, profile name, status and observation times. It excludes terminal input, output, credentials and resource samples. Use profile names that are safe to display. The operator can also read these records through `GET /history` with the same bearer key as `/api`.
+
+Times describe when the server first observed a session and when it learned the session had ended. If a client goes offline, the dashboard shows its previously running sessions as **unconfirmed**. When the client reports again, a session missing from its list becomes **interrupted**. This can also happen if the client evicted a session before the server saw its final status.
+
+Compose preserves the `history` volume across `docker compose down` and container upgrades. **Removing the volume with `docker compose down -v` deletes its history.** Outside Docker, the default is `synaxis/history` under the server user's OS configuration directory. Set `SYNAXIS_HISTORY_DIR` to override it. Keep this directory private and outside the web root. Run one server per directory. Removing a client from configuration hides its history on restart and leaves its file on disk.
+
 ## Prototype boundaries
 
 - Reconnect snapshots include up to 32 KiB of output per session. Replaying truncated terminal history can lose display state. Keep this to a small fleet. Each client retains up to 12 sessions and evicts finished sessions first. Extra launches at capacity are ignored.
-- Server state is in memory. A client reconnects with its current sessions after a server restart. Queued commands can be lost. Quasar displays exit notifications for transitions observed while the page is open.
+- Live terminal buffers and pending commands are in memory. A client reconnects with its current sessions after a server restart. Queued commands can be lost. Quasar displays exit notifications for transitions observed while the page is open.
 - CPU and resident memory are sampled every two seconds via ps by process group. Detached children and separate job-control groups can be missed. There is no limit enforcement.
 - Planned work includes durable monitoring and Pushover, platform-specific resource limits, permission-scoped MCP delegation, review and summary workflows, PWA and Android packaging.

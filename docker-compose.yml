@@ -8,7 +8,12 @@ services:
     environment:
       SYNAXIS_ADMIN: ${SYNAXIS_ADMIN:?Set an operator key}
       SYNAXIS_CLIENTS: ${SYNAXIS_CLIENTS:?Set client names and keys}
+    volumes:
+      - history:/data
     read_only: true
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
+
+volumes:
+  history:

@@ -14,6 +14,56 @@ const node = computed(() => nodes.value?.[name.value])
 const job = computed(() => node.value?.Sessions?.find((s) => s.ID === id.value))
 const connected = ref(false)
 const online = (n) => connected.value && n?.Online
+const expanded = ref(false),
+  history = ref({}),
+  query = ref(''),
+  historyError = ref('')
+const rows = computed(() =>
+  Object.entries(history.value)
+    .flatMap(([client, list]) =>
+      (list || []).map((row) => ({
+        ...row,
+        client,
+        status:
+          row.Status === 'running' && !online(nodes.value?.[client])
+            ? 'unconfirmed'
+            : row.Status,
+      })),
+    )
+    .filter((r) =>
+      [r.client, r.Tool, r.Profile, r.status, r.ID]
+        .join(' ')
+        .toLowerCase()
+        .includes(query.value.trim().toLowerCase()),
+    )
+    .sort((a, b) => Date.parse(b.FirstSeen) - Date.parse(a.FirstSeen)),
+)
+const lifecycle = computed(() =>
+  JSON.stringify(
+    Object.values(nodes.value || {}).map((n) => [
+      n.Name,
+      n.HistoryError,
+      (n.Sessions || []).map((s) => [s.ID, s.Status]),
+    ]),
+  ),
+)
+watch([expanded, connected, lifecycle], async ([visible, live], _, cleanup) => {
+  if (!visible || !live) return
+  const controller = new AbortController()
+  cleanup(() => controller.abort())
+  try {
+    const response = await fetch('/history', {
+      headers: { Authorization: 'Bearer ' + key.value },
+      signal: controller.signal,
+    })
+    if (!response.ok) throw Error()
+    history.value = await response.json()
+    historyError.value = ''
+  } catch (e) {
+    if (!controller.signal.aborted)
+      historyError.value = 'Unable to load session history.'
+  }
+})
 const reload = () => location.reload()
 let terminal,
   offset = 0,
@@ -199,6 +249,12 @@ watch(
     />
   </form>
   <p v-if="error" class="text-negative text-center">{{ error }}</p>
+  <p
+    class="text-negative text-center"
+    v-if="Object.values(nodes || {}).some((n) => n.HistoryError)"
+  >
+    Session history could not be saved. Check the server storage.
+  </p>
   <main v-if="nodes">
     <aside>
       <small>CLIENTS · {{ Object.keys(nodes).length }}</small>
@@ -271,6 +327,51 @@ watch(
             : 'Launch the Synaxis client on a machine to see its available tools.'
         }}
       </p>
+    </section>
+    <section class="history">
+      <q-btn
+        flat
+        no-caps
+        :aria-expanded="expanded"
+        :label="expanded ? 'Hide session history' : 'Show session history'"
+        @click="expanded = !expanded"
+      />
+      <template v-if="expanded">
+        <q-input
+          outlined
+          dense
+          v-model="query"
+          label="Filter by client, harness, profile, status or ID"
+        />
+        <p v-if="historyError" class="text-negative">{{ historyError }}</p>
+        <p v-else-if="!rows.length">No matching sessions.</p>
+        <div v-else class="history-list">
+          <table>
+            <thead>
+              <tr>
+                <th>Client</th>
+                <th>Harness / profile</th>
+                <th>Session</th>
+                <th>Status</th>
+                <th>First seen</th>
+                <th>End observed</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="r in rows" :key="r.client + '/' + r.ID">
+                <td>{{ r.client }}</td>
+                <td>{{ r.Tool }} / {{ r.Profile }}</td>
+                <td :title="r.ID">{{ r.ID.slice(-8) }}</td>
+                <td>{{ r.status }}</td>
+                <td>{{ new Date(r.FirstSeen).toLocaleString() }}</td>
+                <td>
+                  {{ r.Ended ? new Date(r.Ended).toLocaleString() : '—' }}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </template>
     </section>
   </main>
 </template>
@@ -363,6 +464,33 @@ h1 {
 }
 .xterm {
   min-width: 800px;
+}
+.history {
+  grid-column: 1/-1;
+  min-width: 0;
+}
+.history-list {
+  max-height: 380px;
+  overflow: auto;
+}
+.history .q-field {
+  margin: 12px 0;
+}
+.history table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  white-space: nowrap;
+}
+.history th,
+.history td {
+  padding: 12px;
+  border-bottom: 1px solid var(--hd-c-divider);
+}
+.history th {
+  position: sticky;
+  top: 0;
+  background: var(--hd-c-surface);
 }
 @media (max-width: 820px) {
   main {

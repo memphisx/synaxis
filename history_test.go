@@ -1,0 +1,92 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestHistoryRestart(t *testing.T) {
+	dir := t.TempDir()
+	admin, key := strings.Repeat("a", 24), strings.Repeat("b", 24)
+	keys := map[string]string{"desk": key}
+	open := func() *history {
+		h, err := openHistory(dir, keys)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return h
+	}
+	h := open()
+	start := time.Now().UTC()
+	session := &Session{ID: "one", Tool: "Codex", Profile: "work", Status: "running", Output: []byte("private transcript")}
+	observe := func(at time.Time, s ...*Session) {
+		if err := h.observe("desk", s, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	observe(start, session)
+	file, err := os.ReadFile(h.path("desk"))
+	if err != nil || strings.Contains(string(file), "Output") || strings.Contains(string(file), "private") {
+		t.Fatal("unexpected history file", err)
+	}
+	h = open()
+	observe(start.Add(time.Second), session)
+	if r := h.rows["desk"][0]; !r.FirstSeen.Equal(start) || r.Ended != nil {
+		t.Fatal(r)
+	}
+	session.Status = "exited"
+	observe(start.Add(2*time.Second), session)
+	session2 := &Session{ID: "two", Status: "running"}
+	observe(start.Add(3*time.Second), session, session2)
+	h = open()
+	observe(start.Add(4 * time.Second))
+	h = open()
+	rows := h.rows["desk"]
+	if len(rows) != 2 || rows[0].Status != "interrupted" || rows[1].Status != "exited" || !rows[1].Ended.Equal(start.Add(2*time.Second)) {
+		t.Fatal(rows)
+	}
+	handler := hubWithHistory(admin, keys, h)
+	for token, want := range map[string]int{admin: 200, key: 401, "": 401} {
+		r := httptest.NewRequest("GET", "/history", nil)
+		r.Header.Set("Authorization", "Bearer "+token)
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, r)
+		if w.Code != want {
+			t.Fatal(w.Code)
+		}
+		if want == 200 {
+			var result map[string][]record
+			if json.Unmarshal(w.Body.Bytes(), &result) != nil || len(result["desk"]) != 2 {
+				t.Fatal(w.Body.String())
+			}
+		}
+	}
+}
+
+func TestHistoryRetention(t *testing.T) {
+	h, _ := openHistory("", nil)
+	for i := 0; i < historyLimit+3; i++ {
+		if err := h.observe("desk", []*Session{{ID: fmt.Sprint(i), Status: "exited"}}, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if r := h.rows["desk"]; len(r) != historyLimit || r[len(r)-1].ID != "3" {
+		t.Fatal("retention")
+	}
+}
+
+func TestMalformedHistory(t *testing.T) {
+	dir := t.TempDir()
+	h, _ := openHistory(dir, nil)
+	if err := os.WriteFile(h.path("lab"), []byte("{"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := openHistory(dir, map[string]string{"lab": "key"}); err == nil {
+		t.Fatal("expected corrupt file to be preserved")
+	}
+}
