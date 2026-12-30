@@ -1,7 +1,7 @@
 <script setup>
 import HostTrend from './HostTrend.vue'
 import ClientCapacity from './ClientCapacity.vue'
-import { computed } from 'vue'
+import { computed, ref, onUnmounted } from 'vue'
 import { fleetSnapshot } from './fleet.js'
 const props = defineProps({ api: Function, nodes: Object, connected: Boolean })
 function capacity(value) {
@@ -13,6 +13,23 @@ function platform(os) {
   return os
 }
 defineEmits(['open'])
+const group = ref('')
+const groups = computed(() =>
+  [
+    ...new Set(
+      Object.values(props.nodes)
+        .map((n) => n.Capacity?.Group)
+        .filter(Boolean),
+    ),
+  ].sort(),
+)
+const now = ref(Date.now())
+const ticker = setInterval(() => (now.value = Date.now()), 5000)
+onUnmounted(() => clearInterval(ticker))
+function maintaining(m) {
+  return m && Date.parse(m.Start) <= now.value && now.value < Date.parse(m.End)
+}
+
 const clients = computed(() =>
   fleetSnapshot(props.nodes, props.connected).clients.map((client) => {
     const node = props.nodes[client.name]
@@ -20,6 +37,8 @@ const clients = computed(() =>
       ...client,
       machine: node.Machine,
       host: node.Host,
+      group: node.Capacity?.Group,
+      window: node.Capacity?.Maintenance,
       seen: node.Seen,
       mode: node.LimitMode,
     }
@@ -30,7 +49,21 @@ const clients = computed(() =>
   <div class="clients">
     <h1>Clients</h1>
     <p v-if="!clients.length">Waiting for a client to connect…</p>
-    <section v-for="client in clients" :key="client.name">
+    <q-select
+      v-if="groups.length"
+      outlined
+      dense
+      clearable
+      label="Filter by machine group"
+      :options="groups"
+      v-model="group"
+    />
+    <section
+      v-for="client in clients.filter(
+        (c) => !groups.includes(group) || c.group === group,
+      )"
+      :key="client.name"
+    >
       <div class="row items-center justify-between">
         <strong>{{ client.name }}</strong>
         <span
@@ -40,6 +73,16 @@ const clients = computed(() =>
           }}</span
         >
       </div>
+      <p v-if="client.group">Group · {{ client.group }}</p>
+      <p v-if="client.window && Date.parse(client.window.End) > now">
+        {{
+          maintaining(client.window)
+            ? 'In maintenance'
+            : 'Scheduled maintenance'
+        }}
+        · {{ new Date(client.window.Start).toLocaleString() }} –
+        {{ new Date(client.window.End).toLocaleString() }}
+      </p>
       <p v-if="client.machine">
         {{ platform(client.machine.OS) }} · {{ client.machine.Arch }} ·
         {{ client.machine.CPUs }} logical CPUs
@@ -91,6 +134,31 @@ const clients = computed(() =>
       <p v-else-if="client.seen">
         Last report · {{ new Date(client.seen).toLocaleString() }}
       </p>
+      <details>
+        <summary>Client capabilities</summary>
+        <dl class="features">
+          <template
+            v-for="[feature, enabled] in [
+              ['Workspace browsing', nodes[client.name].CanBrowse],
+              ['Git handovers', nodes[client.name].CanHandoff],
+              ['Profile management', nodes[client.name].CanEditProfiles],
+              ['Graceful stop and timeouts', nodes[client.name].CanTimeRuns],
+              ['Live limit adjustments', nodes[client.name].CanAdjust],
+              ['Conversation recovery', nodes[client.name].Recovery],
+              ['Session scheduling', nodes[client.name].TaskTools?.length],
+              ['Shell access', client.tools.includes('Shell')],
+            ]"
+            :key="feature"
+          >
+            <dt>{{ feature }}</dt>
+            <dd>{{ enabled ? 'Enabled' : 'Unavailable' }}</dd>
+          </template>
+        </dl>
+        <p>
+          Task harnesses ·
+          {{ nodes[client.name].TaskTools?.join(', ') || 'None' }}
+        </p>
+      </details>
       <ClientCapacity
         v-if="client.online && nodes[client.name].Capacity"
         :node="nodes[client.name]"
@@ -139,7 +207,11 @@ const clients = computed(() =>
             no-caps
             color="primary"
             label="New session"
-            :disable="!client.online || nodes[client.name].Capacity?.Drain"
+            :disable="
+              !client.online ||
+              maintaining(client.window) ||
+              nodes[client.name].Capacity?.Drain
+            "
             @click="
               $emit('open', client.name, null, { tool, profile: 'default' })
             "
@@ -163,7 +235,11 @@ const clients = computed(() =>
               rounded
               color="primary"
               :label="profile"
-              :disable="!client.online || nodes[client.name].Capacity?.Drain"
+              :disable="
+                !client.online ||
+                maintaining(client.window) ||
+                nodes[client.name].Capacity?.Drain
+              "
               @click="$emit('open', client.name, null, { tool, profile })"
             />
           </div>
@@ -182,6 +258,20 @@ const clients = computed(() =>
   </div>
 </template>
 <style scoped>
+summary {
+  cursor: pointer;
+  color: var(--hd-c-link);
+  font-weight: 600;
+}
+.features {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px;
+}
+.features dd {
+  margin: 0;
+}
+
 .host {
   margin: 16px 0;
 }

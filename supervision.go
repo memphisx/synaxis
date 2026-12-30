@@ -22,7 +22,7 @@ type supervision struct {
 func (p *peer) slots() int {
 	available := 12
 	if p.Capacity != nil {
-		if !p.Capacity.valid() || p.Capacity.Drain {
+		if p.Capacity.blockedAt(time.Now()) {
 			return 0
 		}
 		available = p.Capacity.Limit

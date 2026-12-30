@@ -197,17 +197,36 @@ type workspacePage struct {
 	Partial                        bool
 }
 type profileResult struct{ Request, Error string }
+type maintenanceWindow struct{ Start, End time.Time }
 type launchPolicy struct {
-	PerProfile int `json:",omitempty"`
-	Limit      int
-	Drain      bool
+	Group       string             `json:",omitempty"`
+	Maintenance *maintenanceWindow `json:",omitempty"`
+	PerProfile  int                `json:",omitempty"`
+	Limit       int
+	Drain       bool
 }
 
 func (l *launchPolicy) valid() bool {
-	return l != nil && l.Limit >= 1 && l.Limit <= 12 && l.PerProfile >= 0 && l.PerProfile <= 12
+	if l == nil || l.Group != "" && !valid.MatchString(l.Group) {
+		return false
+	}
+	if m := l.Maintenance; m != nil && (m.Start.IsZero() || !m.End.After(m.Start) || m.End.Sub(m.Start) > 31*24*time.Hour) {
+		return false
+	}
+	return l.Limit >= 1 && l.Limit <= 12 && l.PerProfile >= 0 && l.PerProfile <= 12
+}
+
+func (l *launchPolicy) blockedAt(now time.Time) bool {
+	if !l.valid() || l.Drain {
+		return true
+	}
+	m := l.Maintenance
+	return m != nil && !now.Before(m.Start) && now.Before(m.End)
 }
 
 type Node struct {
+	CanScheduleMaintenance bool `json:",omitempty"`
+
 	CanPurge         bool                     `json:",omitempty"`
 	CanLimitProfiles bool                     `json:",omitempty"`
 	Capacity         *launchPolicy            `json:",omitempty"`
@@ -586,7 +605,7 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 		}
 		switch c.Action {
 		case "capacity":
-			if !p.Capacity.valid() || !c.Capacity.valid() || (c.Capacity.PerProfile != 0 && !p.CanLimitProfiles) || slices.ContainsFunc(p.queue, func(cmd Command) bool { return cmd.Action == "capacity" }) {
+			if !p.Capacity.valid() || !c.Capacity.valid() || (!p.CanScheduleMaintenance && (c.Capacity.Group != "" || c.Capacity.Maintenance != nil)) || (c.Capacity.PerProfile != 0 && !p.CanLimitProfiles) || slices.ContainsFunc(p.queue, func(cmd Command) bool { return cmd.Action == "capacity" }) {
 				http.Error(w, "Invalid or pending capacity change", 409)
 				return
 			}

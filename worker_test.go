@@ -306,3 +306,38 @@ func TestPerProfileAdmission(t *testing.T) {
 		t.Fatal("negative cap accepted")
 	}
 }
+
+func TestClientMaintenance(t *testing.T) {
+	start := time.Now().UTC().Add(-time.Hour)
+	end := start.Add(2 * time.Hour)
+	policy := launchPolicy{Group: "builders", Limit: 6, Maintenance: &maintenanceWindow{Start: start, End: end}}
+	if !policy.blockedAt(start) || policy.blockedAt(start.Add(-1)) || policy.blockedAt(end) {
+		t.Fatal("window boundaries")
+	}
+	p := peer{Node: Node{Capacity: &policy}}
+	if p.slots() != 0 {
+		t.Fatal("scheduler bypassed maintenance")
+	}
+	a := agent{capacityPath: filepath.Join(t.TempDir(), "policy"), tools: []string{"Shell"}}
+	a.apply(Command{Action: "capacity", Capacity: &policy})
+	if err := a.loadCapacity(); err != nil || a.capacity.Group != "builders" || !a.capacity.blockedAt(start) {
+		t.Fatal(err)
+	}
+	a.apply(Command{Action: "start", Tool: "Shell", Profile: "work", ID: "new"})
+	if len(a.jobs) != 0 {
+		t.Fatal("worker bypassed maintenance")
+	}
+	policy.Drain = true
+	if !policy.blockedAt(end) {
+		t.Fatal("manual drain ignored")
+	}
+	policy.Maintenance.End = start
+	if policy.valid() {
+		t.Fatal("zero duration")
+	}
+	policy.Maintenance = nil
+	policy.Group = "invalid group"
+	if policy.valid() {
+		t.Fatal("invalid group")
+	}
+}
