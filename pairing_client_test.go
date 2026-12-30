@@ -15,10 +15,25 @@ import (
 )
 
 func TestClientPairAndReconnect(t *testing.T) {
+	for _, mode := range []string{"fresh", "expired"} {
+		t.Run(mode, func(t *testing.T) { checkClientPair(t, mode == "expired") })
+	}
+}
+
+func checkClientPair(t *testing.T, expired bool) {
 	dir := t.TempDir()
 	p, _ := newPairs(nil, "", nil)
 	srv := httptest.NewServer(p.routes(http.NotFoundHandler(), newAccounts(nil, dir, ""), strings.Repeat("x", 30)))
 	defer srv.Close()
+	if expired {
+		path := pairedFile(dir, "laptop", srv.URL)
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := saveJSON(path+".pending", pendingPair{ID: strings.Repeat("a", 26), Key: strings.Repeat("b", 64)}); err != nil {
+			t.Fatal(err)
+		}
+	}
 	ctx := t.Context()
 	result := make(chan error, 1)
 	go func() {

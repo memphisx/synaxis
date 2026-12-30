@@ -86,9 +86,20 @@ func clientPair(ctx context.Context, home, name, server string, out io.Writer, d
 		if json.Unmarshal(data, &saved) != nil || len(saved.Key) != 64 || len(saved.ID) < 20 {
 			return "", errors.New("invalid pending client pairing")
 		}
+		// Check a resumed request before printing a potentially expired code.
+		_, status, err := pairPost(ctx, c, server, pairInput{Action: "poll", Name: name, ID: saved.ID, Digest: pairDigest(saved.Key)})
+		if status == http.StatusGone {
+			if err := os.Remove(pending); err != nil {
+				return "", err
+			}
+			saved = pendingPair{}
+		} else if err != nil {
+			return "", err
+		}
 	} else if !os.IsNotExist(err) {
 		return "", err
-	} else {
+	}
+	if saved.ID == "" {
 		var secret [32]byte
 		rand.Read(secret[:])
 		saved.Key = hex.EncodeToString(secret[:])
