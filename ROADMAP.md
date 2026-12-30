@@ -105,7 +105,7 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [x] Workspace command palette, keyboard navigation and fullscreen sessions in supported browsers.
 - [x] Browser-local dashboard layouts and split sessions with a read-only second terminal.
 - [x] Mobile overflow menu keyboard navigation and touch keys for interactive terminals.
-- [x] Operator key help and a first-client onboarding guide on Overview.
+- [x] Account setup and a first-client onboarding guide on Overview.
 - [ ] Accessibility, contextual help and consistent loading, empty and error states across remaining pages.
 
 ### Mobile
@@ -120,5 +120,6 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 
 ### Administration and operations
 - [ ] Setup wizard, settings, registration, rotation, retention, backups, migrations, restore drills, audit logs, health and diagnostics.
-- [ ] Operator accounts, scoped roles, read-only and approval rights, MFA, API keys and optional OIDC.
+- [x] First-run operator account, password sign-in and shared expiring sessions across replicas.
+- [ ] Multiple operator accounts, scoped roles, read-only and approval rights, MFA, API keys and optional OIDC.
 - [ ] Isolated deployment pilot, failover and rollback drills, database HA, load and endurance checks. Record evidence in the release checklist above.

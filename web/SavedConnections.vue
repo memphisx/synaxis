@@ -52,7 +52,7 @@ function change(remove) {
     <p>Current server · {{ current }}</p>
     <p>
       Addresses are visible before sign-in on this browser. Open a trusted
-      server and enter its operator key there.
+      server and sign in there.
     </p>
     <ul v-if="entries.length">
       <li v-for="url in entries" :key="url">

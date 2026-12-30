@@ -10,6 +10,14 @@ For multiple control-plane replicas, use the [Docker Swarm guide](deploy/HA.md) 
 
 For Kubernetes, see the [installation and upgrade guide](deploy/KUBERNETES.md) and [three-replica manifest](deploy/kubernetes.yaml).
 
+## First sign-in
+
+Open Synaxis and create your operator account with a username and a password of at least 12 characters. **The first successful setup gets control of all clients.** Keep access restricted to the person performing setup until it finishes. Only one account can be created. New installations need no operator key. Worker registration uses separate client keys and can be configured later.
+
+Sign in with your username and password on subsequent visits. The browser keeps its session token in memory. Sign out to revoke it. Sessions expire after 12 hours. The standalone server stores the salted password hash in `.operator.json` in its history volume. PostgreSQL replicas share the account and active sign-ins. Keep the account store in backups.
+
+**Upgrading a key-based installation** · Keep the existing `SYNAXIS_ADMIN` or `SYNAXIS_ADMIN_FILE` configuration. Enter the old key once to authorize creating your account. **Use operator key** remains available for legacy access while configured. After verifying password sign-in, remove that setting to disable key access. For PostgreSQL, follow the [cluster key transition](deploy/HA.md) first. An existing deployment without an account must retain its original admin setting during setup.
+
 ## Docker Compose
 
 The image contains the control plane and the built dashboard. Run clients directly on each host with its own CLI installations. The container runs as UID 65532 with a read-only filesystem. Compose mounts a named volume for session history at `/data`. The rest of the container filesystem is read-only. No Docker socket is needed.
@@ -26,7 +34,6 @@ From the repository root, create a new `.env` once. This example follows main. P
     echo 'SYNAXIS_IMAGE=ghcr.io/memphisx/synaxis:latest'
     echo 'SYNAXIS_BIND=127.0.0.1'
     echo 'SYNAXIS_PORT=8080'
-    echo "SYNAXIS_ADMIN=$(openssl rand -hex 32)"
     echo "SYNAXIS_CLIENTS=desk=$(openssl rand -hex 32)"
   } > .env
 )
@@ -40,7 +47,7 @@ docker compose up -d --wait
 docker compose ps
 ```
 
-Open http://127.0.0.1:8080 and use SYNAXIS_ADMIN from `.env`. Give the desk client only the key following `desk=`. For LAN access, set SYNAXIS_BIND to the host's LAN IPv4 address and rerun `docker compose up -d --wait`. HTTP carries keys and terminal data in cleartext. Restrict access to a trusted network. Stop with `docker compose down`.
+Open http://127.0.0.1:8080 and choose **Create account** before allowing other devices to connect. Give the desk client only the key following `desk=`. For LAN access, set SYNAXIS_BIND to the host's LAN IPv4 address and rerun `docker compose up -d --wait`. HTTP carries keys and terminal data in cleartext. Restrict access to a trusted network. Stop with `docker compose down`.
 
 ### Install the web app over HTTPS
 
@@ -128,19 +135,17 @@ Use macOS or Linux with Go 1.27.4, cgo, a C compiler and Node 24 with npm. Run f
 (cd web && npm ci && npm run build)
 go test ./...
 go build -o synaxis .
-operator=$(openssl rand -hex 32)
 client=$(openssl rand -hex 32)
-SYNAXIS_ADMIN="$operator" SYNAXIS_CLIENTS="desk=$client" ./synaxis &
+SYNAXIS_CLIENTS="desk=$client" ./synaxis &
 server_pid=$!
-printf 'Operator key: %s\n' "$operator"
 SYNAXIS_KEY="$client" ./synaxis -client desk
 ```
 
-Open http://127.0.0.1:8080 and enter the operator key. Use the sidebar on desktop or the bottom bar on mobile. The workspace pages support browser back and forward navigation. Switching pages keeps the selected session and its chat draft available. The Inbox badge counts unread items on this browser. Use More on phones for additional pages.
+Open http://127.0.0.1:8080 and create your account or sign in. Use the sidebar on desktop or the bottom bar on mobile. The workspace pages support browser back and forward navigation. Switching pages keeps the selected session and its chat draft available. The Inbox badge counts unread items on this browser. Use More on phones for additional pages.
 
 In **Settings → Open on phone**, confirm the server address your phone can reach, then choose **Show QR code**. If you opened Synaxis on localhost, enter the control plane’s LAN address instead. The browser generates the code locally using only the displayed origin. Scan it with your phone, verify the destination and sign in separately. The code does not grant access, change network settings or check reachability.
 
-On the connection screen, open **Saved connections** to keep up to 12 control-plane addresses. Use a bare HTTP or HTTPS origin such as `http://server.local:8080`. Credentials, paths, queries and fragments are rejected. Selecting an address opens that server for a fresh sign-in. The list is stored in this browser for the current origin and visible before sign-in. The operator key is never included. Remove entries from the same screen, even while offline.
+On the connection screen, open **Saved connections** to keep up to 12 control-plane addresses. Use a bare HTTP or HTTPS origin such as `http://server.local:8080`. Credentials, paths, queries and fragments are rejected. Selecting an address opens that server for a fresh sign-in. The list is stored in this browser for the current origin and visible before sign-in. Login credentials are never included. Remove entries from the same screen, even while offline.
 
 Open **Getting started** on Overview for client setup, profile checks and first-session guidance. It opens automatically when there are no known clients.
 
@@ -246,7 +251,7 @@ Keep the client name, server address and key stable. A mismatch stops startup to
 
 Set SYNAXIS_CLIENTS to comma-separated name=key pairs and bind the server with `-listen 192.168.1.10:8080` using your actual LAN address. Give each machine only its own SYNAXIS_KEY and run e.g. `./synaxis -client desk -server http://192.168.1.10:8080`. Use distinct randomly generated keys of at least 24 characters and unique client names. Names and profiles accept 1–48 ASCII letters, digits, hyphens or underscores.
 
-**HTTP exposes keys, keystrokes and terminal output to anyone able to intercept traffic.** Use loopback or an isolated trusted network. Keep the server and its web assets under a separate account from editable workspaces. Use dedicated low-privilege client accounts. Anyone with the operator key can control all clients.
+**HTTP exposes passwords, keys, keystrokes and terminal output to anyone able to intercept traffic.** Use loopback or an isolated trusted network. Keep the server and its web assets under a separate account from editable workspaces. Use dedicated low-privilege client accounts. Anyone with the operator key can control all clients.
 
 The **Clients** page shows the client OS, architecture, logical CPU count, available tools and resource limit mode. Host meters sample whole-machine CPU, RAM and the home volume every ten seconds. On startup each discovered harness receives a bounded `--version` probe with a temporary home. Only recognized numeric versions are reported. Session CPU and resident memory totals cover running Synaxis sessions only. CPU can exceed 100% across cores. Upgrade the client binary to enable machine and profile discovery.
 
@@ -276,7 +281,7 @@ Setup runs the harness login or Hermes provider selector with the same profile e
 
 Upgrade the control plane before upgrading clients. The new server still accepts v0.1.0 clients on the HTTP sync endpoint. The new client needs a server with WebSocket support. For local development before publication, use the local build override above. Reverse proxies must support WebSocket upgrades on `/events` and `/stream/{name}`.
 
-The dashboard sends its key in the first frame. Clients authenticate at the handshake. Terminal output travels as byte deltas with absolute offsets. The dashboard submits input and session commands over HTTP, and the server pushes them to the client. Heartbeats run every two seconds. A client is marked offline after five seconds without a report. Keep the client process running to preserve sessions through a server restart.
+The dashboard sends its session token or legacy key in the first WebSocket frame. Clients authenticate at the handshake. Terminal output travels as byte deltas with absolute offsets. The dashboard submits input and session commands over HTTP, and the server pushes them to the client. Heartbeats run every two seconds. A client is marked offline after five seconds without a report. Keep the client process running to preserve sessions through a server restart.
 
 ## Operator inbox
 

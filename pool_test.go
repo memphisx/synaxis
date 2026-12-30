@@ -30,7 +30,7 @@ func TestSharedReplicas(t *testing.T) {
 	var replicas []*pool
 	var servers []*httptest.Server
 	for range 3 {
-		p, err := openPool(ctx, url, admin, map[string]string{"desk": client}, map[string]string{"desk": client + "-mcp"}, "", "")
+		p, err := openPool(ctx, url, admin, admin, map[string]string{"desk": client}, map[string]string{"desk": client + "-mcp"}, "", "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -40,6 +40,7 @@ func TestSharedReplicas(t *testing.T) {
 		defer server.Close()
 		servers = append(servers, server)
 	}
+	checkFirstSetup(t, newAccounts(replicas[0].db, "", ""), newAccounts(replicas[1].db, "", ""))
 	post := func(i int, path, body string) []byte {
 		r := httptest.NewRequest("POST", path, strings.NewReader(body))
 		r.Header.Set("Authorization", "Bearer "+admin)

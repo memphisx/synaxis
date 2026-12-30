@@ -69,7 +69,7 @@ public final class MainActivity extends Activity {
         icon.setImageDrawable(getApplicationInfo().loadIcon(getPackageManager()));
         form.addView(icon, dp(72), dp(72));
         form.addView(label("Synaxis", 32));
-        form.addView(label("Connect to a control plane on your network. Enter your operator key on the next screen.", 16));
+        form.addView(label("Connect to a control plane on your network. Create your account or sign in on the next screen.", 16));
         EditText address = new EditText(this);
         address.setHint("http://server.local:8080");
         address.setContentDescription("Control plane URL");

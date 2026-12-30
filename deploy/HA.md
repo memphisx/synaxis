@@ -4,11 +4,11 @@ Every replica serves the dashboard, API, MCP task requests and client sockets. S
 
 ## Shared state
 
-Set `SYNAXIS_DATABASE_URL` or `SYNAXIS_DATABASE_URL_FILE` on every server. Use the same dedicated PostgreSQL database, credentials, operator and client keys, MCP configuration and notification settings across replicas. Use a single writable database endpoint supporting session connections for LISTEN. Allow up to 16 pooled connections plus a listener per replica, including temporary replacements. The database role must be able to create and migrate tables, indexes and views. The file-backed mode is for a single process only.
+Set `SYNAXIS_DATABASE_URL` or `SYNAXIS_DATABASE_URL_FILE` on every server. Use the same dedicated PostgreSQL database, credentials, cluster and client keys, MCP configuration and notification settings across replicas. Use a single writable database endpoint supporting session connections for LISTEN. Allow up to 16 pooled connections plus a listener per replica, including temporary replacements. The database role must be able to create and migrate tables, indexes and views. The file-backed mode is for a single process only.
 
 - Every server reads a consistent snapshot for each operation. Workflow changes and the corresponding commands commit together. PostgreSQL notifications wake socket writers. Timed reads recover current state after missed notifications. There is no event-by-event replay of transient output.
 - Commands are ordered per client process. Interactive launches, delegated launches and stops survive server replacement. The same worker ignores duplicate sequences and acknowledges applied commands. A different worker process cannot inherit pending commands. Confirm the outcome of a timed-out HTTP submission before resubmitting it.
-- The live client cache uses an unlogged table. Frames include terminal bytes, pending interactive input, standalone prompts and permission details. They are encrypted with AES-GCM using a key derived from the operator secret. Entries expire 30 seconds after the last report and are periodically removed. Database storage may retain deleted ciphertext. Protect the operator key, exclude unlogged data from backups and coordinate key rotation across all replicas. Disconnected workers are offline after five seconds. After cache loss, workers reconnect with their retained output. Interactive input and standalone prompts are excluded from durable replay.
+- The live client cache uses an unlogged table. Frames include terminal bytes, pending interactive input, standalone prompts and permission details. They are encrypted with AES-GCM using a key derived from the cluster secret. Entries expire 30 seconds after the last report and are periodically removed. Database storage may retain deleted ciphertext. Protect the cluster key, exclude unlogged data from backups and coordinate key rotation across all replicas. Disconnected workers are offline after five seconds. After cache loss, workers reconnect with their retained output. Interactive input and standalone prompts are excluded from durable replay.
 - A notification sender takes a time-limited claim before contacting the provider. A crash after external delivery can cause a retry. Configure providers consistently.
 - A database outage affects all replicas. Arrange database failover and off-host backups separately. The process health check is `/livez`. Readiness at `/readyz` checks database connectivity. Synchronize host clocks.
 
@@ -18,14 +18,20 @@ Set `SYNAXIS_DATABASE_URL` or `SYNAXIS_DATABASE_URL_FILE` on every server. Use t
 
 The first new server migrates history, queued work, projects and tasks in one transaction. Concurrent startup is protected by a short migration lock. Old rows are preserved in `synaxis_legacy_v0` when present. The old table name becomes a compatibility guard. Rollback to the old binary requires restoring the pre-upgrade database in isolation. That backup excludes subsequent writes.
 
+## Dashboard accounts and cluster key transition
+
+For a fresh installation, set the same random `SYNAXIS_CLUSTER_KEY` or `SYNAXIS_CLUSTER_KEY_FILE` on all replicas. The examples use a mounted secret for live cache encryption. It cannot sign in to the dashboard. Restrict access until you create your account through any replica. PostgreSQL stores the operator record and coordinates first sign-in. Login sessions use an unlogged table and may require a new sign-in after database recovery.
+
+Existing installs should retain their original `SYNAXIS_ADMIN_FILE` or `SYNAXIS_ADMIN` throughout the upgrade. The old secret remains the cache key when no explicit cluster key is set. Authorize setup with the old operator key and verify password sign-in. Then replace the admin setting with the corresponding cluster key setting pointing to the same secret in one configuration change. This preserves live cache compatibility and removes key-based dashboard access once all replicas have switched. Do not configure the same value for both settings at once. The example manifests below assume fresh setup.
+
 ## Swarm example
 
 1. Provide capacity for three control planes and one overlapping replacement. The [stack](../docker-stack.yml) publishes the control plane directly. Spread workers across failure domains with the optional `zone` label. Check actual placement.
-2. Prepare three private files outside this repository. The admin file contains the operator key, the clients file contains the same comma-separated name/key pairs as Compose, and the database file contains a PostgreSQL connection URL. Use unique random keys of 24 or more characters. Keep the same identities across replicas.
+2. Prepare three private files outside this repository. The cluster-key file contains a random cache encryption key, the clients file contains the same comma-separated name/key pairs as Compose, and the database file contains a PostgreSQL connection URL. Use unique random keys of 24 or more characters. Keep the same identities across replicas.
 3. Run the following from the repository root on a manager. Choose an image tag or digest that includes the shared schema. Swarm stack deploy reads the exported shell environment.
 
 ```sh
-docker secret create synaxis_admin /secure/admin
+docker secret create synaxis_cluster_key /secure/cluster-key
 docker secret create synaxis_clients /secure/clients
 docker secret create synaxis_database /secure/database-url
 export SYNAXIS_IMAGE="ghcr.io/memphisx/synaxis:${VERSION:?Set VERSION to the published tag}"

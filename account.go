@@ -1,0 +1,322 @@
+package main
+
+import (
+	"context"
+	"crypto/pbkdf2"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"database/sql"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"io"
+	"mime"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"golang.org/x/time/rate"
+)
+
+type operatorAccount struct {
+	Username   string
+	Salt       string
+	Hash       []byte
+	Iterations int
+}
+
+func (u operatorAccount) derive(password string) ([]byte, error) {
+	return pbkdf2.Key(sha256.New, password, []byte(u.Salt), u.Iterations, 32)
+}
+
+type accounts struct {
+	db       *sql.DB
+	path     string
+	legacy   string
+	mu       sync.Mutex
+	sessions map[[32]byte]time.Time
+	attempts *rate.Limiter
+	hashing  chan struct{}
+}
+
+func newAccounts(db *sql.DB, dir, legacy string) *accounts {
+	return &accounts{db: db, path: filepath.Join(dir, ".operator.json"), legacy: legacy,
+		sessions: make(map[[32]byte]time.Time), attempts: rate.NewLimiter(rate.Every(2*time.Second), 10), hashing: make(chan struct{}, 2)}
+}
+
+// A missing deployment key must not reopen setup on an existing installation.
+func (a *accounts) prepare(ctx context.Context) error {
+	required := errors.New("existing installation requires SYNAXIS_ADMIN until its account is created")
+	if a.db != nil {
+		if a.legacy != "" {
+			_, err := a.db.ExecContext(ctx, "UPDATE synaxis_operator SET protected=true WHERE singleton AND NOT protected")
+			return err
+		}
+		var locked bool
+		if err := a.db.QueryRowContext(ctx, "SELECT protected AND account IS NULL FROM synaxis_operator WHERE singleton").Scan(&locked); err != nil {
+			return err
+		}
+		if locked {
+			return required
+		}
+		return nil
+	}
+	dir := filepath.Dir(a.path)
+	marker := filepath.Join(dir, ".setup-pending")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	if a.legacy != "" {
+		if err := os.Remove(marker); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		return os.WriteFile(filepath.Join(dir, ".key-protected"), nil, 0600)
+	}
+	if u, err := a.read(ctx); err != nil || u != nil {
+		return err
+	}
+	if _, err := os.Stat(marker); err == nil {
+		return nil
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		if strings.HasSuffix(entry.Name(), ".json") || entry.Name() == ".key-protected" {
+			return required
+		}
+	}
+	return os.WriteFile(marker, nil, 0600)
+}
+
+func (a *accounts) read(ctx context.Context) (*operatorAccount, error) {
+	var data []byte
+	var err error
+	if a.db != nil {
+		err = a.db.QueryRowContext(ctx, "SELECT account FROM synaxis_operator WHERE singleton").Scan(&data)
+		if err == nil && data == nil {
+			return nil, nil
+		}
+	} else {
+		data, err = os.ReadFile(a.path)
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, nil
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
+	var u operatorAccount
+	if json.Unmarshal(data, &u) != nil || u.Username == "" || len(u.Hash) != 32 || u.Salt == "" || u.Iterations != 600000 {
+		return nil, errors.New("invalid account record")
+	}
+	return &u, nil
+}
+
+// Never overwrite an existing account, even if another replica won the race.
+func (a *accounts) create(ctx context.Context, u operatorAccount) (bool, error) {
+	data, err := json.Marshal(u)
+	if err != nil {
+		return false, err
+	}
+	if a.db != nil {
+		res, err := a.db.ExecContext(ctx, "UPDATE synaxis_operator SET account=$1 WHERE singleton AND account IS NULL AND (NOT protected OR $2)", data, a.legacy != "")
+		if err != nil {
+			return false, err
+		}
+		n, err := res.RowsAffected()
+		return n == 1, err
+	}
+	f, err := os.CreateTemp(filepath.Dir(a.path), ".setup-*")
+	if err != nil {
+		return false, err
+	}
+	defer os.Remove(f.Name())
+	if _, err = f.Write(data); err == nil {
+		err = f.Sync()
+	}
+	if e := f.Close(); err == nil {
+		err = e
+	}
+	if err != nil {
+		return false, err
+	}
+	err = os.Link(f.Name(), a.path)
+	if errors.Is(err, os.ErrExist) {
+		return false, nil
+	}
+	if err == nil {
+		_ = os.Remove(filepath.Join(filepath.Dir(a.path), ".setup-pending"))
+	}
+	return err == nil, err
+}
+
+const sessionLifetime = 12 * time.Hour
+
+func (a *accounts) issue(ctx context.Context) (string, error) {
+	raw := make([]byte, 32)
+	rand.Read(raw)
+	token := base64.RawURLEncoding.EncodeToString(raw)
+	digest := sha256.Sum256([]byte(token))
+	if a.db != nil {
+		_, err := a.db.ExecContext(ctx, `WITH cleanup AS (DELETE FROM synaxis_logins WHERE expires<=now())
+    INSERT INTO synaxis_logins(digest,expires) VALUES($1,now()+interval '12 hours')`, digest[:])
+		return token, err
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	now := time.Now()
+	for k, until := range a.sessions {
+		if !now.Before(until) {
+			delete(a.sessions, k)
+		}
+	}
+	a.sessions[digest] = now.Add(sessionLifetime)
+	return token, nil
+}
+
+func (a *accounts) session(ctx context.Context, token string, revoke bool) bool {
+	if len(token) != 43 {
+		return false
+	}
+	digest := sha256.Sum256([]byte(token))
+	if a.db != nil {
+		if revoke {
+			_, err := a.db.ExecContext(ctx, "DELETE FROM synaxis_logins WHERE digest=$1", digest[:])
+			return err == nil
+		}
+		var ok bool
+		return a.db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM synaxis_logins WHERE digest=$1 AND expires>now())", digest[:]).Scan(&ok) == nil && ok
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	expiry := a.sessions[digest]
+	if revoke {
+		delete(a.sessions, digest)
+	}
+	return time.Now().Before(expiry)
+}
+
+type accountContext struct{}
+
+func (a *accounts) routes(next http.Handler, internal string) http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /auth/status", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Content-Type", "application/json")
+		u, err := a.read(r.Context())
+		if err != nil {
+			w.WriteHeader(503)
+			return
+		}
+		json.NewEncoder(w).Encode(map[string]bool{"setup": u == nil, "legacy": a.legacy != ""})
+	})
+	mux.HandleFunc("POST /auth/setup", a.authenticate)
+	mux.HandleFunc("POST /auth/login", a.authenticate)
+	mux.HandleFunc("POST /auth/logout", func(w http.ResponseWriter, r *http.Request) {
+		if token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok {
+			a.session(r.Context(), token, true)
+		}
+		w.WriteHeader(204)
+	})
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/events":
+			r = r.WithContext(context.WithValue(r.Context(), accountContext{}, a))
+		case "/tasks", "/history", "/api":
+			if !authorized(r, internal) {
+				if token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok && a.session(r.Context(), token, false) {
+					r = r.Clone(r.Context())
+					r.Header.Set("Authorization", "Bearer "+internal)
+				}
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+	return mux
+}
+
+func (a *accounts) authenticate(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Type", "application/json")
+	content, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if content != "application/json" || r.Header.Get("X-Synaxis-Account") != "1" {
+		w.WriteHeader(403)
+		return
+	}
+	var input struct{ Username, Password string }
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192))
+	if dec.Decode(&input) != nil || dec.Decode(new(any)) != io.EOF {
+		w.WriteHeader(400)
+		return
+	}
+	input.Username = strings.TrimSpace(input.Username)
+	if input.Username == "" || len(input.Username) > 128 || len(input.Password) > 1024 || len([]rune(strings.TrimSpace(input.Password))) < 12 {
+		w.WriteHeader(400)
+		return
+	}
+	ctx := r.Context()
+	setup := r.URL.Path == "/auth/setup"
+	if setup && a.legacy != "" && !authorized(r, a.legacy) {
+		w.WriteHeader(401)
+		return
+	}
+	if !a.attempts.Allow() {
+		w.WriteHeader(429)
+		return
+	}
+	select {
+	case a.hashing <- struct{}{}:
+		defer func() { <-a.hashing }()
+	default:
+		w.WriteHeader(429)
+		return
+	}
+	u, err := a.read(ctx)
+	if err != nil {
+		w.WriteHeader(503)
+		return
+	}
+	if setup {
+		if u != nil {
+			w.WriteHeader(409)
+			return
+		}
+		u = &operatorAccount{Username: input.Username, Salt: rand.Text(), Iterations: 600000}
+		u.Hash, err = u.derive(input.Password)
+		if err != nil {
+			w.WriteHeader(500)
+			return
+		}
+		created, err := a.create(ctx, *u)
+		if err != nil {
+			w.WriteHeader(503)
+			return
+		}
+		if !created {
+			w.WriteHeader(409)
+			return
+		}
+	} else {
+		if u == nil {
+			w.WriteHeader(409)
+			return
+		}
+		hash, err := u.derive(input.Password)
+		if err != nil || subtle.ConstantTimeCompare(hash, u.Hash) != 1 || input.Username != u.Username {
+			w.WriteHeader(401)
+			return
+		}
+	}
+	token, err := a.issue(ctx)
+	if err != nil {
+		w.WriteHeader(503)
+		return
+	}
+	json.NewEncoder(w).Encode(map[string]string{"token": token})
+}

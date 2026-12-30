@@ -8,14 +8,14 @@ services:
         protocol: tcp
         mode: ingress
     environment:
-      SYNAXIS_ADMIN_FILE: /run/secrets/synaxis_admin
+      SYNAXIS_CLUSTER_KEY_FILE: /run/secrets/synaxis_cluster_key
       SYNAXIS_CLIENTS_FILE: /run/secrets/synaxis_clients
       SYNAXIS_DATABASE_URL_FILE: /run/secrets/synaxis_database
       SYNAXIS_MCP_KEYS: ${SYNAXIS_MCP_KEYS:-}
       SYNAXIS_PUSHOVER_TOKEN: ${SYNAXIS_PUSHOVER_TOKEN:-}
       SYNAXIS_PUSHOVER_USER: ${SYNAXIS_PUSHOVER_USER:-}
     secrets:
-      - synaxis_admin
+      - synaxis_cluster_key
       - synaxis_clients
       - synaxis_database
     read_only: true
@@ -44,7 +44,7 @@ services:
         parallelism: 1
         order: start-first
 secrets:
-  synaxis_admin:
+  synaxis_cluster_key:
     external: true
   synaxis_clients:
     external: true

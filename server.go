@@ -701,13 +701,21 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 }
 
 func serve(listen string) {
-	admin := mustSetting("SYNAXIS_ADMIN")
+	legacy := mustSetting("SYNAXIS_ADMIN")
+	admin := legacy
+	if admin == "" {
+		admin = rand.Text() + rand.Text()
+	}
 	if len(admin) < 24 {
 		log.Fatal("set SYNAXIS_ADMIN (24+ characters)")
 	}
 	keys := map[string]string{}
 	used := map[string]bool{admin: true}
-	for _, entry := range strings.Split(mustSetting("SYNAXIS_CLIENTS"), ",") {
+	var clients []string
+	if configured := mustSetting("SYNAXIS_CLIENTS"); configured != "" {
+		clients = strings.Split(configured, ",")
+	}
+	for _, entry := range clients {
 		n, k, _ := strings.Cut(entry, "=")
 		if !valid.MatchString(n) || len(k) < 24 || used[k] {
 			log.Fatal("set SYNAXIS_CLIENTS=name=unique-key (24+ characters)")
@@ -746,12 +754,25 @@ func serve(listen string) {
 	}
 	r := &replica{}
 	if url != "" {
-		pool, err := openPool(context.Background(), url, admin, keys, mcpKeys, token, user)
+		cacheKey := mustSetting("SYNAXIS_CLUSTER_KEY")
+		if cacheKey == "" {
+			cacheKey = legacy
+		} else if used[cacheKey] {
+			log.Fatal("use a distinct cluster key")
+		}
+		if len(cacheKey) < 24 {
+			log.Fatal("PostgreSQL replicas need the same SYNAXIS_CLUSTER_KEY (24+ characters)")
+		}
+		pool, err := openPool(context.Background(), url, admin, cacheKey, keys, mcpKeys, token, user)
 		if err != nil {
 			log.Fatal("Cannot initialize shared control plane. Check database availability and schema version.")
 		}
 		r.db = pool.db
-		r.handler = pool.routes()
+		auth := newAccounts(r.db, "", legacy)
+		if err := auth.prepare(context.Background()); err != nil {
+			log.Fatal(err)
+		}
+		r.handler = auth.routes(pool.routes(), admin)
 	} else {
 		dir := mustSetting("SYNAXIS_HISTORY_DIR")
 		if dir == "" {
@@ -760,6 +781,10 @@ func serve(listen string) {
 				log.Fatal(err)
 			}
 			dir = filepath.Join(config, "synaxis", "history")
+		}
+		auth := newAccounts(nil, dir, legacy)
+		if err := auth.prepare(context.Background()); err != nil {
+			log.Fatal(err)
 		}
 		history, err := openHistory(dir, keys)
 		if err != nil {
@@ -770,7 +795,7 @@ func serve(listen string) {
 		if err != nil {
 			log.Fatal(err)
 		}
-		r.handler = build(context.Background(), history, board)
+		r.handler = auth.routes(build(context.Background(), history, board), admin)
 	}
 	log.Println("Control plane listening on", listen)
 	s := http.Server{Addr: listen, Handler: r, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second}

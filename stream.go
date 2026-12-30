@@ -66,9 +66,16 @@ func dashboard(w http.ResponseWriter, r *http.Request, admin string, snapshot fu
 	c.SetReadLimit(4096)
 	c.SetReadDeadline(time.Now().Add(5 * time.Second))
 	var key string
-	if c.ReadJSON(&key) != nil || len(admin) < 24 || subtle.ConstantTimeCompare([]byte(key), []byte(admin)) != 1 {
-		c.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(4001, "Unauthorized"), time.Now().Add(time.Second))
-		return
+	accounts, _ := r.Context().Value(accountContext{}).(*accounts)
+	var recheck time.Time
+	readErr := c.ReadJSON(&key)
+	if readErr != nil || len(admin) < 24 || subtle.ConstantTimeCompare([]byte(key), []byte(admin)) != 1 {
+		if readErr == nil && accounts != nil && accounts.session(r.Context(), key, false) {
+			recheck = time.Now().Add(10 * time.Second)
+		} else {
+			c.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(4001, "Unauthorized"), time.Now().Add(time.Second))
+			return
+		}
 	}
 	c.SetReadDeadline(time.Time{})
 	closed := make(chan struct{})
@@ -77,6 +84,13 @@ func dashboard(w http.ResponseWriter, r *http.Request, admin string, snapshot fu
 	defer ticks.Stop()
 	seen := cursors{}
 	for {
+		if !recheck.IsZero() && time.Now().After(recheck) {
+			if !accounts.session(r.Context(), key, false) {
+				c.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(4001, "Session expired"), time.Now().Add(time.Second))
+				return
+			}
+			recheck = time.Now().Add(10 * time.Second)
+		}
 		nodes, changed := snapshot()
 		if nodes == nil {
 			return

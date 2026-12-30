@@ -31,3 +31,4 @@ web/*.test.js
 
 !database.go
 !pool.go
+!account.go

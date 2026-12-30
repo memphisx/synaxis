@@ -2,12 +2,14 @@
 
 The [manifest](kubernetes.yaml) runs three interchangeable control planes behind one internal Service. Workers stay on the machines that run the harnesses. This example has passed schema validation. Live deployment and upgrade testing are pending.
 
+The manifest is for fresh installations. Restrict access until the first operator creates an account in the dashboard. For an existing deployment keep the old admin configuration through account setup and follow the [cluster key transition](HA.md#dashboard-accounts-and-cluster-key-transition).
+
 ## Before deployment
 
 - Check your kubectl context. Use a dedicated namespace and three schedulable hosts for resilience. The scheduler prefers separate hosts. Verify placement after deployment.
 - Replace `REPLACE_WITH_COMPATIBLE_TAG` in a local copy with an image built from the shared schema implementation. The old v0.4.0 release is incompatible. Pin a digest for repeatable upgrades. For a private package, configure an image pull secret in the namespace and reference it in the pod template.
 - Follow the [PostgreSQL requirements and migration instructions](HA.md). All pods need the same dedicated database, session-level connections and one writable primary. Back up existing state before migration. Complete the one-time import before starting any pod.
-- Prepare three nonempty files outside the repository. Use an operator key in `admin`, comma-separated pairs such as `desk=<key>,lab=<key>` in `clients`, and the PostgreSQL connection URL in `database`. Use unique random keys of at least 24 characters. Restrict Secret access to trusted administrators.
+- Prepare three nonempty files outside the repository. Use a random cache encryption key in `cluster-key`, comma-separated pairs such as `desk=<key>,lab=<key>` in `clients`, and the PostgreSQL connection URL in `database`. Use unique random keys of at least 24 characters. Restrict Secret access to trusted administrators.
 
 ## Install
 
@@ -17,7 +19,7 @@ Run from the repository root.
 kubectl config current-context
 kubectl create namespace synaxis
 kubectl -n synaxis create secret generic synaxis \
-  --from-file=admin=/secure/admin \
+  --from-file=cluster-key=/secure/cluster-key \
   --from-file=clients=/secure/clients \
   --from-file=database=/secure/database
 kubectl -n synaxis apply --dry-run=server -f deploy/kubernetes.yaml

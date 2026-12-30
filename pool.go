@@ -55,7 +55,7 @@ type pool struct {
 	updates, commands wakeup
 }
 
-func openPool(ctx context.Context, url, admin string, keys, mcp map[string]string, token, user string) (*pool, error) {
+func openPool(ctx context.Context, url, admin, cacheKey string, keys, mcp map[string]string, token, user string) (*pool, error) {
 	db, err := sql.Open("postgres", url)
 	if err != nil {
 		return nil, err
@@ -67,7 +67,7 @@ func openPool(ctx context.Context, url, admin string, keys, mcp map[string]strin
 		db.Close()
 		return nil, err
 	}
-	key, err := hkdf.Key(sha256.New, []byte(admin), nil, "synaxis/live-cache/v1", 32)
+	key, err := hkdf.Key(sha256.New, []byte(cacheKey), nil, "synaxis/live-cache/v1", 32)
 	if err != nil {
 		db.Close()
 		return nil, err

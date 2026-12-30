@@ -33,8 +33,15 @@ func migrate(ctx context.Context, db *sql.DB) error {
 	if _, err = tx.ExecContext(ctx, "SELECT pg_advisory_xact_lock(1937337953,1)"); err != nil {
 		return err
 	}
+	if _, err = tx.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS synaxis_operator(singleton boolean PRIMARY KEY CHECK(singleton), account bytea, protected boolean NOT NULL);
+ CREATE UNLOGGED TABLE IF NOT EXISTS synaxis_logins(digest bytea PRIMARY KEY, expires timestamptz NOT NULL)`); err != nil {
+		return err
+	}
 	var current, legacy bool
 	if err = tx.QueryRowContext(ctx, "SELECT to_regclass('synaxis_schema') IS NOT NULL,to_regclass('synaxis_state') IS NOT NULL").Scan(&current, &legacy); err != nil {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, "INSERT INTO synaxis_operator(singleton,protected) VALUES(true,$1) ON CONFLICT DO NOTHING", current || legacy); err != nil {
 		return err
 	}
 	if current {
@@ -70,6 +77,12 @@ func migrate(ctx context.Context, db *sql.DB) error {
 		}
 		store := clusterStore{tx: tx}
 		for key, raw := range data {
+			if key == "operator" {
+				if _, err = tx.ExecContext(ctx, "UPDATE synaxis_operator SET account=$1 WHERE singleton", []byte(raw)); err != nil {
+					return err
+				}
+				continue
+			}
 			if err = store.save(key, raw); err != nil {
 				return err
 			}

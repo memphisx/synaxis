@@ -14,6 +14,7 @@ import SessionUsage from './SessionUsage.vue'
 import { recordUsage } from './resources.js'
 import PermissionCard from './PermissionCard.vue'
 import SessionChat from './SessionChat.vue'
+import AccountAccess from './AccountAccess.vue'
 import SavedConnections from './SavedConnections.vue'
 import OfflineSummary from './OfflineSummary.vue'
 import Overview from './Overview.vue'
@@ -391,7 +392,24 @@ watch(
     }
   },
 )
-const reload = () => location.reload()
+function signIn(token) {
+  if (connecting) return
+  key.value = token
+  connect()
+}
+async function signOut() {
+  try {
+    await fetch('/auth/logout', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + key.value },
+      signal: AbortSignal.timeout(3000),
+    })
+  } catch {
+    // Drop this tab's in-memory session even when the server is unreachable.
+  } finally {
+    location.reload()
+  }
+}
 const runtime = shallowRef(null)
 const terminalError = ref(false)
 let loadingTerminal = false
@@ -421,7 +439,7 @@ async function api(command) {
   if (!res.ok)
     throw Error(
       res.status === 401
-        ? 'Check your operator key'
+        ? 'Access denied. Sign in again.'
         : res.status === 503
           ? 'Control plane switching. Check the session before retrying.'
           : 'Command rejected · check client and profile',
@@ -755,7 +773,7 @@ function connect() {
       nodes.value = null
       error.value =
         code === 4001
-          ? 'Check your operator key'
+          ? 'Access denied. Sign in again.'
           : 'Unable to connect. Try again.'
     } else retry()
   }
@@ -872,41 +890,15 @@ watch(
           :projects="delegations?.projects"
           @select="jump"
         />
-        <q-btn flat no-caps label="Disconnect" @click="reload()" />
+        <q-btn flat no-caps label="Sign out" @click="signOut" />
       </template>
       <template v-else
         ><b><span>⠿</span> Synaxis</b> Control plane</template
       >
     </header>
     <section v-if="!nodes" class="access-panel">
-      <form @submit.prevent="connect">
-        <small>OPERATOR ACCESS</small>
-        <h1>Connect to Synaxis</h1>
-        <q-input
-          outlined
-          type="password"
-          v-model="key"
-          label="Operator key"
-          class="q-mb-md"
-        />
-        <q-btn
-          color="primary"
-          unelevated
-          no-caps
-          type="submit"
-          label="Connect"
-          class="full-width"
-        />
-      </form>
+      <AccountAccess @connect="signIn" />
       <SavedConnections />
-      <details class="access-help">
-        <summary>Which key should I use?</summary>
-        <p>
-          Use the operator key configured as <code>SYNAXIS_ADMIN</code> on this
-          control plane. Each worker has its own separate client key. Ask the
-          person who set up Synaxis if you need access.
-        </p>
-      </details>
       <OfflineSummary />
     </section>
     <p v-if="error" class="text-negative text-center">{{ error }}</p>
@@ -1822,14 +1814,6 @@ section {
   border: 1px solid var(--hd-c-divider);
   padding: 24px;
   border-radius: 14px;
-}
-.access-help {
-  margin-top: 16px;
-  overflow-wrap: anywhere;
-}
-.access-help summary {
-  cursor: pointer;
-  color: var(--hd-c-link);
 }
 .access-panel {
   margin: 14vh auto;

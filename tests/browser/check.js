@@ -52,10 +52,24 @@ try {
     name: 'https://example.invalid',
   })
   await savedAddress.waitFor()
-  await page.getByLabel('Operator key').fill(process.env.SYNAXIS_ADMIN)
+  await page.getByRole('heading', { name: 'Create your account' }).waitFor()
+  assert.equal(await page.getByLabel('Operator key').count(), 0)
+  const login = async () => {
+    await page.getByLabel('Username', { exact: true }).fill('operator')
+    await page
+      .getByLabel('Password', { exact: true })
+      .fill('fixture password only')
+  }
+  await login()
+  await page.getByLabel('Confirm password').fill('fixture password only')
   const click = (name) =>
     page.getByRole('button', { name, exact: true }).click()
-  await click('Connect')
+  await click('Create account')
+  await page.locator('.fleet').waitFor()
+  await click('Sign out')
+  await page.getByRole('heading', { name: 'Sign in' }).waitFor()
+  await login()
+  await click('Sign in')
   await page.locator('.fleet').getByText('Atlas').first().waitFor()
   const terminalResources = () =>
     page.evaluate(
@@ -627,7 +641,7 @@ try {
   )
   await page.context().setOffline(true)
   await page.reload()
-  await page.getByLabel('Operator key').waitFor()
+  await page.getByRole('heading', { name: 'Connection unavailable' }).waitFor()
   const saved = page.getByRole('complementary', { name: 'Offline summary' })
   await saved.getByText(/Historical snapshot/).waitFor()
   assert.ok(!(await saved.innerText()).includes('Atlas'))
@@ -638,7 +652,7 @@ try {
   await click('Remove https://example.invalid')
   await savedAddress.waitFor({ state: 'hidden' })
   await page.reload()
-  await page.getByLabel('Operator key').waitFor()
+  await page.getByRole('heading', { name: 'Connection unavailable' }).waitFor()
   assert.equal(await saved.count(), 0)
   assert.deepEqual(errors, [])
   console.log('Dashboard smoke test passed')
