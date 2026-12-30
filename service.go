@@ -21,7 +21,13 @@ type clientService struct {
 	shell                                              bool
 }
 
-func (s clientService) keyFile() string { return filepath.Join(s.home, ".synaxis", "client.key") }
+func (s clientService) keyFile() string {
+	path := pairedFile(s.home, s.name, s.server)
+	if _, err := os.Lstat(path); !os.IsNotExist(err) {
+		return path
+	}
+	return filepath.Join(s.home, ".synaxis", "client.key")
+}
 func (s clientService) file() string {
 	if s.platform == "darwin" {
 		return filepath.Join(s.home, "Library", "LaunchAgents", agentLabel+".plist")
@@ -186,7 +192,7 @@ func (s clientService) manage(action string) error {
 	}
 	info, err := os.Lstat(s.keyFile())
 	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 {
-		return fmt.Errorf("create a private key file at %s with mode 0600", s.keyFile())
+		return fmt.Errorf("pair in the foreground first or create a private key file at %s with mode 0600", s.keyFile())
 	}
 	key, err := os.ReadFile(s.keyFile())
 	if err != nil || len(strings.TrimSpace(string(key))) < 24 {

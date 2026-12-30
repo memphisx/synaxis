@@ -47,6 +47,7 @@ func (w *wakeup) signal() {
 }
 
 type pool struct {
+	pairs             *pairings
 	db                *sql.DB
 	admin             string
 	keys, mcp         map[string]string
@@ -83,6 +84,7 @@ func openPool(ctx context.Context, url, admin, cacheKey string, keys, mcp map[st
 		return nil, err
 	}
 	p := &pool{db: db, admin: admin, keys: keys, mcp: mcp, box: box}
+	p.pairs, _ = newPairs(db, "", keys)
 	p.push = sender
 	go p.listen(ctx, url)
 	go p.maintain(ctx)
@@ -127,7 +129,7 @@ type frame struct {
 	Observations         map[string]sample
 }
 
-func (p *pool) readFrames(tx *sql.Tx, name string) (map[string]*peer, error) {
+func (p *pool) readFrames(tx *sql.Tx, name string, keys map[string]string) (map[string]*peer, error) {
 	rows, err := tx.Query("SELECT name,frame FROM synaxis_clients WHERE ($1='' OR name=$1) AND seen>now()-interval '30 seconds'", name)
 	if err != nil {
 		return nil, err
@@ -140,7 +142,7 @@ func (p *pool) readFrames(tx *sql.Tx, name string) (map[string]*peer, error) {
 		if err = rows.Scan(&client, &blob); err != nil {
 			return nil, err
 		}
-		if p.keys[client] == "" {
+		if keys[client] == "" {
 			continue
 		}
 		raw, err := p.box.Open(nil, nil, blob, []byte(client))
@@ -207,14 +209,20 @@ func (p *pool) attempt(ctx context.Context, name string, board, live bool, fn fu
 	}
 	defer tx.Rollback()
 	st := &clusterStore{tx: tx}
-	h, b, err := st.load(p.keys, p.mcp, name, board)
+	pairs, err := readPairs(ctx, tx, false)
 	if err != nil {
 		return err
 	}
+	keys := pairs.names(p.keys)
+	h, b, err := st.load(keys, p.mcp, name, board)
+	if err != nil {
+		return err
+	}
+	h.pairs = pairs
 	h.enabled = p.push != nil
 	u := &unit{h: h, b: b}
 	if live {
-		u.peers, err = p.readFrames(tx, name)
+		u.peers, err = p.readFrames(tx, name, keys)
 		if err != nil {
 			return err
 		}
@@ -287,7 +295,7 @@ func (p *pool) request(w http.ResponseWriter, r *http.Request) {
 	} else if actor := r.PathValue("client"); actor != "" {
 		key = p.mcp[actor]
 	}
-	if !authorized(r, key) {
+	if name != "" && !p.pairs.allows(r, name, p.keys) || name == "" && !authorized(r, key) {
 		w.WriteHeader(401)
 		return
 	}
@@ -347,7 +355,7 @@ var errResponse = errors.New("rejected request")
 
 func (p *pool) stream(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
-	if !authorized(r, p.keys[name]) {
+	if !p.pairs.allows(r, name, p.keys) {
 		w.WriteHeader(401)
 		return
 	}
@@ -360,6 +368,9 @@ func (p *pool) stream(w http.ResponseWriter, r *http.Request) {
 			return false
 		}
 		err = p.run(r.Context(), name, true, true, func(u *unit) error {
+			if !u.h.pairs.allows(r, name, p.keys) {
+				return errResponse
+			}
 			a := u.peers[name]
 			if !first && (a == nil || a.connection != id || a.instance != report.Instance) {
 				return errResponse
@@ -405,7 +416,11 @@ func (p *pool) stream(w http.ResponseWriter, r *http.Request) {
 			return nil, changed
 		}
 		defer tx.Rollback()
-		peers, err := p.readFrames(tx, name)
+		pairs, err := readPairs(ctx, tx, false)
+		if err != nil || !pairs.allows(r, name, p.keys) {
+			return nil, changed
+		}
+		peers, err := p.readFrames(tx, name, pairs.names(p.keys))
 		if a := peers[name]; err == nil && a != nil && a.connection == id {
 			return a.queue, changed
 		}

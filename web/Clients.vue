@@ -1,4 +1,5 @@
 <script setup>
+import PairClients from './PairClients.vue'
 import HostTrend from './HostTrend.vue'
 import ClientCapacity from './ClientCapacity.vue'
 import { computed, ref, onUnmounted } from 'vue'
@@ -9,7 +10,12 @@ function downloadDiagnostics(n) {
   if (exportFile('synaxis-diagnostics.json', text, 'application/json') !== true)
     Notify.create('Download unavailable.')
 }
-const props = defineProps({ api: Function, nodes: Object, connected: Boolean })
+const props = defineProps({
+  ownerToken: String,
+  api: Function,
+  nodes: Object,
+  connected: Boolean,
+})
 function capacity(value) {
   return (value / 1073741824).toFixed(1) + ' GiB'
 }
@@ -54,6 +60,7 @@ const clients = computed(() =>
 <template>
   <div class="clients">
     <h1>Clients</h1>
+    <PairClients v-if="ownerToken" :token="ownerToken" />
     <p v-if="!clients.length">Waiting for a client to connect…</p>
     <q-select
       v-if="groups.length"

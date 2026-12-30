@@ -40,6 +40,51 @@ func TestSharedReplicas(t *testing.T) {
 		defer server.Close()
 		servers = append(servers, server)
 	}
+	t.Run("paired client across replicas", func(t *testing.T) {
+		key := strings.Repeat("3", 64)
+		rows, code := replicas[0].pairs.change(ctx, pairInput{Action: "request", Name: "paired", Digest: pairDigest(key)}, time.Now())
+		if code != 200 {
+			t.Fatal(code)
+		}
+		input := pairInput{Action: "approve", Name: "paired", ID: rows[0].ID}
+		var winners atomic.Int32
+		var wg sync.WaitGroup
+		for _, rep := range replicas {
+			wg.Go(func() {
+				if _, status := rep.pairs.change(ctx, input, time.Now()); status == 200 {
+					winners.Add(1)
+				}
+			})
+		}
+		wg.Wait()
+		if winners.Load() != 1 {
+			t.Fatal(winners.Load())
+		}
+		dial := func(i int) (*websocket.Conn, *http.Response, error) {
+			return websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(servers[i].URL, "http")+"/stream/paired", http.Header{"Authorization": []string{"Bearer " + key}})
+		}
+		for i := range replicas {
+			c, _, err := dial(i)
+			if err != nil {
+				t.Fatal(err)
+			}
+			c.Close()
+		}
+		input.Action = "revoke"
+		if _, code = replicas[2].pairs.change(ctx, input, time.Now()); code != 200 {
+			t.Fatal(code)
+		}
+		for i := range replicas {
+			c, resp, err := dial(i)
+			if c != nil {
+				c.Close()
+			}
+			if err == nil || resp == nil || resp.StatusCode != 401 {
+				t.Fatal("revoked credential accepted")
+			}
+			resp.Body.Close()
+		}
+	})
 	checkFirstSetup(t, newAccounts(replicas[0].db, "", ""), newAccounts(replicas[1].db, "", ""))
 	post := func(i int, path, body string) []byte {
 		r := httptest.NewRequest("POST", path, strings.NewReader(body))

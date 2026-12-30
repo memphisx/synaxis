@@ -1,3 +1,5 @@
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
 import jsQR from 'jsqr'
 import { chromium } from 'playwright-core'
 import { readFile, writeFile } from 'node:fs/promises'
@@ -1083,6 +1085,57 @@ try {
         ].includes(p),
     ),
   )
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await nav('Clients')
+  if (process.env.SYNAXIS_FIXTURE_BINARY) {
+    const url =
+      process.env.SYNAXIS_TEST_REPLICAS === '1'
+        ? 'http://127.0.0.1:29320'
+        : 'http://127.0.0.1:29319'
+    const proc = spawn(
+      process.env.SYNAXIS_FIXTURE_BINARY,
+      ['-client', 'Lyra', '-server', url],
+      {
+        env: {
+          HOME: process.env.SYNAXIS_FIXTURE_PAIR_HOME,
+          PATH:
+            process.env.SYNAXIS_FIXTURE_BINARY.replace(/native$/, '') +
+            ':/bin:/usr/bin',
+        },
+      },
+    )
+    let output = ''
+    proc.stderr.on('data', (v) => (output += v))
+    try {
+      const pairing = page.getByRole('region', { name: 'Client pairing' })
+      await pairing.getByText('Pair a client', { exact: true }).click()
+      await pairing.getByText(/synaxis -client desk/).waitFor()
+      await pairing.getByRole('button', { name: 'Approve Lyra' }).waitFor()
+      const code = await pairing.locator('article code').innerText()
+      assert.ok(output.includes(code))
+      await click('Approve Lyra')
+      await page
+        .locator('.clients strong')
+        .filter({ hasText: 'Lyra' })
+        .first()
+        .waitFor()
+      await pairing.getByText(/Paired clients/).click()
+      await click('Revoke Lyra')
+      await click('Confirm revoke Lyra')
+      await pairing.getByText(/Paired clients/).waitFor({ state: 'hidden' })
+      await page
+        .locator('.clients section')
+        .filter({ hasText: 'Lyra' })
+        .getByText('Offline', { exact: true })
+        .waitFor()
+    } finally {
+      if (proc.exitCode === null && proc.signalCode === null) {
+        const done = once(proc, 'exit')
+        proc.kill()
+        await done
+      }
+    }
+  }
   await page.context().setOffline(true)
   await page.reload()
   await page.getByRole('heading', { name: 'Connection unavailable' }).waitFor()

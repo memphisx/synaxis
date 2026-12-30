@@ -32,6 +32,7 @@ web/*.test.js
 !database.go
 !pool.go
 !account.go
+!pairing.go
 
 !hooks.go
 !members.go

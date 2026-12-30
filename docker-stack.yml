@@ -9,7 +9,6 @@ services:
         mode: ingress
     environment:
       SYNAXIS_CLUSTER_KEY_FILE: /run/secrets/synaxis_cluster_key
-      SYNAXIS_CLIENTS_FILE: /run/secrets/synaxis_clients
       SYNAXIS_DATABASE_URL_FILE: /run/secrets/synaxis_database
       SYNAXIS_MCP_KEYS: ${SYNAXIS_MCP_KEYS:-}
       SYNAXIS_PUSHOVER_TOKEN: ${SYNAXIS_PUSHOVER_TOKEN:-}
@@ -17,7 +16,6 @@ services:
       SYNAXIS_EXIT_WEBHOOK: ${SYNAXIS_EXIT_WEBHOOK:-}
     secrets:
       - synaxis_cluster_key
-      - synaxis_clients
       - synaxis_database
     read_only: true
     healthcheck:
@@ -46,8 +44,6 @@ services:
         order: start-first
 secrets:
   synaxis_cluster_key:
-    external: true
-  synaxis_clients:
     external: true
   synaxis_database:
     external: true

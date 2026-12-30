@@ -1,0 +1,170 @@
+<script setup>
+import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { copyText } from './copy.js'
+const props = defineProps({ token: String })
+const name = ref('desk'),
+  rows = ref([]),
+  error = ref(''),
+  busy = ref(false),
+  confirm = ref('')
+const command = computed(() =>
+  /^[a-zA-Z0-9_-]{1,48}$/.test(name.value)
+    ? 'synaxis -client ' + name.value + ' -server ' + location.origin
+    : '',
+)
+const pending = computed(() => rows.value.filter((r) => r.State === 'pending'))
+const active = computed(() => rows.value.filter((r) => r.State === 'active'))
+let timer, controller
+async function refresh(action, row) {
+  if (busy.value) return
+  busy.value = true
+  controller = new AbortController()
+  const timeout = setTimeout(() => controller.abort(), 8000)
+  try {
+    const request = async (body) => {
+      const response = await fetch('/auth/pairings', {
+        method: body ? 'POST' : 'GET',
+        cache: 'no-store',
+        signal: controller.signal,
+        headers: {
+          Authorization: 'Bearer ' + props.token,
+          'Content-Type': 'application/json',
+        },
+        body: body && JSON.stringify(body),
+      })
+      if (!response.ok)
+        throw Error(
+          response.status === 409
+            ? 'Request changed or expired. Check the current list.'
+            : 'Could not load or update client pairing. Check the connection and owner access.',
+        )
+      return response.json()
+    }
+    if (action) await request({ Action: action, ID: row.ID, Name: row.Name })
+    rows.value = await request()
+    error.value = ''
+    if (action) confirm.value = ''
+  } catch (e) {
+    error.value = e.message
+  } finally {
+    clearTimeout(timeout)
+    busy.value = false
+  }
+}
+onMounted(() => {
+  refresh()
+  timer = setInterval(() => refresh(), 3000)
+})
+onUnmounted(() => {
+  clearInterval(timer)
+  controller?.abort()
+})
+</script>
+<template>
+  <section class="pair" aria-label="Client pairing">
+    <details>
+      <summary>Pair a client</summary>
+      <p>
+        Choose a unique name and run this command on the machine with Synaxis
+        installed. Use an address reachable from that machine.
+      </p>
+      <q-input
+        outlined
+        dense
+        v-model="name"
+        label="New client name"
+        maxlength="48"
+        :error="!command"
+        error-message="Use letters, digits, hyphens or underscores."
+      />
+      <code>{{ command }}</code>
+      <q-btn
+        flat
+        no-caps
+        label="Copy command"
+        :disable="!command"
+        @click="copyText(command)"
+      />
+      <p>
+        Requests expire after five minutes. On HTTP, use a trusted private
+        network.
+      </p>
+    </details>
+    <p v-if="error" role="alert">{{ error }}</p>
+    <div v-if="pending.length" aria-live="polite">
+      <h3>Pairing requests</h3>
+      <p>
+        Approve only if the name and code match the terminal on your machine.
+        The client can report sessions and receive commands.
+      </p>
+      <article v-for="r in pending" :key="r.ID">
+        <b>{{ r.Name }}</b> · <code>{{ r.ID.slice(0, 8) }}</code> · expires
+        {{ new Date(r.Expires).toLocaleTimeString() }}
+        <q-btn
+          no-caps
+          color="primary"
+          :disable="busy"
+          :label="'Approve ' + r.Name"
+          @click="refresh('approve', r)"
+        />
+        <q-btn
+          flat
+          no-caps
+          :disable="busy"
+          :label="'Reject ' + r.Name"
+          @click="refresh('reject', r)"
+        />
+      </article>
+    </div>
+    <details v-if="active.length">
+      <summary>Paired clients ({{ active.length }})</summary>
+      <article v-for="r in active" :key="r.ID">
+        <b>{{ r.Name }}</b>
+        <template v-if="confirm === r.ID">
+          <p>
+            Revocation blocks future communication. Processes already running
+            may continue. This name stays reserved.
+          </p>
+          <q-btn flat no-caps label="Cancel" @click="confirm = ''" />
+          <q-btn
+            no-caps
+            color="negative"
+            :disable="busy"
+            :label="'Confirm revoke ' + r.Name"
+            @click="refresh('revoke', r)"
+          />
+        </template>
+        <q-btn
+          v-else
+          flat
+          no-caps
+          :label="'Revoke ' + r.Name"
+          @click="confirm = r.ID"
+        />
+      </article>
+    </details>
+  </section>
+</template>
+<style scoped>
+.pair {
+  grid-column: 1/-1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+summary {
+  cursor: pointer;
+  color: var(--hd-c-link);
+  font-weight: 600;
+  padding: 8px 0;
+}
+code {
+  font-size: 1rem;
+  user-select: all;
+}
+article {
+  padding: 10px 0;
+}
+article .q-btn {
+  margin: 4px;
+}
+</style>

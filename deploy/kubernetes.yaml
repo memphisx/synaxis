@@ -58,8 +58,6 @@ spec:
           env:
             - name: SYNAXIS_CLUSTER_KEY_FILE
               value: /run/secrets/cluster-key
-            - name: SYNAXIS_CLIENTS_FILE
-              value: /run/secrets/clients
             - name: SYNAXIS_DATABASE_URL_FILE
               value: /run/secrets/database
           volumeMounts:
@@ -84,5 +82,4 @@ spec:
             defaultMode: 0440
             items:
               - { key: cluster-key, path: cluster-key }
-              - { key: clients, path: clients }
               - { key: database, path: database }

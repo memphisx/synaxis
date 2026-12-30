@@ -36,6 +36,7 @@ type record struct {
 }
 
 type history struct {
+	pairs    *pairings
 	outboxes map[string]outbox
 	store    *clusterStore
 	mu       sync.Mutex

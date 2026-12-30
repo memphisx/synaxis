@@ -40,7 +40,6 @@ From the repository root, create a new `.env` once. This example follows main. P
     echo 'SYNAXIS_IMAGE=ghcr.io/memphisx/synaxis:latest'
     echo 'SYNAXIS_BIND=127.0.0.1'
     echo 'SYNAXIS_PORT=8080'
-    echo "SYNAXIS_CLIENTS=desk=$(openssl rand -hex 32)"
   } > .env
 )
 ```
@@ -53,7 +52,7 @@ docker compose up -d --wait
 docker compose ps
 ```
 
-Open http://127.0.0.1:8080 and choose **Create account** before allowing other devices to connect. Give the desk client only the key following `desk=`. For LAN access, set SYNAXIS_BIND to the host's LAN IPv4 address and rerun `docker compose up -d --wait`. HTTP carries keys and terminal data in cleartext. Restrict access to a trusted network. Stop with `docker compose down`.
+Open http://127.0.0.1:8080 and choose **Create account** before allowing other devices to connect. [Pair each machine](#pair-a-client) from **Clients**. For LAN access, set SYNAXIS_BIND to the host's LAN IPv4 address and rerun `docker compose up -d --wait`. HTTP carries keys and terminal data in cleartext. Restrict access to a trusted network. Stop with `docker compose down`.
 
 ### Install the web app over HTTPS
 
@@ -115,14 +114,28 @@ Download the matching archive and `SHA256SUMS` from the same Synaxis release. Th
 
 ```sh
 scripts/install-client.sh ~/Downloads
-SYNAXIS_KEY="$client" ~/.local/bin/synaxis -client desk -server http://control-plane.local:8080
+~/.local/bin/synaxis -client desk -server http://control-plane.local:8080
 ```
 
 The installer verifies the archive against the supplied checksum file and replaces the current user's binary. Obtain both files from a trusted release. Restart clients after active sessions finish. To package the current host from source, run `scripts/package-client.sh`. Release checksums are generated in CI.
 
+### Pair a client
+
+Use matching builds of the server and client with pairing support. On the machine running your harnesses, run the command from **Clients → Pair a client**. Replace the example address with the one you use to reach Synaxis. Use a unique name for each machine.
+
+```sh
+synaxis -client desk -server http://control-plane.local:8080
+```
+
+1. Sign in as the owner. Open **Clients** and compare the eight characters displayed next to the request with the terminal. Approve only a matching request you started. The request expires after five minutes.
+2. Leave the client running. It connects automatically. Restart with the same command to reconnect. An interrupted approval can be resumed by repeating the command.
+3. To remove access, open **Clients → Paired clients**, choose **Revoke** and confirm. Running local processes may continue. A revoked name stays reserved to protect its history and commands. Register a replacement under a new name.
+
+The client creates its own random credential and stores it under `~/.synaxis` with mode `0600`, scoped to the server URL and name. Keep that directory private. The server stores the digest in PostgreSQL or the history directory. Pairing requires no stack update. HTTP exposes traffic to the network, including the client credential on connection. Use a trusted LAN or HTTPS. Pairing grants no MCP access and leaves the host shell disabled. Explicit `SYNAXIS_KEY` or `SYNAXIS_KEY_FILE` values continue to use static registration.
+
 ### Start the client at login
 
-Use the installed binary as your normal user. This creates one launchd LaunchAgent on macOS or one systemd user unit on Linux. Put the client key alone in `~/.synaxis/client.key` with permissions `0600`. Keep the directory private. A foreground client can also read this file via `SYNAXIS_KEY_FILE` instead of `SYNAXIS_KEY`.
+Use the installed binary as your normal user. This creates one launchd LaunchAgent on macOS or one systemd user unit on Linux. After foreground pairing, stop the foreground process and install the service with the same name and server. It reuses the saved credential. For a static registration, put the client key alone in `~/.synaxis/client.key` with permissions `0600`. Keep the directory private. A foreground client can also read this file via `SYNAXIS_KEY_FILE` instead of `SYNAXIS_KEY`.
 
 ```sh
 # Preview the generated unit before installation
@@ -143,10 +156,9 @@ Use macOS or Linux with Go 1.27.4, cgo, a C compiler and Node 24 with npm. Run f
 (cd web && npm ci && npm run build)
 go test ./...
 go build -o synaxis .
-client=$(openssl rand -hex 32)
-SYNAXIS_CLIENTS="desk=$client" ./synaxis &
+./synaxis &
 server_pid=$!
-SYNAXIS_KEY="$client" ./synaxis -client desk
+./synaxis -client desk
 ```
 
 Open http://127.0.0.1:8080 and create your account or sign in. Use the sidebar on desktop or the bottom bar on mobile. The workspace pages support browser back and forward navigation. Switching pages keeps the selected session and its chat draft available. The Inbox badge counts unread items on this browser. Use More on phones for additional pages.
@@ -275,7 +287,7 @@ Keep the client name, server address and key stable. A mismatch stops startup to
 
 ## Multiple machines
 
-Set SYNAXIS_CLIENTS to comma-separated name=key pairs and bind the server with `-listen 192.168.1.10:8080` using your actual LAN address. Give each machine only its own SYNAXIS_KEY and run e.g. `./synaxis -client desk -server http://192.168.1.10:8080`. Use distinct randomly generated keys of at least 24 characters and unique client names. Names and profiles accept 1–48 ASCII letters, digits, hyphens or underscores.
+For optional static registration, set SYNAXIS_CLIENTS to comma-separated name=key pairs and bind the server with `-listen 192.168.1.10:8080` using your actual LAN address. Give each machine only its own SYNAXIS_KEY and run e.g. `./synaxis -client desk -server http://192.168.1.10:8080`. Use distinct randomly generated keys of at least 24 characters and unique client names. Names and profiles accept 1–48 ASCII letters, digits, hyphens or underscores.
 
 **HTTP exposes passwords, keys, keystrokes and terminal output to anyone able to intercept traffic.** Use loopback or an isolated trusted network. Keep the server and its web assets under a separate account from editable workspaces. Use dedicated low-privilege client accounts. Anyone with the operator key can control all clients.
 

@@ -1090,6 +1090,7 @@ watch(
         @open="openClient"
       />
       <Clients
+        :owner-token="accessRole === 'owner' ? key : undefined"
         :api="api"
         v-if="page === 'Clients'"
         :nodes="nodes"

@@ -122,6 +122,9 @@ func importState(ctx context.Context, dir, url string) error {
 		if owner, ok := strings.CutPrefix(name, ".outbox-"); ok && valid.MatchString(owner) {
 			key = "outbox/" + owner
 			value = &outbox{}
+		} else if name == ".pairings" {
+			key = "pairings"
+			value = &[]pair{}
 		} else if name == ".operator" {
 			key = "operator"
 			value = &operatorAccount{}

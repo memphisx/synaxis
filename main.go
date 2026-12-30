@@ -3,10 +3,12 @@
 package main
 
 import (
+	"context"
 	"flag"
 	"log"
 	"os"
 	"path/filepath"
+	"time"
 )
 
 func main() {
@@ -77,6 +79,16 @@ func main() {
 	}
 	if *name != "" {
 		key := mustSetting("SYNAXIS_KEY")
+		if key == "" {
+			home, err := os.UserHomeDir()
+			if err != nil {
+				log.Fatal(err)
+			}
+			key, err = clientPair(context.Background(), home, *name, *server, os.Stderr, 2*time.Second)
+			if err != nil {
+				log.Fatal(err)
+			}
+		}
 		if !valid.MatchString(*name) || len(key) < 24 {
 			log.Fatal("invalid name or missing SYNAXIS_KEY (24+ characters)")
 		}

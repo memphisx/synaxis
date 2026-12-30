@@ -422,6 +422,9 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 		defer mu.Unlock()
 		nodes := map[string]Node{}
 		for k, p := range peers {
+			if h.pairs.revoked(k) {
+				continue
+			}
 			n := p.Node
 			n.ServerBuild = buildRevision
 			n.Labels = map[string]*sessionLabel{}
@@ -554,14 +557,14 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 	}
 	mux.HandleFunc("GET /stream/{name}", func(w http.ResponseWriter, r *http.Request) {
 		name := r.PathValue("name")
-		if !authorized(r, keys[name]) {
+		if !h.pairs.allows(r, name, keys) {
 			w.WriteHeader(401)
 			return
 		}
 		first := true
 		ready := make(chan struct{})
 		clientStream(w, r, func(report Report) bool {
-			if !accept(name, report, !first) {
+			if !h.pairs.allows(r, name, keys) || !accept(name, report, !first) {
 				return false
 			}
 			if first {
@@ -572,6 +575,9 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 		}, func() ([]Command, <-chan struct{}) {
 			select {
 			case <-ready:
+				if !h.pairs.allows(r, name, keys) {
+					return nil, nil
+				}
 				return pending(name)
 			default:
 				return nil, ready
@@ -580,7 +586,7 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 	})
 	mux.HandleFunc("POST /sync/{name}", func(w http.ResponseWriter, r *http.Request) {
 		name := r.PathValue("name")
-		if !authorized(r, keys[name]) {
+		if !h.pairs.allows(r, name, keys) {
 			w.WriteHeader(401)
 			return
 		}
@@ -611,6 +617,10 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 		}
 		mu.Lock()
 		defer mu.Unlock()
+		if h.pairs.revoked(c.Node) {
+			w.WriteHeader(409)
+			return
+		}
 		if c.Action == "organize" {
 			if c.Label == nil || h.organize(c.Node, c.ID, *c.Label) != nil {
 				http.Error(w, "Could not update session label", 409)
@@ -947,7 +957,7 @@ func serve(listen string) {
 		if err := auth.prepare(context.Background()); err != nil {
 			log.Fatal(err)
 		}
-		r.handler = auth.routes(pool.routes(), admin)
+		r.handler = pool.pairs.routes(auth.routes(pool.routes(), admin), auth, admin)
 	} else {
 		dir := mustSetting("SYNAXIS_HISTORY_DIR")
 		if dir == "" {
@@ -961,17 +971,22 @@ func serve(listen string) {
 		if err := auth.prepare(context.Background()); err != nil {
 			log.Fatal(err)
 		}
-		history, err := openHistory(dir, keys)
+		pairs, err := newPairs(nil, dir, keys)
+		if err != nil {
+			log.Fatal(err)
+		}
+		history, err := openHistory(dir, pairs.names(keys))
 		if err != nil {
 			log.Fatal(err)
 		}
 
+		history.pairs = pairs
 		localBoard, err := openBoard(dir, mcpKeys)
 		if err != nil {
 			log.Fatal(err)
 		}
 		runHook = func(_ context.Context, fn func(*board) error) error { return fn(localBoard) }
-		r.handler = auth.routes(build(context.Background(), history, localBoard), admin)
+		r.handler = pairs.routes(auth.routes(build(context.Background(), history, localBoard), admin), auth, admin)
 	}
 	r.handler = withHooks(r.handler, hooks, runHook)
 	log.Println("Control plane listening on", listen)

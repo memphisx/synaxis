@@ -27,12 +27,11 @@ Existing installs should retain their original `SYNAXIS_ADMIN_FILE` or `SYNAXIS_
 ## Swarm example
 
 1. Provide capacity for three control planes and one overlapping replacement. The [stack](../docker-stack.yml) publishes the control plane directly. Spread workers across failure domains with the optional `zone` label. Check actual placement.
-2. Prepare three private files outside this repository. The cluster-key file contains a random cache encryption key, the clients file contains the same comma-separated name/key pairs as Compose, and the database file contains a PostgreSQL connection URL. Use unique random keys of 24 or more characters. Keep the same identities across replicas.
+2. Prepare two private files outside this repository. The cluster-key file contains a random cache encryption key and the database file contains a PostgreSQL connection URL. Use unique random keys of 24 or more characters. Keep the same identities across replicas.
 3. Run the following from the repository root on a manager. Choose an image tag or digest that includes the shared schema. Swarm stack deploy reads the exported shell environment.
 
 ```sh
 docker secret create synaxis_cluster_key /secure/cluster-key
-docker secret create synaxis_clients /secure/clients
 docker secret create synaxis_database /secure/database-url
 export SYNAXIS_IMAGE="ghcr.io/memphisx/synaxis:${VERSION:?Set VERSION to the published tag}"
 export SYNAXIS_PORT=8080
@@ -94,3 +93,8 @@ SYNAXIS_LOAD_DURATION=60s scripts/test-failover.sh IMAGE
 Promotion starts a streaming standby from a physical base backup and waits for it to replay a known WAL position after the task and pending command have been written. The script removes its disposable primary, promotes the standby and moves the test DNS alias. It measures whole seconds until all three APIs report the worker and original session again. The subsequent command, acknowledgement and restore checks run on the promoted database. Cached live frames must refill and operators may need to sign in again. A lagging standby can lose later writes. Test the intended provider's promotion and fencing separately.
 
 The load check runs the local Go code with three independent control planes in one test process. It sends 4 KiB per session across eight sessions per batch and waits for both WebSocket viewers on separate replicas before sending another batch. It checks every offset and byte and reports throughput and batch latency. Choose a duration from 1s to 30m. This measures a closed-loop workload without browser rendering or real network delays.
+
+
+### Register machines
+
+Once all replicas support pairing, run the [client command](../README.md#pair-a-client) and approve the matching code in **Clients**. Any replica can handle approval. Existing installations using static registrations must retain their `SYNAXIS_CLIENTS_FILE` setting and mount when updating these examples. Use a new name for a new machine.

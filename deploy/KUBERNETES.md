@@ -9,7 +9,7 @@ The manifest is for fresh installations. Restrict access until the first operato
 - Check your kubectl context. Use a dedicated namespace and three schedulable hosts for resilience. The scheduler prefers separate hosts. Verify placement after deployment.
 - Replace `REPLACE_WITH_COMPATIBLE_TAG` in a local copy with an image built from the shared schema implementation. The old v0.4.0 release is incompatible. Pin a digest for repeatable upgrades. For a private package, configure an image pull secret in the namespace and reference it in the pod template.
 - Follow the [PostgreSQL requirements and migration instructions](HA.md). All pods need the same dedicated database, session-level connections and one writable primary. Back up existing state before migration. Complete the one-time import before starting any pod.
-- Prepare three nonempty files outside the repository. Use a random cache encryption key in `cluster-key`, comma-separated pairs such as `desk=<key>,lab=<key>` in `clients`, and the PostgreSQL connection URL in `database`. Use unique random keys of at least 24 characters. Restrict Secret access to trusted administrators.
+- Prepare two nonempty files outside the repository. Use a random cache encryption key in `cluster-key` and the PostgreSQL connection URL in `database`. Use unique random keys of at least 24 characters. Restrict Secret access to trusted administrators.
 
 ## Install
 
@@ -20,7 +20,6 @@ kubectl config current-context
 kubectl create namespace synaxis
 kubectl -n synaxis create secret generic synaxis \
   --from-file=cluster-key=/secure/cluster-key \
-  --from-file=clients=/secure/clients \
   --from-file=database=/secure/database
 kubectl -n synaxis apply --dry-run=server -f deploy/kubernetes.yaml
 kubectl -n synaxis apply -f deploy/kubernetes.yaml
@@ -43,3 +42,8 @@ kubectl -n synaxis get pods -o wide
 ```
 
 Allow capacity for one extra pod. Verify an existing session receives input after its socket reconnects. Use `kubectl -n synaxis rollout undo deployment/synaxis` only if the previous Deployment revision supports the same data format. Protect the database and its backups separately.
+
+
+### Register machines
+
+Once all replicas support pairing, run the [client command](../README.md#pair-a-client) and approve the matching code in **Clients**. Any replica can handle approval. Existing installations using static registrations must retain their `SYNAXIS_CLIENTS_FILE` setting and mount when updating these examples. Use a new name for a new machine.

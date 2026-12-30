@@ -153,4 +153,5 @@ if [[ ${SYNAXIS_TEST_REPLICAS:-0} == 1 ]]; then
 fi
 atlasMCP=${SYNAXIS_MCP_KEYS%%,*}
 curl -fsS -H "Authorization: Bearer ${atlasMCP#*=}" -d '{"Action":"ask","Description":"Which build?","Choices":["Debug","Release"]}' http://127.0.0.1:29319/tasks/Atlas >/dev/null
-node tests/browser/check.js
+mkdir -p "$tmp/pair-home"
+SYNAXIS_FIXTURE_BINARY="$tmp/native" SYNAXIS_FIXTURE_PAIR_HOME="$tmp/pair-home" node tests/browser/check.js

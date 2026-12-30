@@ -84,7 +84,8 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 ### Fleet
 - [x] Generate, install, inspect and remove systemd user services and launchd agents.
 - [x] Compare client and connected replica build revisions and show the harness capability matrix.
-- [ ] Live login and logout checks, guided pairing, protocol compatibility, verified client and harness upgrades.
+- [x] Owner-approved client pairing with matching codes, saved credentials, cross-replica reconnects and revocation.
+- [ ] Live login and logout checks, protocol compatibility, verified client and harness upgrades.
 - [x] Aggregate network rates and recent CPU and memory charts with accessible sample tables.
 - [x] Client groups, capability lists and client-enforced maintenance windows.
 - [x] Host load averages and uptime, Linux DRM GPU utilization and VRAM counters where supported.
