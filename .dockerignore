@@ -16,3 +16,4 @@ web/**
 !stream.go
 !history.go
 !alerts.go
+!limits.go

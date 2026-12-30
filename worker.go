@@ -21,12 +21,17 @@ import (
 )
 
 type proc struct {
+	cpuOver, memOver, missing int
+	group                     *os.File
+	stopped                   string
 	*Session
 	tty   *os.File
 	pid   int
 	input chan string
 }
 type agent struct {
+	mode, groupRoot string
+	cleanup         sync.WaitGroup
 	sync.Mutex
 	root  string
 	tools []string
@@ -39,6 +44,13 @@ func (a *agent) notify() {
 	case a.dirty <- struct{}{}:
 	default:
 	}
+}
+
+func (p *proc) kill() {
+	if p.group != nil {
+		killGroup(p.group)
+	}
+	_ = syscall.Kill(-p.pid, syscall.SIGKILL)
 }
 
 func (a *agent) apply(c Command) {
@@ -57,7 +69,7 @@ func (a *agent) apply(c Command) {
 					log.Print("terminal input queue full")
 				}
 			case "stop":
-				syscall.Kill(-p.pid, syscall.SIGKILL)
+				p.kill()
 			}
 		}
 		return
@@ -85,8 +97,12 @@ func (a *agent) apply(c Command) {
 	if len(a.jobs) >= 12 {
 		return
 	}
-	p := &proc{Session: &Session{ID: c.ID, Profile: c.Profile, Tool: c.Tool, Status: "failed"}, input: make(chan string, 128)}
+	p := &proc{Session: &Session{Limits: c.Limits, ID: c.ID, Profile: c.Profile, Tool: c.Tool, Status: "failed"}, input: make(chan string, 128)}
 	a.jobs = append(a.jobs, p)
+	if !c.Limits.validFor(a.mode) {
+		p.Output = []byte("Requested limits unavailable on this client.")
+		return
+	}
 	dir := filepath.Join(a.root, c.Tool, c.Profile)
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		p.Output = []byte(err.Error())
@@ -94,11 +110,22 @@ func (a *agent) apply(c Command) {
 	}
 	cmd := exec.Command(binaries[c.Tool])
 	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "LANG=en_US.UTF-8", "TERM=xterm-256color", "HOME=" + dir, "CODEX_HOME=" + dir, "CLAUDE_CONFIG_DIR=" + dir, "HERMES_HOME=" + dir, "XDG_CONFIG_HOME=" + dir + "/config", "XDG_DATA_HOME=" + dir + "/data"}
+	var group *os.File
+	if c.Limits.Mode == "cgroup" {
+		var err error
+		group, err = attachGroup(a.groupRoot, cmd, c.Limits)
+		if err != nil {
+			p.Output = []byte(err.Error())
+			return
+		}
+	}
 	tty, err := terminal(cmd)
 	if err != nil {
+		releaseGroup(group)
 		p.Output = []byte(err.Error())
 		return
 	}
+	p.group = group
 	p.tty = tty
 	p.pid = cmd.Process.Pid
 	p.Status = "running"
@@ -109,7 +136,9 @@ func (a *agent) apply(c Command) {
 			}
 		}
 	}()
+	a.cleanup.Add(1)
 	go func() {
+		defer a.cleanup.Done()
 		buf := make([]byte, 8192)
 		for {
 			n, err := tty.Read(buf)
@@ -127,6 +156,7 @@ func (a *agent) apply(c Command) {
 		}
 		tty.Close()
 		err := cmd.Wait()
+		defer releaseGroup(group)
 		a.Lock()
 		defer a.Unlock()
 		close(p.input)
@@ -134,15 +164,59 @@ func (a *agent) apply(c Command) {
 		if err != nil {
 			p.Status = err.Error()
 		}
+		if p.stopped != "" {
+			p.Status = p.stopped
+		}
 		p.CPU = 0
 		p.RSS = 0
 		a.notify()
 	}()
 }
+func (p *proc) violation() string {
+	if p.Limits.Mode != "watchdog" {
+		return ""
+	}
+	if p.Limits.CPUPercent > 0 && p.CPU > float64(p.Limits.CPUPercent) {
+		p.cpuOver++
+	} else {
+		p.cpuOver = 0
+	}
+	if p.Limits.MemoryMiB > 0 && int64(p.RSS) > int64(p.Limits.MemoryMiB)*1024 {
+		p.memOver++
+	} else {
+		p.memOver = 0
+	}
+	if p.memOver >= 2 {
+		return "memory threshold exceeded"
+	}
+	if p.cpuOver >= 3 {
+		return "CPU threshold exceeded"
+	}
+	return ""
+}
+
+func (a *agent) monitor(ctx context.Context) {
+	ticker := time.NewTicker(2 * time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			a.sample()
+		}
+	}
+}
+
 func (a *agent) sample() {
-	out, err := exec.Command("ps", "-axo", "pgid=,pcpu=,rss=").Output()
+	ctx, cancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "ps", "-axo", "pgid=,pcpu=,rss=")
+	cmd.Env = append(os.Environ(), "LC_ALL=C")
+	out, err := cmd.Output()
 	if err != nil {
-		return
+		log.Printf("resource sampling failed: %v", err)
+		out = nil
 	}
 	type usage struct {
 		cpu float64
@@ -161,9 +235,25 @@ func (a *agent) sample() {
 	defer a.Unlock()
 	for _, p := range a.jobs {
 		if p.Status == "running" {
-			g := groups[p.pid]
+			g, present := groups[p.pid]
+			if !present && p.Limits.Mode == "watchdog" {
+				p.missing++
+				p.cpuOver, p.memOver = 0, 0
+				if p.missing >= 3 && p.stopped == "" {
+					if err := syscall.Kill(-p.pid, syscall.SIGKILL); err == nil {
+						p.stopped = "resource sampling unavailable"
+					}
+				}
+				continue
+			}
+			p.missing = 0
 			p.CPU = g.cpu
 			p.RSS = g.rss
+			if reason := p.violation(); reason != "" && p.stopped == "" {
+				if err := syscall.Kill(-p.pid, syscall.SIGKILL); err == nil {
+					p.stopped = reason
+				}
+			}
 		}
 	}
 }
@@ -173,6 +263,16 @@ func worker(name, server, key string, shell bool) {
 		log.Fatal(err)
 	}
 	a := agent{dirty: make(chan struct{}, 1), root: filepath.Join(home, ".synaxis", "profiles")}
+	a.groupRoot = os.Getenv("SYNAXIS_CGROUP_ROOT")
+	if a.groupRoot != "" {
+		if err := probeGroup(a.groupRoot); err != nil {
+			log.Fatalf("cgroup probe: %v", err)
+		}
+		a.mode = "cgroup"
+	} else if err := exec.Command("ps", "-axo", "pgid=,pcpu=,rss=").Run(); err == nil {
+		a.mode = "watchdog"
+	}
+	log.Printf("Resource mode: %q", a.mode)
 	for _, tool := range []string{"Codex", "Claude Code", "Hermes", "Shell"} {
 		if tool == "Shell" && !shell {
 			continue
@@ -182,9 +282,10 @@ func worker(name, server, key string, shell bool) {
 		}
 	}
 	log.Printf("%s offers %v", name, a.tools)
-	rep := Report{Node: Node{Name: name, Tools: a.tools}, Instance: rand.Text()}
+	rep := Report{Node: Node{Name: name, Tools: a.tools, LimitMode: a.mode}, Instance: rand.Text()}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
+	go a.monitor(ctx)
 	url := strings.Replace(strings.TrimRight(server, "/"), "http", "ws", 1) + "/stream/" + name
 	for ctx.Err() == nil {
 		err := a.stream(ctx, url, key, &rep)
@@ -198,11 +299,19 @@ func worker(name, server, key string, shell bool) {
 		}
 	}
 	a.Lock()
-	defer a.Unlock()
 	for _, p := range a.jobs {
 		if p.Status == "running" {
-			syscall.Kill(-p.pid, syscall.SIGKILL)
+			p.kill()
+			p.tty.Close()
 		}
+	}
+	a.Unlock()
+	done := make(chan struct{})
+	go func() { a.cleanup.Wait(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		log.Print("session cleanup timed out")
 	}
 }
 
@@ -266,7 +375,6 @@ func (a *agent) stream(ctx context.Context, url, key string, rep *Report) error 
 				}
 			}
 		case <-ticker.C:
-			a.sample()
 		case <-a.dirty:
 			// Coalesce terminal bursts into a single frame.
 			time.Sleep(12 * time.Millisecond)

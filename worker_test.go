@@ -92,3 +92,36 @@ func TestClientResendsWindowAfterReconnect(t *testing.T) {
 		server.Close()
 	}
 }
+
+func TestWatchdogThresholds(t *testing.T) {
+	p := proc{Session: &Session{Limits: Limits{Mode: "watchdog", CPUPercent: 50, MemoryMiB: 64}}}
+	p.CPU = 51
+	if p.violation() != "" || p.violation() != "" {
+		t.Fatal("early cutoff")
+	}
+	p.CPU = 50
+	p.violation()
+	p.CPU = 100
+	if p.violation() != "" || p.violation() != "" || p.violation() != "CPU threshold exceeded" {
+		t.Fatal("CPU sample count")
+	}
+	p.CPU = 0
+	p.RSS = 65537
+	if p.violation() != "" || p.violation() != "memory threshold exceeded" {
+		t.Fatal("memory sample count")
+	}
+	p.Limits.Mode = "cgroup"
+	if p.violation() != "" {
+		t.Fatal("watchdog applied to kernel mode")
+	}
+}
+
+func TestLimitsNeverDowngraded(t *testing.T) {
+	for _, mode := range []string{"", "watchdog", "cgroup"} {
+		a := agent{mode: mode, groupRoot: t.TempDir(), root: t.TempDir(), tools: []string{"Shell"}}
+		a.apply(Command{Action: "start", Tool: "Shell", ID: "session", Profile: "test", Limits: Limits{Mode: "cgroup", CPUPercent: 100}})
+		if len(a.jobs) != 1 || a.jobs[0].Status != "failed" || a.jobs[0].pid != 0 {
+			t.Fatal("unrestricted fallback")
+		}
+	}
+}

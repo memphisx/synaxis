@@ -16,6 +16,7 @@ const historyLimit = 250
 // Only lifecycle metadata crosses the storage boundary. Never serialize Report
 // or Session directly: both can contain sensitive terminal data.
 type record struct {
+	Limits                    Limits
 	Alert                     string     `json:",omitempty"`
 	Attempts                  int        `json:",omitempty"`
 	RetryAt                   *time.Time `json:",omitempty"`
@@ -87,7 +88,7 @@ func (h *history) observe(name string, sessions []*Session, now time.Time) error
 	old := h.rows[name]
 	rows := make([]record, 0, len(old)+len(sessions))
 	for _, s := range sessions {
-		r := record{Alert: s.Alert, ID: s.ID, Tool: s.Tool, Profile: s.Profile, Status: s.Status, FirstSeen: now}
+		r := record{Limits: s.Limits, Alert: s.Alert, ID: s.ID, Tool: s.Tool, Profile: s.Profile, Status: s.Status, FirstSeen: now}
 		for _, prev := range old {
 			if prev.ID == s.ID {
 				r.Alert, r.Attempts, r.RetryAt = prev.Alert, prev.Attempts, prev.RetryAt
@@ -134,6 +135,6 @@ func (h *history) observe(name string, sessions []*Session, now time.Time) error
 
 func sameLifecycle(a, b []*Session) bool {
 	return slices.EqualFunc(a, b, func(x, y *Session) bool {
-		return x.ID == y.ID && x.Status == y.Status && x.Profile == y.Profile && x.Tool == y.Tool
+		return x.Limits == y.Limits && x.ID == y.ID && x.Status == y.Status && x.Profile == y.Profile && x.Tool == y.Tool
 	})
 }

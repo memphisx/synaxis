@@ -98,6 +98,16 @@ Upgrade the control plane before upgrading clients. The new server still accepts
 
 The dashboard sends its key in the first frame. Clients authenticate at the handshake. Terminal output travels as byte deltas with absolute offsets. The dashboard submits input and session commands over HTTP, and the server pushes them to the client. Heartbeats run every two seconds. A client is marked offline after five seconds without a report. Keep the client process running to preserve sessions through a server restart.
 
+## Per-session resource controls
+
+Choose a client and enter CPU percent or memory in MiB before launch. Leave a field blank to omit that limit. CPU is measured in units of one logical core, so 50% means half a core and 200% means two cores. Limits are fixed for that launch. The dashboard and history show the requested settings.
+
+**Stop thresholds** are available on macOS and Linux clients with `ps`. The client samples the process group every two seconds, even while disconnected. It forcibly stops the group after three consecutive CPU readings or two consecutive resident-memory readings above the threshold. Three consecutive missing readings also trigger a stop. This is a watchdog. Short spikes, detached processes and separate job-control groups can escape it. CPU averaging depends on the host's `ps` implementation. Forced termination can lose unsaved work.
+
+**Kernel limits** require Linux with a delegated [cgroup v2](https://docs.kernel.org/admin-guide/cgroup-v2.html) subtree, enabled CPU and memory controllers and permission to launch into a child cgroup. On the client, set `SYNAXIS_CGROUP_ROOT` to that directory before startup. The client probes both controllers and a test launch, then creates a child group for each limited session. It applies `cpu.max` and/or `memory.max` before launching the tool. CPU is throttled. Memory pressure may cause the kernel to kill processes. Swap is not limited separately. These controls are for cooperative workloads, not hostile-code isolation.
+
+If the configured probe fails, the client exits. A failed kernel-limited launch never falls back to a watchdog or an unrestricted process. To exercise the probe in tests, set `SYNAXIS_TEST_CGROUP_ROOT` to a writable delegated subtree and run `go test -run TestDelegatedGroup -v` on Linux.
+
 ## Optional Pushover alerts
 
 Set both variables on the control plane or in its Compose `.env` and recreate the service with `docker compose up -d --wait`.
@@ -111,7 +121,7 @@ A watch triggers on observed exit, failed launch, forced stop or interruption. A
 
 ## Session history
 
-Select **Show session history** below the terminal to search by client, tool, profile, status or session ID. The server keeps the latest 250 session records per client. It saves the session ID, tool, profile name, status and observation times, plus alert state and retry metadata. It excludes terminal input, output, credentials and resource samples. Use profile names that are safe to display. The operator can also read these records through `GET /history` with the same bearer key as `/api`.
+Select **Show session history** below the terminal to search by client, tool, profile, status or session ID. The server keeps the latest 250 session records per client. It saves the session ID, tool, profile name, status and observation times, plus requested limits, alert state and retry metadata. It excludes terminal input, output, credentials and resource samples. Use profile names that are safe to display. The operator can also read these records through `GET /history` with the same bearer key as `/api`.
 
 Times describe when the server first observed a session and when it learned the session had ended. If a client goes offline, the dashboard shows its previously running sessions as **unconfirmed**. When the client reports again, a session missing from its list becomes **interrupted**. This can also happen if the client evicted a session before the server saw its final status.
 
@@ -121,5 +131,5 @@ Compose preserves the `history` volume across `docker compose down` and containe
 
 - Reconnect snapshots include up to 32 KiB of output per session. Replaying truncated terminal history can lose display state. Keep this to a small fleet. Each client retains up to 12 sessions and evicts finished sessions first. Extra launches at capacity are ignored.
 - Live terminal buffers and pending commands are in memory. A client reconnects with its current sessions after a server restart. Queued commands can be lost. Quasar displays exit notifications for transitions observed while the page is open.
-- CPU and resident memory are sampled every two seconds via ps by process group. Detached children and separate job-control groups can be missed. There is no limit enforcement.
-- Planned work includes platform-specific resource limits, permission-scoped MCP delegation, review and summary workflows, PWA and Android packaging.
+- CPU and resident memory are sampled every two seconds via ps by process group. Detached children and separate job-control groups can be missed. Reported process-group usage can differ from kernel cgroup accounting.
+- Planned work includes permission-scoped MCP delegation, review and summary workflows, PWA and Android packaging.

@@ -34,6 +34,8 @@ func (p *pushover) send(ctx context.Context, name string, r record) (accepted, r
 	}
 	outcome := "stopped with an error"
 	switch r.Status {
+	case "memory threshold exceeded", "CPU threshold exceeded":
+		outcome = "stopped (" + r.Status + ")"
 	case "exited":
 		outcome = "exited"
 	case "interrupted":

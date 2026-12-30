@@ -16,6 +16,7 @@ import (
 )
 
 type Session struct {
+	Limits                    Limits
 	Alert                     string `json:"-"`
 	ID, Tool, Profile, Status string
 	CPU                       float64
@@ -24,6 +25,7 @@ type Session struct {
 	Offset                    int64
 }
 type Node struct {
+	LimitMode    string
 	Pushover     bool
 	Alerts       map[string]string
 	HistoryError bool
@@ -34,6 +36,7 @@ type Node struct {
 	Seen         time.Time
 }
 type Command struct {
+	Limits                                 Limits
 	Watch                                  bool
 	Node, Action, ID, Tool, Profile, Input string
 	Seq                                    int
@@ -238,6 +241,10 @@ func hubWithHistory(admin string, keys map[string]string, h *history) http.Handl
 			w.WriteHeader(http.StatusNoContent)
 			return
 		case "start":
+			if !c.Limits.validFor(p.LimitMode) {
+				http.Error(w, "Resource limits unavailable or invalid", 409)
+				return
+			}
 			if binaries[c.Tool] == "" || !valid.MatchString(c.Profile) {
 				w.WriteHeader(400)
 				return

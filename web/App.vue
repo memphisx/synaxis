@@ -14,6 +14,31 @@ const node = computed(() => nodes.value?.[name.value])
 const job = computed(() => node.value?.Sessions?.find((s) => s.ID === id.value))
 const connected = ref(false)
 const watchNext = ref(false)
+const cpuLimit = ref(''),
+  memoryLimit = ref('')
+const hasLimits = computed(() => !!(cpuLimit.value || memoryLimit.value))
+const limitsValid = computed(
+  () =>
+    !hasLimits.value ||
+    (['watchdog', 'cgroup'].includes(node.value?.LimitMode) &&
+      [
+        [cpuLimit.value, 102400],
+        [memoryLimit.value, 16777216],
+      ].every(
+        ([raw, max]) =>
+          raw === '' || (/^[1-9][0-9]*$/.test(raw) && Number(raw) <= max),
+      )),
+)
+function describeLimits(l) {
+  if (!l?.Mode) return '—'
+  return [
+    l.Mode === 'watchdog' ? 'Stop thresholds' : 'Kernel limits',
+    l.CPUPercent && l.CPUPercent + '% CPU',
+    l.MemoryMiB && l.MemoryMiB + ' MiB',
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}
 const alertState = computed(() => node.value?.Alerts?.[id.value] || '')
 const online = (n) => connected.value && n?.Online
 const expanded = ref(false),
@@ -88,9 +113,17 @@ async function api(command) {
   return res.text()
 }
 function send(Action, Input = '') {
-  if (!online(node.value)) return
+  if (!online(node.value) || (Action === 'start' && !limitsValid.value)) return
   const command = {
     Action,
+    Limits:
+      Action === 'start' && hasLimits.value
+        ? {
+            Mode: node.value.LimitMode,
+            CPUPercent: Number(cpuLimit.value),
+            MemoryMiB: Number(memoryLimit.value),
+          }
+        : undefined,
     Watch:
       Action === 'watch'
         ? alertState.value !== 'watching'
@@ -112,6 +145,7 @@ function send(Action, Input = '') {
     .catch((e) => Notify.create(e.message))
 }
 function choose(n) {
+  cpuLimit.value = memoryLimit.value = ''
   watchNext.value = false
   name.value = n.Name
   tool.value = n.Tools?.[0] || ''
@@ -292,6 +326,39 @@ watch(
           :options="node.Tools || []"
         />
         <q-input outlined dense label="Profile" v-model="profile" />
+        <template v-if="node.LimitMode">
+          <small>{{
+            node.LimitMode === 'cgroup' ? 'KERNEL LIMITS' : 'STOP THRESHOLDS'
+          }}</small>
+          <q-input
+            outlined
+            dense
+            v-model="cpuLimit"
+            inputmode="numeric"
+            label="CPU (%)"
+          />
+          <q-input
+            outlined
+            dense
+            v-model="memoryLimit"
+            inputmode="numeric"
+            label="Memory (MiB)"
+          />
+          <div class="text-caption">
+            Blank means unrestricted. 100% CPU is one core.
+            {{
+              node.LimitMode === 'watchdog'
+                ? 'The client stops the process group after 3 high CPU samples or 2 high memory samples, taken every 2 seconds.'
+                : 'Linux throttles CPU. Exceeding the memory limit can kill processes.'
+            }}
+          </div>
+          <div v-if="!limitsValid" class="text-negative">
+            Use whole numbers from 1 to 102400% or 16777216 MiB.
+          </div>
+        </template>
+        <div v-else class="text-caption">
+          Resource limits unavailable on this client.
+        </div>
         <q-toggle
           v-if="node.Pushover"
           v-model="watchNext"
@@ -302,7 +369,12 @@ watch(
           no-caps
           color="primary"
           label="+ Start session"
-          :disable="!online(node) || !node.Tools?.includes(tool) || !profile"
+          :disable="
+            !online(node) ||
+            !node.Tools?.includes(tool) ||
+            !profile ||
+            !limitsValid
+          "
           @click="send('start')"
         />
         <small>SESSIONS</small>
@@ -343,6 +415,9 @@ watch(
         />
       </div>
       <h1 v-else>{{ node ? 'Start a session' : 'No clients connected' }}</h1>
+      <div v-if="job?.Limits?.Mode" class="text-caption">
+        {{ describeLimits(job.Limits) }}
+      </div>
       <div class="console" ref="screen" v-show="job"></div>
       <p v-if="!job">
         {{
@@ -378,6 +453,7 @@ watch(
                 <th>Session</th>
                 <th>Status</th>
                 <th>Pushover</th>
+                <th>Requested limits</th>
                 <th>First seen</th>
                 <th>End observed</th>
               </tr>
@@ -389,6 +465,7 @@ watch(
                 <td :title="r.ID">{{ r.ID.slice(-8) }}</td>
                 <td>{{ r.status }}</td>
                 <td>{{ r.Alert || '—' }}</td>
+                <td>{{ describeLimits(r.Limits) }}</td>
                 <td>{{ new Date(r.FirstSeen).toLocaleString() }}</td>
                 <td>
                   {{ r.Ended ? new Date(r.Ended).toLocaleString() : '—' }}
