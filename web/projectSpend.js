@@ -55,3 +55,34 @@ export function projectSpend(projects, tasks, rows) {
   }
   return totals
 }
+
+// Remember only the highest threshold for each project's current target.
+export function budgetAlerts(projects, totals, previous) {
+  const alerts = []
+  const seen = new Map()
+  for (const { ID, Name, Archived } of projects) {
+    const total = totals.get(ID)
+    if (!total?.budget) continue
+    const prior = previous.get(ID)
+    const highest = prior?.budget === total.budget ? prior.level : 0
+    const level = total.percent >= 100 ? 100 : total.percent >= 80 ? 80 : 0
+    if (Archived || level <= highest) {
+      if (highest) seen.set(ID, prior)
+      continue
+    }
+    seen.set(ID, { budget: total.budget, level })
+    alerts.push({
+      id: ID,
+      message:
+        Name +
+        ' · ' +
+        total.warning +
+        ' (' +
+        total.percent +
+        '%' +
+        (total.estimates ? ', includes estimates' : '') +
+        ')',
+    })
+  }
+  return { alerts, seen }
+}

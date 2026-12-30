@@ -8,6 +8,7 @@ const defaults = {
   tasks: true,
   pushover: false,
   background: false,
+  budgets: false,
 }
 export const preferences = reactive({ ...defaults })
 try {
@@ -65,9 +66,16 @@ export async function backgroundAlert(destination = 'inbox') {
       body:
         destination === 'approvals'
           ? 'Open Approvals to review a tool request.'
-          : 'Open Inbox to review new activity.',
+          : destination === 'projects'
+            ? 'Open Projects to review budget warnings.'
+            : 'Open Inbox to review new activity.',
       icon: '/icon-192.png',
-      tag: destination === 'approvals' ? 'synaxis-approvals' : 'synaxis-inbox',
+      tag:
+        destination === 'approvals'
+          ? 'synaxis-approvals'
+          : destination === 'projects'
+            ? 'synaxis-projects'
+            : 'synaxis-inbox',
     })
   } catch {}
 }

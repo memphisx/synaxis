@@ -499,6 +499,29 @@ try {
   const spend = page.getByRole('group', { name: 'Project spending' })
   await spend.getByText('0 of 3 linked runs priced').waitFor()
   await spend.getByText('No prices available for linked runs.').waitFor()
+  await nav('Settings')
+  const historyURL = 'http://127.0.0.1:29319/history'
+  // Supply a deterministic price for each of the three linked CLI runs.
+  await page.route(historyURL, async (route) => {
+    const url = new URL(historyURL)
+    if (process.env.SYNAXIS_TEST_REPLICAS === '1') url.port = '29321'
+    const response = await route.fetch({ url: url.href })
+    const json = await response.json()
+    for (const row of Object.values(json).flat()) row.Usage = { USD: 6 }
+    await route.fulfill({ response, json })
+  })
+  const warnings = page.getByText('Project budget warnings', { exact: true })
+  await warnings.click()
+  const notice = page
+    .locator('.q-notification')
+    .filter({ hasText: 'Release pilot · Approaching target (90%)' })
+  await notice.getByText('Review project', { exact: true }).click()
+  await spend.getByText(/3 of 3 linked runs priced/).waitFor()
+  await page.unroute(historyURL)
+  await nav('Settings')
+  await warnings.click()
+  await nav('Projects')
+  await spend.getByText('0 of 3 linked runs priced').waitFor()
   await page.keyboard.press('Control+k')
   const search = page.getByRole('combobox', { name: 'Search workspace' })
   await search.fill('workflow pilot')

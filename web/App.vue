@@ -337,10 +337,16 @@ const attention = computed(() =>
         .map((s) => ({ client: n.Name, session: s })),
     ),
 )
-const expanded = computed(() =>
-    ['History', 'Analytics', 'Factory', 'Projects'].includes(page.value),
+const expanded = computed(
+    () =>
+      ['History', 'Analytics', 'Factory', 'Projects'].includes(page.value) ||
+      (preferences.budgets &&
+        delegations.value?.projects.some(
+          (p) => !p.Archived && p.BudgetUSD > 0,
+        )),
   ),
   history = ref({}),
+  historyReady = ref(false),
   historyError = ref('')
 const rows = computed(() =>
   Object.entries(history.value)
@@ -375,6 +381,7 @@ const historyVersion = ref(0)
 watch(
   [expanded, connected, lifecycle, historyVersion],
   async ([visible, live], _, cleanup) => {
+    historyReady.value = false
     if (!visible || !live) return
     const controller = new AbortController()
     cleanup(() => controller.abort())
@@ -384,7 +391,10 @@ watch(
         signal: controller.signal,
       })
       if (!response.ok) throw Error()
-      history.value = await response.json()
+      const snapshot = await response.json()
+      if (controller.signal.aborted) return
+      history.value = snapshot
+      historyReady.value = true
       historyError.value = ''
     } catch (e) {
       if (!controller.signal.aborted)
@@ -1552,6 +1562,7 @@ watch(
         ref="delegations"
         :rows="rows"
         :history-error="historyError"
+        :history-ready="historyReady"
         :operator-key="key"
         :connected="connected"
         :nodes="nodes"

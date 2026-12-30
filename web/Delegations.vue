@@ -2,7 +2,7 @@
 import { ref, computed, watch, nextTick } from 'vue'
 import { preferences, backgroundAlert } from './preferences.js'
 import PermissionCard from './PermissionCard.vue'
-import { projectSpend } from './projectSpend.js'
+import { projectSpend, budgetAlerts } from './projectSpend.js'
 import ProjectSpend from './ProjectSpend.vue'
 import Projects from './Projects.vue'
 import WorkflowOperations from './WorkflowOperations.vue'
@@ -13,6 +13,7 @@ import { Notify } from 'quasar'
 const props = defineProps({
   rows: Array,
   historyError: String,
+  historyReady: Boolean,
   page: String,
   api: Function,
   operatorKey: String,
@@ -115,6 +116,53 @@ function tooLong(task) {
 }
 const spend = computed(() =>
   projectSpend(projects.value, tasks.value, props.rows),
+)
+const boardReady = ref(false)
+const warningKey = 'synaxis.budgetWarnings'
+let seenWarnings = new Map()
+let persistWarnings = true
+watch(
+  () =>
+    preferences.budgets &&
+    props.connected &&
+    boardReady.value &&
+    props.historyReady &&
+    spend.value,
+  (totals) => {
+    if (!totals) return
+    try {
+      if (persistWarnings)
+        seenWarnings = new Map(
+          JSON.parse(localStorage.getItem(warningKey) || '[]'),
+        )
+    } catch {}
+    const { alerts, seen } = budgetAlerts(projects.value, totals, seenWarnings)
+    const encoded = JSON.stringify([...seen])
+    if (encoded !== JSON.stringify([...seenWarnings])) {
+      seenWarnings = seen
+      try {
+        localStorage.setItem(warningKey, encoded)
+      } catch {
+        persistWarnings = false
+      }
+    }
+    if (!alerts.length) return
+    const single = alerts.length === 1
+    Notify.create({
+      message: single
+        ? alerts[0].message
+        : alerts.length + ' projects have budget warnings',
+      timeout: 8000,
+      actions: [
+        {
+          label: single ? 'Review project' : 'Review projects',
+          handler: () =>
+            single ? showProject(alerts[0].id) : emit('navigate', 'Projects'),
+        },
+      ],
+    })
+    backgroundAlert('projects')
+  },
 )
 const workflows = computed(() => {
   const groups = new Map()
@@ -380,6 +428,7 @@ async function refresh(signal) {
     const data = await request({ Action: 'list', Revision: revision }, signal)
     if (seq !== last || signal?.aborted) return
     error.value = ''
+    boardReady.value = true
     if (!data) return
     const initial = !revision
     revision = data.Revision
@@ -414,6 +463,7 @@ async function refresh(signal) {
 watch(
   () => props.connected,
   (active, _, cleanup) => {
+    boardReady.value = false
     if (!active) return
     const controller = new AbortController()
     let timer

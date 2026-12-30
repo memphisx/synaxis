@@ -344,6 +344,8 @@ Open **Projects** to add a goal, repository reference, shared instructions, opti
 
 Projects are shared operator metadata in `.projects.json` or PostgreSQL. Avoid credentials in all fields. Archiving hides a project from the new-workflow picker and leaves previous workflows intact. Projects and Factory show spending across all retained workflow runs for a project, including earlier attempts. The card warns at 80% and 100% of the budget target. A reported USD amount takes precedence over an estimate for the same run. Check how many runs have prices before relying on a total. Unlinked sessions, expired history and missing prices can leave gaps. Analytics applies its date filters separately. Budget targets do not stop work.
 
+Enable **Project budget warnings** in Settings to receive alerts anywhere in the connected dashboard. Each browser remembers the highest threshold shown for the current target. Enabling warnings also checks existing spending. Archived projects are excluded. With background notifications enabled, a hidden tab can send a generic prompt to open Projects without showing project names or amounts. Closing the dashboard stops these checks.
+
 ## Factory workflows
 
 Select a workflow to see **Operations**. Tasks in each stage can run in parallel. A waiting stage names the earliest unfinished stage and its outstanding clients. Expand a task to see its instruction, linked run, shared result and published revision. Expand **Workflow decisions** for operator actions in reverse chronological order.

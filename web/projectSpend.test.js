@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { projectSpend } from './projectSpend.js'
+import { projectSpend, budgetAlerts } from './projectSpend.js'
 import { usageGroups } from './analytics.js'
 import { usageSummary, usageText } from './usage.js'
 
@@ -51,4 +51,36 @@ test('missing prices, free runs and spending targets stay distinct', () => {
   assert.equal(total({ USD: -1, EstimatedUSD: 10 }).warning, 'Target reached')
   assert.equal(total({ USD: 7.999 }).warning, '')
   assert.equal(total({ USD: 12 }).percent, 120)
+})
+
+test('budget warnings remember the highest threshold across refresh and reload', () => {
+  const check = (usd, previous = new Map(), budget = 10, Archived = false) => {
+    const list = [{ ID: 'p', Name: 'Pilot', Archived, BudgetUSD: budget }]
+    return budgetAlerts(
+      list,
+      projectSpend(
+        list,
+        [task],
+        [{ client: 'builder', ID: 'current', Usage: { EstimatedUSD: usd } }],
+      ),
+      previous,
+    )
+  }
+  for (const amount of [undefined, 7.99])
+    assert.equal(check(amount).alerts.length, 0)
+  assert.equal(check(10, new Map(), 10, true).alerts.length, 0)
+  const first = check(8)
+  assert.match(
+    first.alerts[0].message,
+    /Pilot · Approaching target \(80%, includes estimates\)/,
+  )
+  const restored = new Map(JSON.parse(JSON.stringify([...first.seen])))
+  assert.equal(check(9, restored).alerts.length, 0)
+  const reached = check(10, restored)
+  assert.match(reached.alerts[0].message, /Target reached/)
+  const expired = check(undefined, reached.seen)
+  assert.equal(check(8, expired.seen).alerts.length, 0)
+  assert.equal(check(11, expired.seen).alerts.length, 0)
+  assert.equal(check(11, expired.seen, 12).alerts.length, 1)
+  assert.equal(check(11, expired.seen, 0).seen.size, 0)
 })

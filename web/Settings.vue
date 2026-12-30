@@ -50,7 +50,11 @@ async function background(enabled) {
         :label="label"
         v-model="preferences[key]"
       />
-      <p>Turn off pop-ups without removing messages from Inbox.</p>
+      <q-toggle label="Project budget warnings" v-model="preferences.budgets" />
+      <p>
+        While connected, warn at 80% and 100% of active project targets. Totals
+        use retained runs with reported or estimated prices.
+      </p>
       <q-toggle
         :model-value="preferences.background && notificationsAvailable"
         :disable="!notificationsAvailable"
