@@ -100,7 +100,7 @@ func (b *board) supervise(source *peer, c Command, peers map[string]*peer) error
 	w.Source = c.Node
 	w.Session = c.ID
 	dest := peers[w.Destination]
-	if w.Source == w.Destination || b.keys[w.Destination] == "" || !dest.supportsTask(w.Tool) || time.Since(dest.Seen) > 5*time.Second || !valid.MatchString(w.Profile) || len(w.Notes) > 2048 || strings.ContainsRune(w.Notes, 0) {
+	if w.Source == w.Destination || b.destinations()[w.Destination] == "" || !dest.supportsTask(w.Tool) || time.Since(dest.Seen) > 5*time.Second || !valid.MatchString(w.Profile) || len(w.Notes) > 2048 || strings.ContainsRune(w.Notes, 0) {
 		return errors.New("invalid supervisor or destination")
 	}
 	if w.TimeoutMinutes < 0 || w.TimeoutMinutes > maxRunMinutes || w.TimeoutMinutes > 0 && !dest.CanTimeRuns {
@@ -212,7 +212,7 @@ func (b *board) advance(name string, p *peer, history []record) ([]Command, erro
 			} else {
 				tool, profile, timeout = w.Tool, w.Profile, w.TimeoutMinutes
 			}
-			if (timeout > 0 && !p.CanTimeRuns) || b.keys[name] == "" || !p.supportsTask(tool) || len(p.queue)+len(launches) >= 64 || !p.canLaunch(tool, profile, launches) || p.Capacity.spent(history, tool, profile) {
+			if (timeout > 0 && !p.CanTimeRuns) || b.destinations()[name] == "" || !p.supportsTask(tool) || len(p.queue)+len(launches) >= 64 || !p.canLaunch(tool, profile, launches) || p.Capacity.spent(history, tool, profile) {
 				continue
 			}
 			input := t.Description

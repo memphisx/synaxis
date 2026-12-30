@@ -48,7 +48,7 @@ func validStages(stages []stageInput, keys map[string]string) bool {
 	return true
 }
 func (b *board) createPlan(name string, stages []stageInput, now time.Time, projectID, hook, event string, roles []string) (string, error) {
-	if !validStages(stages, b.keys) {
+	if !validStages(stages, b.destinations()) {
 		return "", errors.New("invalid stage or dependencies")
 	}
 	if projectID != "" && !slices.ContainsFunc(b.projects, func(p project) bool { return p.ID == projectID && !p.Archived }) {
@@ -299,7 +299,7 @@ func (b *board) reviewBase(c Command) string {
 // Call under the board lock. Version is the task count the operator reviewed.
 func (b *board) extend(q taskRequest, now time.Time) error {
 	invalid := errors.New("workflow changed or cannot be extended")
-	if q.Version < 2 || q.Version >= 12 || b.keys[q.To] == "" || !validInstruction(q.Description) || len(b.tasks) >= 250 {
+	if q.Version < 2 || q.Version >= 12 || b.destinations()[q.To] == "" || !validInstruction(q.Description) || len(b.tasks) >= 250 {
 		return invalid
 	}
 	last, count := -1, 0

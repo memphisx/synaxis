@@ -339,7 +339,9 @@ const valid = computed(
         @click="duplicate"
       />
     </div>
-    <p v-if="!clients.length">Register MCP clients to create workflows.</p>
+    <p v-if="!clients.length">
+      Pair a machine in Clients or register an MCP client to create workflows.
+    </p>
     <div v-if="editing" class="editor">
       <q-input
         outlined

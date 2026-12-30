@@ -113,6 +113,14 @@ func openBoard(dir string, keys map[string]string) (*board, error) {
 	return b, json.Unmarshal(data, &b.tasks)
 }
 
+// A dashboard operator can dispatch work to a paired client without giving
+// that machine a separate MCP identity or permission to query other clients.
+func (b *board) destinations() map[string]string {
+	if b.history == nil {
+		return b.keys
+	}
+	return b.history.pairs.names(b.keys)
+}
 func (b *board) register(mux *http.ServeMux, admin string) {
 	mux.HandleFunc("POST /tasks", func(w http.ResponseWriter, r *http.Request) {
 		b.handle(w, r, "", admin)
@@ -154,16 +162,29 @@ func (b *board) handle(w http.ResponseWriter, r *http.Request, actor, key string
 	defer b.Unlock()
 	w.Header().Set("Content-Type", "application/json")
 	if q.Action == "list" {
-		if actor == "" && q.Revision == b.revision {
+		targets := b.keys
+		revision := b.revision
+		if actor == "" {
+			targets = b.destinations()
+			if len(targets) != len(b.keys) {
+				names := make([]string, 0, len(targets))
+				for name := range targets {
+					names = append(names, name)
+				}
+				sort.Strings(names)
+				revision += "-" + pairDigest(strings.Join(names, ","))
+			}
+		}
+		if actor == "" && q.Revision == revision {
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
 		out := taskList{Clients: []string{}, Tasks: []task{}}
 		if actor == "" {
-			out.Revision = b.revision
+			out.Revision = revision
 			out.Projects = b.projects
 		}
-		for client := range b.keys {
+		for client := range targets {
 			if client != actor {
 				out.Clients = append(out.Clients, client)
 			}
@@ -262,7 +283,7 @@ func (b *board) handle(w http.ResponseWriter, r *http.Request, actor, key string
 			return
 		}
 		s := q.Schedule
-		if s == nil || s.RetryRateLimit && s.MaxDelayMinutes <= 5 || s.MaxCPU < 0 || s.MaxCPU > 100 || s.MinAvailableMiB < 0 || s.MinAvailableMiB > 16777216 || s.Priority < -1 || s.Priority > 1 || s.MaxDelayMinutes < 0 || s.MaxDelayMinutes > maxRunMinutes || !s.At.After(now) || b.keys[q.To] == "" || !validInstruction(q.Description) || binaries[s.Tool] == "" || s.Tool == "Shell" || !valid.MatchString(s.Profile) || s.TimeoutMinutes < 0 || s.TimeoutMinutes > maxRunMinutes {
+		if s == nil || s.RetryRateLimit && s.MaxDelayMinutes <= 5 || s.MaxCPU < 0 || s.MaxCPU > 100 || s.MinAvailableMiB < 0 || s.MinAvailableMiB > 16777216 || s.Priority < -1 || s.Priority > 1 || s.MaxDelayMinutes < 0 || s.MaxDelayMinutes > maxRunMinutes || !s.At.After(now) || b.destinations()[q.To] == "" || !validInstruction(q.Description) || binaries[s.Tool] == "" || s.Tool == "Shell" || !valid.MatchString(s.Profile) || s.TimeoutMinutes < 0 || s.TimeoutMinutes > maxRunMinutes {
 			http.Error(w, "Invalid task or scheduled time", 400)
 			return
 		}
@@ -316,7 +337,7 @@ func (b *board) handle(w http.ResponseWriter, r *http.Request, actor, key string
 			}
 			status = "question"
 		} else {
-			if b.keys[q.To] == "" || actor == q.To {
+			if (actor != "" && b.keys[q.To] == "") || b.destinations()[q.To] == "" || actor == q.To {
 				w.WriteHeader(400)
 				return
 			}
@@ -354,7 +375,7 @@ func (b *board) handle(w http.ResponseWriter, r *http.Request, actor, key string
 			return
 		}
 		switch {
-		case actor == "" && q.Action == "approve" && t.Status == "pending" && b.keys[t.To] != "":
+		case actor == "" && q.Action == "approve" && t.Status == "pending" && b.destinations()[t.To] != "":
 			if t.Workflow != nil && q.Description != "" {
 				if !validInstruction(q.Description) {
 					w.WriteHeader(400)
@@ -452,7 +473,7 @@ func (b *board) reserve(c *Command) error {
 	defer b.Unlock()
 	rows := slices.Clone(b.tasks)
 	for i, t := range rows {
-		if t.held() || t.ID != c.TaskID || t.To != c.Node || t.Status != "ready" || b.keys[t.To] == "" {
+		if t.held() || t.ID != c.TaskID || t.To != c.Node || t.Status != "ready" || b.destinations()[t.To] == "" {
 			continue
 		}
 		if b.budgetReached(t) {

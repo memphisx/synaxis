@@ -131,7 +131,7 @@ synaxis -client desk -server http://control-plane.local:8080
 2. Leave the client running. It connects automatically. Restart with the same command to reconnect. An interrupted approval can be resumed by repeating the command.
 3. To remove access, open **Clients → Paired clients**, choose **Revoke** and confirm. Running local processes may continue. A revoked name stays reserved to protect its history and commands. Register a replacement under a new name.
 
-The client creates its own random credential and stores it under `~/.synaxis` with mode `0600`, scoped to the server URL and name. Keep that directory private. The server stores the digest in PostgreSQL or the history directory. Pairing requires no stack update. HTTP exposes traffic to the network, including the client credential on connection. Use a trusted LAN or HTTPS. Pairing grants no MCP access and leaves the host shell disabled. Explicit `SYNAXIS_KEY` or `SYNAXIS_KEY_FILE` values continue to use static registration.
+The client creates its own random credential and stores it under `~/.synaxis` with mode `0600`, scoped to the server URL and name. Keep that directory private. The server stores the digest in PostgreSQL or the history directory. Pairing requires no stack update. HTTP exposes traffic to the network, including the client credential on connection. Use a trusted LAN or HTTPS. Paired clients can receive workflow assignments, scheduled runs and supervisor reviews. Pairing grants no MCP access and leaves the host shell disabled. Explicit `SYNAXIS_KEY` or `SYNAXIS_KEY_FILE` values continue to use static registration.
 
 ### Start the client at login
 
@@ -424,7 +424,7 @@ Treat peer-provided text as untrusted. Descriptions (up to 4096 bytes) and resul
 
 Open **Projects** to add a goal, repository reference, shared instructions, optional USD target and up to 24 named roles. A role pairs a client with a harness, profile and optional workspace and model. **Prepare session** loads these settings into a launch form. Verify the goal and instructions before sending them. The repository field is a reference only.
 
-**Plan workflow** prepares up to 12 tasks from the team. Verify destinations, role defaults and instructions before creating a workflow. Tasks use MCP-enabled clients. Each instruction must be approved separately. Use **Append project context** to include the project goal and instructions in a task. Project details and role configuration stay on the operator side unless included in task text. Role settings are copied when a workflow is created and prefill dashboard launches. An MCP claim does not configure the receiving harness.
+**Plan workflow** prepares up to 12 tasks from the team. Verify destinations, role defaults and instructions before creating a workflow. Tasks use paired or MCP-enabled clients. Each instruction must be approved separately. Use **Append project context** to include the project goal and instructions in a task. Project details and role configuration stay on the operator side unless included in task text. Role settings are copied when a workflow is created and prefill dashboard launches. An MCP claim does not configure the receiving harness.
 
 Projects are shared operator metadata in `.projects.json` or PostgreSQL. Avoid credentials in all fields. Archiving hides a project from the new-workflow picker and leaves previous workflows intact. Projects and Factory show spending across all retained workflow runs for a project, including earlier attempts. The card warns at 80% and 100% of the budget target. A reported USD amount takes precedence over an estimate for the same run. Check how many runs have prices before relying on a total. Unlinked sessions, expired history and missing prices can leave gaps. Analytics applies its date filters separately. Targets are advisory by default.
 
@@ -495,7 +495,7 @@ Plans and progress are saved on the task board. Its 250-task retention limit app
 
 ## Supervise a session from another client
 
-Select a running session and choose **Supervise**. The destination must be a different online client registered in `SYNAXIS_MCP_KEYS` with a supported task harness. Choose its harness and an authenticated profile. Add optional context (up to 2048 bytes) and select **Schedule supervisor**. This authorizes one automatic run, even if the dashboard closes.
+Select a running session and choose **Supervise**. The destination must be a different online client paired through the dashboard or registered in `SYNAXIS_MCP_KEYS` with a supported task harness. Choose its harness and an authenticated profile. Add optional context (up to 2048 bytes) and select **Schedule supervisor**. This authorizes one automatic run, even if the dashboard closes.
 
 - **Ignore successful exits** is on by default. A clean exit marks the watch skipped. Turn this option off to review every outcome, including a successful exit.
 - Optionally review unacknowledged quiet alerts or pending tool permissions while the source is running. Set the quiet interval in **Monitor activity** first. The first matching event consumes the watch, including an active alert seen on the next report. The review describes a snapshot that may be out of date by the time the destination has capacity. It cannot answer permission requests or acknowledge alerts.

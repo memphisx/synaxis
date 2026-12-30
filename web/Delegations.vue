@@ -757,8 +757,8 @@ async function change(Action, ID, SessionID) {
         The source session is no longer online and running.
       </p>
       <p v-else-if="!candidates.length">
-        Connect a different MCP-enabled client with a supported harness to run a
-        supervisor.
+        Connect a different paired or MCP-enabled client with a supported
+        harness to run a supervisor.
       </p>
       <template v-else>
         <div class="assign">
@@ -899,8 +899,9 @@ async function change(Action, ID, SessionID) {
       />
     </form>
     <p v-if="page === 'Delegations' && !scheduling">
-      Approved tasks appear in the destination’s MCP inbox. Cancelling a task
-      does not stop running processes.
+      Start approved tasks from the dashboard. Clients with MCP access can also
+      claim them from their inbox. Cancelling a task leaves running processes
+      active.
     </p>
     <div class="task-list">
       <p

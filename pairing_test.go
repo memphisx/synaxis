@@ -114,3 +114,44 @@ func TestPairingOwnerOnly(t *testing.T) {
 	deny, _ := json.Marshal(pairInput{Action: "reject", Name: "Mac", ID: items[0].ID})
 	check("POST", "/auth/pairings", string(deny), admin, 200)
 }
+
+func TestPairedDestinations(t *testing.T) {
+	p, _ := newPairs(nil, "", nil)
+	now := time.Now()
+	rows, _ := p.change(t.Context(), pairInput{Action: "request", Name: "lab", Digest: pairDigest(strings.Repeat("f", 64))}, now)
+	b := &board{revision: "initial", history: &history{pairs: p}, keys: map[string]string{"desk": strings.Repeat("a", 32)}}
+	list := func(actor string, rev string) (int, taskList) {
+		key := strings.Repeat("a", 32)
+		r := httptest.NewRequest("POST", "/tasks", strings.NewReader(`{"Action":"list","Revision":"`+rev+`"}`))
+		r.Header.Set("Authorization", "Bearer "+key)
+		w := httptest.NewRecorder()
+		b.handle(w, r, actor, key)
+		var result taskList
+		if w.Code == 200 {
+			if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return w.Code, result
+	}
+	if code, _ := list("", "initial"); code != 204 {
+		t.Fatal("pending machine exposed")
+	}
+	action := pairInput{Action: "approve", Name: "lab", ID: rows[0].ID}
+	p.change(t.Context(), action, now)
+	code, data := list("", "initial")
+	if code != 200 || strings.Join(data.Clients, ",") != "desk,lab" || b.keys["lab"] != "" {
+		t.Fatal("owner destinations", data)
+	}
+	if _, mcp := list("desk", ""); len(mcp.Clients) != 0 {
+		t.Fatal("MCP scope changed")
+	}
+	if !validStages([]stageInput{{Number: 1, To: "lab", Description: "Build"}, {Number: 2, To: "desk", Description: "Review"}}, b.destinations()) {
+		t.Fatal("paired workflow target")
+	}
+	action.Action = "revoke"
+	p.change(t.Context(), action, now)
+	if code, updated := list("", data.Revision); code != 200 || len(updated.Clients) != 1 {
+		t.Fatal("stale list")
+	}
+}
