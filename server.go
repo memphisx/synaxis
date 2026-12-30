@@ -67,6 +67,7 @@ type Session struct {
 	Offset                    int64
 }
 type machineInfo struct {
+	Archived map[string][]string `json:",omitempty"`
 	OS, Arch string
 	CPUs     int
 	Profiles map[string][]string
@@ -90,7 +91,10 @@ type workspacePage struct {
 	Dirs                           []workspaceEntry
 	Partial                        bool
 }
+type profileResult struct{ Request, Error string }
 type Node struct {
+	CanEditProfiles bool                    `json:",omitempty"`
+	ProfileResult   *profileResult          `json:",omitempty"`
 	CanBrowse       bool                    `json:",omitempty"`
 	Workspace       *workspacePage          `json:",omitempty"`
 	HermesStream    bool                    `json:",omitempty"`
@@ -121,7 +125,22 @@ func (s *Session) followUp(c Command) (Command, bool) {
 	return Command{Action: "start", Node: c.Node, ID: c.ID, Parent: s.ID, Input: c.Input, Tool: s.Tool, Profile: s.Profile, WorkDir: s.WorkDir, Limits: s.Limits, OneShot: s.OneShot}, true
 }
 
+func (c Command) validProfileEdit() bool {
+	if c.Tool == "Shell" || binaries[c.Tool] == "" || !valid.MatchString(c.Profile) || !valid.MatchString(c.ID) {
+		return false
+	}
+	switch c.Operation {
+	case "create", "archive", "restore":
+		return c.NewName == ""
+	case "rename":
+		return valid.MatchString(c.NewName) && !strings.EqualFold(c.Profile, c.NewName)
+	}
+	return false
+}
+
 type Command struct {
+	Operation                              string `json:",omitempty"`
+	NewName                                string `json:",omitempty"`
 	Parent                                 string `json:",omitempty"`
 	Adjustment                             adjustment
 	OneShot                                *runOptions `json:",omitempty"`
@@ -467,6 +486,12 @@ func hubWithBoard(admin string, keys map[string]string, h *history, b *board) ht
 				return
 			}
 			c = Command{Node: c.Node, Action: c.Action, ID: c.ID, WorkDir: c.WorkDir}
+		case "edit-profile":
+			if !p.CanEditProfiles || !c.validProfileEdit() || !slices.Contains(p.Tools, c.Tool) {
+				w.WriteHeader(400)
+				return
+			}
+			c = Command{Node: c.Node, Action: c.Action, ID: c.ID, Operation: c.Operation, Profile: c.Profile, Tool: c.Tool, NewName: c.NewName}
 		case "check-profile":
 			if !p.CanCheckProfile || (c.Tool != "Codex" && c.Tool != "Claude Code") || !valid.MatchString(c.Profile) || p.Machine == nil || !slices.Contains(p.Machine.Profiles[c.Tool], c.Profile) || p.Check != nil && p.Check.State == "checking" {
 				http.Error(w, "Profile unavailable or status check in progress", 409)

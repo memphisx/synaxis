@@ -163,6 +163,10 @@ Choose a profile under a tool to prepare a session, then review its limits and p
 
 Each session gets HOME, CODEX_HOME, CLAUDE_CONFIG_DIR and HERMES_HOME pointing at `~/.synaxis/profiles/<tool>/<profile>` on that client, with private XDG paths and a minimal environment. This separates file locations only. OS keychains, project configuration and filesystem permissions can still be shared. Verify each provider's login behavior before using real accounts. No credentials are imported from existing profiles. Login prompts and any secrets printed by a CLI are visible to the control plane.
 
+In **Profiles**, create an empty directory, rename an existing profile or archive and restore it. The client refuses to replace existing destinations or move profiles used by running Synaxis sessions. Close any separate CLI instances first. Moving a profile invalidates existing chat continuations. Scheduled work and historical records keep their original names. Update scheduled jobs before renaming a profile to prevent a new empty profile being created under its old name.
+
+An archive stays on the same machine under `.archived-NAME` with its contents intact. Launches and local setup using that name fail until restored. Archiving does not revoke provider access or remove files. Review any provider-specific paths after a rename.
+
 ### Local profile setup
 
 Open **Profiles**, select a client and harness, then choose or enter a profile name. Run the displayed command directly in a local terminal on the client machine, as the user who runs the client. Use the updated full Synaxis binary. The control-plane image does not include the helper.

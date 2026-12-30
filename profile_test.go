@@ -68,3 +68,47 @@ func TestProfileProbe(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestProfileLifecycle(t *testing.T) {
+	a := agent{root: t.TempDir(), tools: []string{"Codex"}}
+	edit := func(action, profile, dest string, ok bool) {
+		t.Helper()
+		err := a.editProfile(Command{Action: "edit-profile", Operation: action, ID: "request", Tool: "Codex", Profile: profile, NewName: dest})
+		if (err == "") != ok {
+			t.Fatalf("%s %s to %s: %s", action, profile, dest, err)
+		}
+	}
+	edit("create", "../work", "", false)
+	edit("create", "work", "", true)
+	edit("create", "other", "", true)
+	edit("rename", "work", "other", false)
+	job := &Session{Profile: "work", Tool: "Codex", Status: "running"}
+	a.jobs = []*proc{{Session: job}}
+	edit("archive", "work", "", false)
+	edit("rename", "work", "new", false)
+	job.Status = "exited"
+	job.CanContinue = true
+	edit("rename", "work", "new", true)
+	if job.CanContinue {
+		t.Fatal("stale profile continuation")
+	}
+	edit("archive", "new", "", true)
+	edit("create", "new", "", false)
+	if _, err := ensureProfile(a.root, "Codex", "new"); err == nil {
+		t.Fatal("recreated archived profile")
+	}
+	if !slices.Equal(a.machineInfo().Archived["Codex"], []string{"new"}) {
+		t.Fatal("archive missing")
+	}
+	edit("restore", "new", "", true)
+	if _, err := ensureProfile(a.root, "Codex", "new"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(t.TempDir(), filepath.Join(a.root, "Codex", "linked")); err != nil {
+		t.Fatal(err)
+	}
+	edit("archive", "linked", "", false)
+	if _, err := ensureProfile(a.root, "Codex", "linked"); err == nil {
+		t.Fatal("followed symlink")
+	}
+}

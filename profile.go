@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -51,20 +52,16 @@ func profileCommand(root, action, tool, profile string) (*exec.Cmd, error) {
 	if cmd.Err != nil {
 		return nil, cmd.Err
 	}
-	dir := root
-	for _, part := range []string{tool, profile} {
-		dir = filepath.Join(dir, part)
-		if action == "setup" {
-			if err := os.MkdirAll(dir, 0700); err != nil {
-				return nil, err
-			}
-		}
-		info, err := os.Lstat(dir)
-		if err != nil {
+	dir := filepath.Join(root, tool, profile)
+	if action == "setup" {
+		if _, err := ensureProfile(root, tool, profile); err != nil {
 			return nil, err
 		}
-		if !info.IsDir() {
-			return nil, fmt.Errorf("expected a profile directory at %s", dir)
+	} else {
+		for _, part := range []string{root, filepath.Join(root, tool), dir} {
+			if info, err := os.Lstat(part); err != nil || !info.IsDir() {
+				return nil, fmt.Errorf("profile directory unavailable")
+			}
 		}
 	}
 	cmd.Dir = dir
@@ -108,4 +105,104 @@ func (a *agent) checkProfile(c Command) {
 		a.Unlock()
 		a.notify()
 	}()
+}
+
+const archivedPrefix = ".archived-"
+
+func toolHome(root, tool string) (string, error) {
+	if binaries[tool] == "" {
+		return "", fmt.Errorf("unknown tool")
+	}
+	dir := filepath.Join(root, tool)
+	for _, part := range []string{root, dir} {
+		if err := os.MkdirAll(part, 0700); err != nil {
+			return "", err
+		}
+		if info, err := os.Lstat(part); err != nil || !info.IsDir() {
+			return "", fmt.Errorf("invalid profile root")
+		}
+	}
+	return dir, nil
+}
+
+func ensureProfile(root, tool, name string) (string, error) {
+	if !valid.MatchString(name) {
+		return "", fmt.Errorf("invalid profile name")
+	}
+	dir, err := toolHome(root, tool)
+	if err != nil {
+		return "", err
+	}
+	if _, err := os.Lstat(filepath.Join(dir, archivedPrefix+name)); !os.IsNotExist(err) {
+		return "", fmt.Errorf("profile archived or inaccessible")
+	}
+	path := filepath.Join(dir, name)
+	if err := os.Mkdir(path, 0700); err != nil && !os.IsExist(err) {
+		return "", err
+	}
+	if info, err := os.Lstat(path); err != nil || !info.IsDir() {
+		return "", fmt.Errorf("invalid profile directory")
+	}
+	return path, nil
+}
+
+// Called with the agent lock held. Only move whole directories on this host.
+func (a *agent) editProfile(c Command) string {
+	if !c.validProfileEdit() || !slices.Contains(a.tools, c.Tool) {
+		return "Invalid profile request"
+	}
+	if a.check != nil && a.check.State == "checking" {
+		return "Wait for sign-in checks to finish"
+	}
+	affected := func(p *proc) bool {
+		return p.Tool == c.Tool && (strings.EqualFold(p.Profile, c.Profile) || strings.EqualFold(p.Profile, c.NewName))
+	}
+	for _, p := range a.jobs {
+		if affected(p) && p.Status == "running" {
+			return "Stop active sessions first"
+		}
+	}
+	dir, err := toolHome(a.root, c.Tool)
+	if err != nil {
+		return "Profile storage unavailable"
+	}
+	from, to := c.Profile, c.NewName
+	switch c.Operation {
+	case "archive":
+		to = archivedPrefix + from
+	case "restore":
+		to = from
+		from = archivedPrefix + from
+	case "create":
+		to = from
+	}
+	if c.Operation == "create" || c.Operation == "rename" {
+		if _, err := os.Lstat(filepath.Join(dir, archivedPrefix+to)); !os.IsNotExist(err) {
+			return "Destination name is archived or unavailable"
+		}
+	}
+	if c.Operation == "create" {
+		if err := os.Mkdir(filepath.Join(dir, to), 0700); err != nil {
+			return "Cannot create profile. Check the name and permissions."
+		}
+	} else {
+		if info, err := os.Lstat(filepath.Join(dir, from)); err != nil || !info.IsDir() {
+			return "Source profile unavailable"
+		}
+		d, err := os.Open(dir)
+		if err != nil {
+			return "Profile storage unavailable"
+		}
+		defer d.Close()
+		if moveProfile(int(d.Fd()), from, to) != nil {
+			return "Cannot move profile. Check destination name and permissions."
+		}
+	}
+	for _, p := range a.jobs {
+		if affected(p) {
+			p.CanContinue = false
+		}
+	}
+	a.check = nil
+	return ""
 }

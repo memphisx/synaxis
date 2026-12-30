@@ -32,6 +32,7 @@ type proc struct {
 	input chan string
 }
 type agent struct {
+	profileResult   *profileResult
 	workspaceRoot   string
 	listing         bool
 	workspace       *workspacePage
@@ -64,6 +65,10 @@ func (p *proc) kill() {
 func (a *agent) apply(c Command) {
 	a.Lock()
 	defer a.Unlock()
+	if c.Action == "edit-profile" {
+		a.profileResult = &profileResult{Request: c.ID, Error: a.editProfile(c)}
+		return
+	}
 	if c.Action == "browse" {
 		a.browse(c)
 		return
@@ -151,8 +156,8 @@ func (a *agent) apply(c Command) {
 		}
 	}
 	p.WorkDir = c.WorkDir
-	dir := filepath.Join(a.root, c.Tool, c.Profile)
-	if err := os.MkdirAll(dir, 0700); err != nil {
+	dir, err := ensureProfile(a.root, c.Tool, c.Profile)
+	if err != nil {
 		p.Output = []byte(err.Error())
 		return
 	}
@@ -349,7 +354,7 @@ func (a *agent) sample() {
 
 // Only enumerate direct profile directories. Never inspect their contents.
 func (a *agent) machineInfo() *machineInfo {
-	info := &machineInfo{OS: runtime.GOOS, Arch: runtime.GOARCH, CPUs: runtime.NumCPU(), Profiles: make(map[string][]string)}
+	info := &machineInfo{Archived: map[string][]string{}, OS: runtime.GOOS, Arch: runtime.GOARCH, CPUs: runtime.NumCPU(), Profiles: make(map[string][]string)}
 	for _, tool := range a.tools {
 		dir := filepath.Join(a.root, tool)
 		stat, err := os.Lstat(dir)
@@ -366,6 +371,9 @@ func (a *agent) machineInfo() *machineInfo {
 		}
 		names := []string{}
 		for _, entry := range entries {
+			if name, ok := strings.CutPrefix(entry.Name(), archivedPrefix); ok && entry.IsDir() && valid.MatchString(name) && len(info.Archived[tool]) < 64 {
+				info.Archived[tool] = append(info.Archived[tool], name)
+			}
 			if entry.IsDir() && valid.MatchString(entry.Name()) {
 				names = append(names, entry.Name())
 				if len(names) == 64 {
@@ -426,7 +434,7 @@ func worker(name, server, key string, shell bool) {
 			taskTools = append(taskTools, tool)
 		}
 	}
-	rep := Report{Node: Node{CanBrowse: a.workspaceRoot != "", HermesStream: a.hermes.stream, CanCheckProfile: true, CanAdjust: true, CanRunOnce: true, CanSetWorkDir: true, Name: name, Tools: a.tools, TaskTools: taskTools, LimitMode: a.mode}, Instance: rand.Text()}
+	rep := Report{Node: Node{CanEditProfiles: true, CanBrowse: a.workspaceRoot != "", HermesStream: a.hermes.stream, CanCheckProfile: true, CanAdjust: true, CanRunOnce: true, CanSetWorkDir: true, Name: name, Tools: a.tools, TaskTools: taskTools, LimitMode: a.mode}, Instance: rand.Text()}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	go a.monitor(ctx)
@@ -501,6 +509,7 @@ func (a *agent) stream(ctx context.Context, url, key string, rep *Report) error 
 		a.Lock()
 		n := rep.Node
 		n.Host = a.host
+		n.ProfileResult = a.profileResult
 		n.Workspace = a.workspace
 		n.Check = a.check
 		for _, p := range a.jobs {
@@ -524,7 +533,7 @@ func (a *agent) stream(ctx context.Context, url, key string, rep *Report) error 
 			for _, cmd := range commands {
 				if cmd.Seq > rep.Ack {
 					a.apply(cmd)
-					if cmd.Action == "start" {
+					if cmd.Action == "start" || cmd.Action == "edit-profile" {
 						refreshAt = time.Time{}
 					}
 					rep.Ack = cmd.Seq

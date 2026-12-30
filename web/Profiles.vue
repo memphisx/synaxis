@@ -1,5 +1,6 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
+import ProfileActions from './ProfileActions.vue'
 import { Notify } from 'quasar'
 const props = defineProps({ api: Function, nodes: Object, connected: Boolean })
 defineEmits(['open'])
@@ -16,6 +17,10 @@ const tools = computed(() =>
 const tool = ref(tools.value[0])
 const profile = ref('default')
 const names = computed(() => node.value?.Machine?.Profiles?.[tool.value])
+const archives = computed(
+  () => node.value?.Machine?.Archived?.[tool.value] || [],
+)
+const archived = computed(() => archives.value.includes(profile.value))
 const check = computed(() => {
   const state = node.value?.Check
   return state?.Tool === tool.value && state?.Profile === profile.value
@@ -106,6 +111,19 @@ watch(tool, () => {
               {{ name }}
             </button>
           </div>
+          <template v-if="archives.length">
+            <small>ARCHIVED</small>
+            <div class="choices">
+              <button
+                v-for="name in archives"
+                :key="name"
+                :aria-pressed="profile === name"
+                @click="profile = name"
+              >
+                {{ name }}
+              </button>
+            </div>
+          </template>
           <q-input
             dense
             outlined
@@ -119,80 +137,97 @@ watch(tool, () => {
         </template>
       </section>
       <section v-if="tool && valid">
-        <small>{{ known ? 'EXISTING DIRECTORY' : 'PROFILE SETUP' }}</small>
+        <small>{{
+          archived ? 'ARCHIVED' : known ? 'EXISTING DIRECTORY' : 'PROFILE SETUP'
+        }}</small>
         <h2>{{ tool }} · {{ profile }}</h2>
         <p v-if="!connected || !node?.Online">
           Client offline. Profile information may be out of date.
         </p>
+        <p v-else-if="archived">Restore this profile to use it again.</p>
         <p v-else-if="known">
           This directory exists on {{ client }}. Sign-in status is checked
           locally.
         </p>
         <p v-else>Setup creates the directory on {{ client }} if needed.</p>
-        <div
-          v-if="known && node.CanCheckProfile && tool !== 'Hermes'"
-          class="check"
-        >
-          <q-btn
-            flat
-            color="primary"
-            no-caps
-            label="Check sign-in"
-            :loading="waiting || check?.State === 'checking'"
-            :disable="
-              !connected || !node.Online || node.Check?.State === 'checking'
-            "
-            @click="checkStatus"
-          />
-          <span v-if="check" role="status"
-            >{{
-              {
-                checking: 'Checking…',
-                confirmed: 'CLI confirmed sign-in',
-                unconfirmed: 'Sign-in unconfirmed',
-                unavailable: 'Check unavailable',
-              }[check.State]
-            }}
-            · {{ new Date(check.At).toLocaleString() }}</span
-          >
-        </div>
-        <q-btn
-          color="primary"
-          no-caps
-          label="Prepare session"
-          :disable="!connected || !node?.Online"
-          @click="$emit('open', client, null, { tool, profile })"
+        <ProfileActions
+          v-if="connected && node?.Online && node.CanEditProfiles"
+          :key="JSON.stringify([client, tool, profile])"
+          :api="api"
+          :node="node"
+          :profile="profile"
+          :tool="tool"
+          :known="!!known"
+          :archived="archived"
+          :busy="!!sessions.length || node.Check?.State === 'checking'"
+          @select="profile = $event"
         />
-        <div
-          v-if="connected && node?.Online && sessions.length"
-          class="choices"
-        >
+        <template v-if="!archived">
+          <div
+            v-if="known && node.CanCheckProfile && tool !== 'Hermes'"
+            class="check"
+          >
+            <q-btn
+              flat
+              color="primary"
+              no-caps
+              label="Check sign-in"
+              :loading="waiting || check?.State === 'checking'"
+              :disable="
+                !connected || !node.Online || node.Check?.State === 'checking'
+              "
+              @click="checkStatus"
+            />
+            <span v-if="check" role="status"
+              >{{
+                {
+                  checking: 'Checking…',
+                  confirmed: 'CLI confirmed sign-in',
+                  unconfirmed: 'Sign-in unconfirmed',
+                  unavailable: 'Check unavailable',
+                }[check.State]
+              }}
+              · {{ new Date(check.At).toLocaleString() }}</span
+            >
+          </div>
           <q-btn
-            v-for="s in sessions"
-            :key="s.ID"
-            flat
             color="primary"
             no-caps
-            :label="'Open session · ' + s.ID.slice(-8)"
-            @click="$emit('open', client, s.ID)"
+            label="Prepare session"
+            :disable="!connected || !node?.Online"
+            @click="$emit('open', client, null, { tool, profile })"
           />
-        </div>
-        <hr />
-        <h2>
-          {{ tool === 'Hermes' ? 'Configure provider' : 'Sign in' }} on
-          {{ client }}
-        </h2>
-        <p>
-          Run this in a local terminal as the user running the client. Complete
-          any prompts there. Keep sign-in codes out of Synaxis chat and terminal
-          sessions.
-        </p>
-        <code>./synaxis -profile setup {{ args }} {{ profile }}</code>
-        <template v-if="tool !== 'Hermes'">
-          <p>Check sign-in status locally</p>
-          <code>./synaxis -profile status {{ args }} {{ profile }}</code>
+          <div
+            v-if="connected && node?.Online && sessions.length"
+            class="choices"
+          >
+            <q-btn
+              v-for="s in sessions"
+              :key="s.ID"
+              flat
+              color="primary"
+              no-caps
+              :label="'Open session · ' + s.ID.slice(-8)"
+              @click="$emit('open', client, s.ID)"
+            />
+          </div>
+          <hr />
+          <h2>
+            {{ tool === 'Hermes' ? 'Configure provider' : 'Sign in' }} on
+            {{ client }}
+          </h2>
+          <p>
+            Run this in a local terminal as the user running the client.
+            Complete any prompts there. Keep sign-in codes out of Synaxis chat
+            and terminal sessions.
+          </p>
+          <code>./synaxis -profile setup {{ args }} {{ profile }}</code>
+          <template v-if="tool !== 'Hermes'">
+            <p>Check sign-in status locally</p>
+            <code>./synaxis -profile status {{ args }} {{ profile }}</code>
+          </template>
+          <p>Directory names refresh automatically within about 15 seconds.</p>
         </template>
-        <p>Directory names refresh automatically within about 15 seconds.</p>
       </section>
     </template>
   </div>

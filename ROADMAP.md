@@ -33,7 +33,8 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [ ] Provider approval cards for commands, file changes, choices and text questions. Add history, notifications and policies. Preserve interactive fallback.
 
 ### Profiles and workspaces
-- [ ] Create, rename, archive and remove profiles. Add defaults, descriptions, colours, configuration, model preferences, environment, MCP settings and limits.
+- [x] Create, rename, archive and restore client-local profiles.
+- [ ] Permanent profile removal, defaults, descriptions, colours, configuration, model preferences, environment, MCP settings and limits.
 - [ ] Guided local authentication, status and expiry warnings across supported providers.
 - [x] Opt-in directory browsing, Git project markers and per-client browser bookmarks.
 - [ ] Recent projects, instructions, profile bindings and enforced launch path restrictions.
