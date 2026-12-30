@@ -64,7 +64,7 @@ docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build -
 
 ### Publish to GitHub Container Registry
 
-[The workflow](.github/workflows/control-plane.yml) runs Go and Compose checks on pull requests. On pushes to main, version tags matching `v*`, or manual runs on those refs, it also builds a local image, smoke-tests it with Compose and publishes Linux AMD64 and ARM64 images to `ghcr.io/<owner>/<repository>`.
+[The workflow](.github/workflows/control-plane.yml) uses only [self-hosted runners](deploy/RUNNERS.md). It runs Go and Compose checks on same-repository pull requests. Fork pull requests are excluded. On pushes to main, version tags matching `v*`, or manual runs on those refs, it also builds a local image, smoke-tests it with Compose and publishes Linux AMD64 and ARM64 images to `ghcr.io/<owner>/<repository>`.
 
 - Main publishes `latest`. Version tags publish their exact name, for example `v0.1.0`. Both publish `sha-<full-commit-id>`.
 - Allow GitHub Actions to write packages in the destination repository. For an existing GHCR package, grant that repository workflow access to it.
