@@ -3,15 +3,13 @@ import { withinRoot, projectPresets } from './workspaces.js'
 import CommandPalette from './CommandPalette.vue'
 import Dictation from './Dictation.vue'
 import PromptFile from './PromptFile.vue'
-import { ref, computed, watch, nextTick } from 'vue'
+import { ref, computed, watch, nextTick, shallowRef } from 'vue'
 import { Notify } from 'quasar'
-import { Terminal } from '@xterm/xterm'
 import Settings from './Settings.vue'
 import { preferences, syncAppearance, backgroundAlert } from './preferences.js'
 import Analytics from './Analytics.vue'
 import SessionHistory from './History.vue'
 import LimitEditor from './LimitEditor.vue'
-import SessionMonitor from './SessionMonitor.vue'
 import SessionUsage from './SessionUsage.vue'
 import { recordUsage } from './resources.js'
 import PermissionCard from './PermissionCard.vue'
@@ -394,6 +392,21 @@ watch(
   },
 )
 const reload = () => location.reload()
+const runtime = shallowRef(null)
+const terminalError = ref(false)
+let loadingTerminal = false
+async function loadTerminal() {
+  if (loadingTerminal || runtime.value) return
+  loadingTerminal = true
+  terminalError.value = false
+  try {
+    runtime.value = await import('./sessionTerminal.js')
+  } catch {
+    terminalError.value = true
+  } finally {
+    loadingTerminal = false
+  }
+}
 let terminal,
   offset = 0,
   selected = '',
@@ -602,7 +615,7 @@ async function submitChat() {
     return
   }
   const multiline = text.includes('\n')
-  if (multiline && !terminal.modes.bracketedPasteMode)
+  if (multiline && !terminal?.modes.bracketedPasteMode)
     return Notify.create(
       'This session only supports single-line chat messages.',
     )
@@ -749,7 +762,7 @@ function connect() {
 }
 
 watch(
-  [job, name, id, inSessions],
+  [job, name, id, inSessions, runtime],
   () => {
     const s = job.value
     const sessionKey = s ? JSON.stringify([name.value, s.ID]) : ''
@@ -766,8 +779,12 @@ watch(
       selected = sessionKey
     }
     if (s && (inSessions.value || terminal)) {
+      if (!runtime.value) {
+        if (!terminalError.value) loadTerminal()
+        return
+      }
       if (!terminal) {
-        terminal = new Terminal({
+        terminal = new runtime.value.Terminal({
           cols: s.Columns >= 24 && s.Columns <= 240 ? s.Columns : 100,
           rows: 30,
           fontSize: 13,
@@ -1342,12 +1359,26 @@ watch(
               :online="online(node)"
               :api="api"
             />
+            <div v-if="job && !runtime" role="status">
+              <template v-if="terminalError">
+                Could not load the terminal.
+                <q-btn
+                  flat
+                  no-caps
+                  label="Retry terminal"
+                  @click="loadTerminal"
+                />
+              </template>
+              <template v-else>Loading terminal…</template>
+            </div>
             <div class="console" ref="screen" v-show="job && !chat"></div>
             <div
               class="touch-keys"
               role="group"
               aria-label="Terminal keys"
-              v-if="job?.Status === 'running' && !job.OneShot && !chat"
+              v-if="
+                runtime && job?.Status === 'running' && !job.OneShot && !chat
+              "
               :key="JSON.stringify([name, id])"
             >
               <q-btn
@@ -1392,8 +1423,9 @@ watch(
               }}
             </p>
           </div>
-          <SessionMonitor
-            v-if="split && job && inSessions"
+          <component
+            v-if="runtime && split && job && inSessions"
+            :is="runtime.SessionMonitor"
             :nodes="nodes"
             :connected="connected"
             :client="name"

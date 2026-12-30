@@ -57,6 +57,14 @@ try {
     page.getByRole('button', { name, exact: true }).click()
   await click('Connect')
   await page.locator('.fleet').getByText('Atlas').first().waitFor()
+  const terminalResources = () =>
+    page.evaluate(
+      () =>
+        performance
+          .getEntriesByType('resource')
+          .filter((entry) => /sessionTerminal-.*\.js$/.test(entry.name)).length,
+    )
+  assert.equal(await terminalResources(), 0)
   await page.getByText('Getting started', { exact: true }).click()
   await page.getByText('Prepare a profile', { exact: true }).waitFor()
   await click('Save offline summary')
@@ -181,6 +189,7 @@ try {
   await page.locator('.session-work:fullscreen .feed').waitFor()
   await click('Terminal')
   await page.locator('.session-work:fullscreen .xterm').waitFor()
+  assert.equal(await terminalResources(), 1)
   assert(await page.evaluate(() => window.recognizer.aborted))
   await click('Exit fullscreen')
   await page.locator('.session-work:fullscreen').waitFor({ state: 'hidden' })
