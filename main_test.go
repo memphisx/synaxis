@@ -43,4 +43,12 @@ func TestHub(t *testing.T) {
 	if cs := sync(4); len(cs) != 1 || cs[0].WorkDir != "/project x" {
 		t.Fatal(cs)
 	}
+
+	run := `{"Node":"lab","Action":"start","Tool":"Codex","Profile":"work","Input":"check project","OneShot":{"Effort":"medium"}}`
+	call("/api", admin, run, 400)
+	call("/sync/lab", key, `{"Instance":"one","CanRunOnce":true,"Tools":["Codex"],"TaskTools":["Codex"],"Ack":5}`, 200)
+	call("/api", admin, run, 200)
+	if cs := sync(5); len(cs) != 1 || cs[0].OneShot == nil || cs[0].Input != "check project" {
+		t.Fatal(cs)
+	}
 }

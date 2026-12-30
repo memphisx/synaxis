@@ -125,6 +125,33 @@ async function inspectTask(task, launch) {
     document.querySelector('.session-panel').scrollIntoView()
   }
 }
+const oneShot = ref(false),
+  prompt = ref(''),
+  model = ref(''),
+  effort = ref('Default')
+const canRunOnce = computed(
+  () =>
+    node.value?.CanRunOnce &&
+    node.value.TaskTools?.includes(tool.value) &&
+    tool.value !== 'Shell',
+)
+const validRun = computed(
+  () =>
+    !oneShot.value ||
+    (canRunOnce.value &&
+      (!model.value ||
+        /^[a-zA-Z0-9][a-zA-Z0-9._:/+-]{0,127}$/.test(model.value)) &&
+      (runTask.value ||
+        (prompt.value.trim() &&
+          new TextEncoder().encode(prompt.value).length <= 4096))),
+)
+function resetRun() {
+  oneShot.value = false
+  prompt.value = ''
+  model.value = ''
+  effort.value = 'Default'
+}
+watch(tool, resetRun)
 const workDir = ref('')
 const starting = ref(false)
 const validDir = computed(
@@ -249,7 +276,10 @@ function send(Action, Input = '') {
   if (
     !online(node.value) ||
     (Action === 'start' &&
-      (starting.value || !limitsValid.value || !validDir.value))
+      (starting.value ||
+        !validRun.value ||
+        !limitsValid.value ||
+        !validDir.value))
   )
     return
   if (Action === 'start') starting.value = true
@@ -269,7 +299,20 @@ function send(Action, Input = '') {
       Action === 'watch'
         ? alertState.value !== 'watching'
         : Action === 'start' && node.value.Pushover && watchNext.value,
-    Input,
+    OneShot:
+      Action === 'start' && oneShot.value
+        ? {
+            Model: model.value,
+            Effort:
+              effort.value === 'Default' || tool.value === 'Hermes'
+                ? ''
+                : effort.value,
+          }
+        : undefined,
+    Input:
+      Action === 'start' && oneShot.value && !runTask.value
+        ? prompt.value
+        : Input,
     Node: name.value,
     ID: id.value,
     Tool: tool.value,
@@ -284,6 +327,10 @@ function send(Action, Input = '') {
     ) {
       if (runTask.value?.ID === command.TaskID) runTask.value = null
       id.value = result
+      if (command.OneShot) {
+        view.value = 'Chat'
+        resetRun()
+      }
       navigate('Sessions')
       watchNext.value = false
     }
@@ -331,6 +378,7 @@ async function submitChat() {
   }
 }
 function choose(n) {
+  resetRun()
   runTask.value = null
   workDir.value = ''
   cpuLimit.value = memoryLimit.value = ''
@@ -666,6 +714,52 @@ watch(
                 @click="profile = p"
               />
             </div>
+            <q-toggle
+              v-if="canRunOnce"
+              v-model="oneShot"
+              :label="
+                runTask ? 'Use one-shot options' : 'Run one prompt and exit'
+              "
+            />
+            <template v-if="oneShot">
+              <q-input
+                v-if="!runTask"
+                outlined
+                autogrow
+                label="Prompt"
+                v-model="prompt"
+                maxlength="4096"
+                hint="Up to 4096 UTF-8 bytes. Do not include credentials."
+              />
+              <q-input
+                outlined
+                dense
+                label="Model (optional)"
+                v-model="model"
+                maxlength="128"
+                hint="Leave blank to use the harness default."
+              />
+              <q-select
+                v-if="tool !== 'Hermes'"
+                dense
+                outlined
+                label="Reasoning effort"
+                v-model="effort"
+                :options="['Default', 'low', 'medium', 'high']"
+              />
+              <div class="text-caption">
+                The client passes this prompt as a command argument. Provider
+                charges may apply.
+                {{
+                  tool === 'Hermes'
+                    ? 'Hermes returns terminal text.'
+                    : 'Chat displays structured CLI events.'
+                }}
+              </div>
+              <p v-if="!validRun" class="text-negative">
+                Check the prompt length and model identifier.
+              </p>
+            </template>
             <q-input
               v-if="node.CanSetWorkDir || workDir"
               outlined
@@ -741,6 +835,7 @@ watch(
             color="primary"
             :label="runTask ? 'Run task on ' + runTask.To : 'Start session'"
             :disable="
+              !validRun ||
               !validDir ||
               !online(node) ||
               !tools.includes(tool) ||
@@ -836,6 +931,9 @@ watch(
               v-if="chat && conversation"
               :key="JSON.stringify([name, id])"
               :tool="job.Tool"
+              :one-shot="!!job.OneShot"
+              :raw="job.Output"
+              :finished="job.Status !== 'running'"
               :output="rendered"
               :turns="conversation.turns"
               :disabled="
@@ -857,6 +955,10 @@ watch(
         </section>
         <section class="details" v-if="job">
           <h2>Session details</h2>
+          <p v-if="job.OneShot">
+            One-shot · {{ job.OneShot.Model || 'Default model' }}
+            {{ job.OneShot.Effort }}
+          </p>
           <div
             class="pair"
             v-for="[label, value] in [

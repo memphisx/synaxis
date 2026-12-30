@@ -1,7 +1,12 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, ref, watch, defineAsyncComponent } from 'vue'
 import { chatMessages } from './chat.js'
+import { runEvents } from './runEvents.js'
+const MessageText = defineAsyncComponent(() => import('./MessageText.vue'))
 const props = defineProps({
+  oneShot: Boolean,
+  raw: String,
+  finished: Boolean,
   tool: String,
   output: String,
   turns: Array,
@@ -12,7 +17,11 @@ const emit = defineEmits(['send'])
 const feed = ref()
 const following = ref(true)
 
-const messages = computed(() => chatMessages(props.turns, props.output))
+const messages = computed(() => {
+  if (props.oneShot && props.tool !== 'Hermes')
+    return runEvents(props.raw, props.tool, props.finished)
+  return chatMessages(props.turns, props.output)
+})
 function track() {
   const el = feed.value
   following.value = el.scrollHeight - el.scrollTop - el.clientHeight < 40
@@ -41,17 +50,32 @@ function enter(event) {
       tabindex="0"
       aria-label="Session output"
     >
-      <p v-if="!messages.length">Waiting for session output…</p>
+      <p v-if="!messages.length">
+        {{
+          finished
+            ? 'No readable events. Check Terminal for raw output.'
+            : 'Waiting for session output…'
+        }}
+      </p>
       <article
         v-for="(message, i) in messages"
         :key="i"
         :class="{ mine: message.mine }"
       >
-        <b v-if="!message.mine">{{ tool }} · Session output</b>
-        <div>{{ message.text }}</div>
+        <details v-if="message.detail">
+          <summary>{{ message.label }}</summary>
+          <pre>{{ message.text }}</pre>
+        </details>
+        <template v-else>
+          <b v-if="!message.mine">{{
+            message.label || tool + ' · Session output'
+          }}</b>
+          <MessageText v-if="message.label === tool" :text="message.text" />
+          <div v-else>{{ message.text }}</div>
+        </template>
       </article>
     </div>
-    <div class="composer">
+    <div class="composer" v-if="!oneShot">
       <textarea
         v-model="draft"
         rows="2"
@@ -69,7 +93,11 @@ function enter(event) {
         @click="emit('send')"
       />
     </div>
-    <div class="text-caption q-mt-sm">
+    <div v-if="oneShot" class="text-caption">
+      One-shot run · Terminal shows the raw output. Chat shows supported events
+      from the retained output window.
+    </div>
+    <div v-else class="text-caption q-mt-sm">
       Chat mirrors terminal output and may include echoed input. Use Terminal
       for interactive prompts.
     </div>
@@ -77,6 +105,15 @@ function enter(event) {
 </template>
 
 <style scoped>
+summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--hd-c-link);
+}
+pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .conversation {
   max-width: 740px;
   margin: 16px auto 0;

@@ -13,6 +13,9 @@
     "@xterm/xterm": "6.0.0",
     "@etesian-design/quasar": "0.20.1",
     "@etesian-design/tokens": "0.20.1",
-    "@etesian-design/vue": "0.20.1"
+    "@etesian-design/vue": "0.20.1",
+    "dompurify": "3.5.2",
+    "highlight.js": "11.13.0",
+    "marked": "18.4.5"
   }
 }

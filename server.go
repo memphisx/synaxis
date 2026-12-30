@@ -19,8 +19,30 @@ func validWorkspace(dir string) bool {
 	return dir == "" || (filepath.IsAbs(dir) && len(dir) <= 4096 && !strings.ContainsAny(dir, "\x00\n\r"))
 }
 
+// A nil OneShot keeps the existing interactive terminal contract.
+type runOptions struct{ Model, Effort string }
+
+var modelID = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._:/+-]{0,127}$`)
+
+func (r *runOptions) valid(tool string) bool {
+	if r == nil {
+		return true
+	}
+	if r.Model != "" && !modelID.MatchString(r.Model) {
+		return false
+	}
+	switch tool {
+	case "Codex", "Claude Code":
+		return r.Effort == "" || r.Effort == "low" || r.Effort == "medium" || r.Effort == "high"
+	case "Hermes":
+		return r.Effort == ""
+	}
+	return false
+}
+
 type Session struct {
-	WorkDir                   string `json:",omitempty"`
+	OneShot                   *runOptions `json:",omitempty"`
+	WorkDir                   string      `json:",omitempty"`
 	Limits                    Limits
 	Alert                     string `json:"-"`
 	ID, Tool, Profile, Status string
@@ -36,6 +58,7 @@ type machineInfo struct {
 }
 
 type Node struct {
+	CanRunOnce    bool                    `json:",omitempty"`
 	CanSetWorkDir bool                    `json:",omitempty"`
 	Machine       *machineInfo            `json:",omitempty"`
 	Activity      map[string]activityView `json:",omitempty"`
@@ -51,7 +74,8 @@ type Node struct {
 	Seen          time.Time
 }
 type Command struct {
-	WorkDir                                string `json:",omitempty"`
+	OneShot                                *runOptions `json:",omitempty"`
+	WorkDir                                string      `json:",omitempty"`
 	Activity                               activitySettings
 	QuietSince                             time.Time
 	Supervisor                             *supervision `json:",omitempty"`
@@ -330,6 +354,10 @@ func hubWithBoard(admin string, keys map[string]string, h *history, b *board) ht
 			w.WriteHeader(http.StatusNoContent)
 			return
 		case "start":
+			if c.OneShot != nil && (!p.CanRunOnce || !c.OneShot.valid(c.Tool) || !p.supportsTask(c.Tool) || (c.TaskID == "" && !validInstruction(c.Input))) {
+				http.Error(w, "Invalid or unsupported one-shot run", 400)
+				return
+			}
 			if !validWorkspace(c.WorkDir) || (c.WorkDir != "" && !p.CanSetWorkDir) {
 				http.Error(w, "Invalid or unsupported working directory", 400)
 				return
@@ -347,7 +375,9 @@ func hubWithBoard(admin string, keys map[string]string, h *history, b *board) ht
 				return
 			}
 			c.ID = fmt.Sprintf("%x", rand.Text()[:12])
-			c.Input = ""
+			if c.OneShot == nil || c.TaskID != "" {
+				c.Input = ""
+			}
 			if c.TaskID != "" {
 				if b == nil || !p.supportsTask(c.Tool) || b.reserve(&c) != nil {
 					http.Error(w, "Task or harness unavailable", 409)

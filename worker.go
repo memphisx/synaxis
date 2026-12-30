@@ -98,7 +98,7 @@ func (a *agent) apply(c Command) {
 	if len(a.jobs) >= 12 {
 		return
 	}
-	p := &proc{Session: &Session{Limits: c.Limits, ID: c.ID, Profile: c.Profile, Tool: c.Tool, Status: "failed"}, input: make(chan string, 128)}
+	p := &proc{Session: &Session{OneShot: c.OneShot, Limits: c.Limits, ID: c.ID, Profile: c.Profile, Tool: c.Tool, Status: "failed"}, input: make(chan string, 128)}
 	a.jobs = append(a.jobs, p)
 	if !c.Limits.validFor(a.mode) {
 		p.Output = []byte("Requested limits unavailable on this client.")
@@ -339,7 +339,7 @@ func worker(name, server, key string, shell bool) {
 			taskTools = append(taskTools, tool)
 		}
 	}
-	rep := Report{Node: Node{CanSetWorkDir: true, Name: name, Tools: a.tools, TaskTools: taskTools, LimitMode: a.mode}, Instance: rand.Text()}
+	rep := Report{Node: Node{CanRunOnce: true, CanSetWorkDir: true, Name: name, Tools: a.tools, TaskTools: taskTools, LimitMode: a.mode}, Instance: rand.Text()}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	go a.monitor(ctx)
@@ -450,23 +450,46 @@ func (a *agent) stream(ctx context.Context, url, key string, rep *Report) error 
 	}
 }
 
-// The task is one literal positional argument. Do not write peer text into a
-// terminal, where control characters could be interpreted as keystrokes.
+// Pass each prompt as a literal argument. Neither terminal keystrokes nor
+// shell interpolation are involved.
 func taskArgs(c Command) ([]string, error) {
-	if c.TaskID == "" {
+	if c.TaskID == "" && c.OneShot == nil {
 		return nil, nil
 	}
-	if !valid.MatchString(c.TaskID) || len(c.Input) > 4096 || strings.TrimSpace(c.Input) == "" || strings.ContainsRune(c.Input, 0) {
-		return nil, fmt.Errorf("invalid task")
+	if (c.TaskID != "" && !valid.MatchString(c.TaskID)) || !validInstruction(c.Input) || !c.OneShot.valid(c.Tool) {
+		return nil, fmt.Errorf("invalid run")
 	}
-	prompt := "Delegated task:\n" + c.Input
+	prompt := "Task:\n" + c.Input
+	if c.TaskID != "" {
+		prompt = "Delegated task:\n" + c.Input
+	}
+	var args []string
 	switch c.Tool {
 	case "Codex":
-		return []string{"exec", "--", prompt}, nil
+		args = []string{"exec"}
 	case "Claude Code":
-		return []string{"--print", "--", prompt}, nil
+		args = []string{"--print"}
 	case "Hermes":
-		return []string{"chat", "--oneshot", "--query", prompt}, nil
+		args = []string{"chat", "--oneshot"}
+	default:
+		return nil, fmt.Errorf("unsupported task harness")
 	}
-	return nil, fmt.Errorf("unsupported task harness")
+	if r := c.OneShot; r != nil {
+		switch c.Tool {
+		case "Codex":
+			args = append(args, "--json")
+		case "Claude Code":
+			args = append(args, "--verbose", "--output-format", "stream-json")
+		}
+		if r.Model != "" {
+			args = append(args, "--model", r.Model)
+		}
+		if r.Effort != "" {
+			args = append(args, "--effort", r.Effort)
+		}
+	}
+	if c.Tool == "Hermes" {
+		return append(args, "--query", prompt), nil
+	}
+	return append(args, "--", prompt), nil
 }

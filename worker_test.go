@@ -155,3 +155,22 @@ func TestMissingWorkingDirectory(t *testing.T) {
 		t.Fatal("expected a failed launch with a working directory error")
 	}
 }
+
+func TestOneShotOptions(t *testing.T) {
+	for _, tc := range []struct{ tool, effort, want string }{
+		{"Codex", "medium", "exec --json --model example/model --effort medium --"},
+		{"Claude Code", "high", "--print --verbose --output-format stream-json --model example/model --effort high --"},
+		{"Hermes", "", "chat --oneshot --model example/model --query"},
+	} {
+		c := Command{Tool: tc.tool, OneShot: &runOptions{Model: "example/model", Effort: tc.effort}, Input: "text with spaces"}
+		args, err := taskArgs(c)
+		if err != nil || strings.Join(args[:len(args)-1], " ") != tc.want || args[len(args)-1] != "Task:\n"+c.Input {
+			t.Fatal(args, err)
+		}
+	}
+	for _, bad := range []Command{{Tool: "Shell", OneShot: &runOptions{}, Input: "test"}, {Tool: "Hermes", OneShot: &runOptions{Effort: "high"}, Input: "test"}, {Tool: "Codex", OneShot: &runOptions{Model: "--help"}, Input: "test"}, {Tool: "Claude Code", OneShot: &runOptions{}}} {
+		if _, err := taskArgs(bad); err == nil {
+			t.Fatal("invalid options accepted")
+		}
+	}
+}
