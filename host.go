@@ -12,11 +12,14 @@ import (
 	"github.com/shirou/gopsutil/v4/cpu"
 	"github.com/shirou/gopsutil/v4/disk"
 	"github.com/shirou/gopsutil/v4/mem"
+	hostnet "github.com/shirou/gopsutil/v4/net"
 )
 
 // Sample separately from process limit enforcement, including when a filesystem
 // query is slow. Publish an immutable snapshot without mount or device names.
 func (a *agent) monitorHost(ctx context.Context, home string) {
+	var previous *hostnet.IOCountersStat
+	var sampled time.Time
 	var versions map[string]string
 	var options map[string]toolOptions
 	ticks := time.NewTicker(10 * time.Second)
@@ -33,6 +36,14 @@ func (a *agent) monitorHost(ctx context.Context, home string) {
 		if v, err := disk.UsageWithContext(ctx, home); err == nil {
 			usage.Disk = v.Total
 			usage.Free = v.Free
+		}
+		usage.Sampled = time.Now()
+		if counters, err := hostnet.IOCountersWithContext(ctx, false); err == nil && len(counters) == 1 {
+			usage.Network = networkSample(previous, counters[0], usage.Sampled.Sub(sampled))
+			previous = &counters[0]
+			sampled = usage.Sampled
+		} else {
+			previous = nil
 		}
 		a.Lock()
 		a.host = usage
@@ -84,4 +95,11 @@ func toolVersions(ctx context.Context, tools []string) map[string]string {
 		}
 	}
 	return versions
+}
+
+func networkSample(prev *hostnet.IOCountersStat, cur hostnet.IOCountersStat, elapsed time.Duration) *networkRate {
+	if prev == nil || elapsed <= 0 || cur.BytesRecv < prev.BytesRecv || cur.BytesSent < prev.BytesSent {
+		return nil
+	}
+	return &networkRate{Receive: uint64(float64(cur.BytesRecv-prev.BytesRecv) / elapsed.Seconds()), Send: uint64(float64(cur.BytesSent-prev.BytesSent) / elapsed.Seconds())}
 }

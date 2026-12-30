@@ -141,7 +141,11 @@ type toolOptions struct {
 	Models          []string `json:",omitempty"`
 	Efforts         []string `json:",omitempty"`
 }
+type networkRate struct{ Receive, Send uint64 }
 type hostUsage struct {
+	Sampled time.Time    `json:",omitzero"`
+	Network *networkRate `json:",omitempty"`
+
 	Options                       map[string]toolOptions `json:",omitempty"`
 	CPU                           *float64               `json:",omitempty"`
 	Memory, Available, Disk, Free uint64

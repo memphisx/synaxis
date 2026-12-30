@@ -1,4 +1,5 @@
 <script setup>
+import HostTrend from './HostTrend.vue'
 import ClientCapacity from './ClientCapacity.vue'
 import { computed } from 'vue'
 import { fleetSnapshot } from './fleet.js'
@@ -74,6 +75,7 @@ const clients = computed(() =>
             <progress :max="total" :value="value" :aria-label="label" />
           </template>
         </div>
+        <HostTrend :host="client.host" />
       </div>
       <div class="usage" v-if="client.online">
         <span

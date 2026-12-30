@@ -227,6 +227,10 @@ try {
   const capacitySummary = page
     .locator('summary')
     .filter({ hasText: 'Session capacity' })
+  await page.getByText(/Recent host usage/).click()
+  await page.getByText('Sample values').click()
+  await page.getByRole('columnheader', { name: 'RAM %' }).waitFor()
+  await page.getByText(/Recent host usage/).click()
   await capacitySummary.click()
   await page.getByLabel('Concurrent sessions').fill('10')
   await page.getByLabel('Sessions per profile').fill('8')
