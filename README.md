@@ -132,6 +132,8 @@ Open http://127.0.0.1:8080 and enter the operator key. Use the sidebar on deskto
 
 Open **Getting started** on Overview for client setup, profile checks and first-session guidance. It opens automatically when there are no known clients.
 
+**Review decisions** in the header opens Approvals when questions, stage decisions or online tool requests are pending. Tool permission cards show a countdown based on the browser clock. The worker enforces expiry. With background notifications enabled, tapping a tool request opens Approvals. Other notices open Inbox.
+
 **Settings** saves the theme, session view and dashboard notification preferences in this browser. You can enable Pushover by default for new manual launches when the server supports it. Existing watches stay unchanged.
 
 Overview shows running sessions across online clients and two-minute usage charts for the fleet. Quiet alerts appear first. Session memory sums the reported resident memory of those running sessions. Choose a session to inspect it, or choose a client to open its launch controls. Select a tool, name a profile and start a session. Click the terminal to type. Stop forcibly terminates the process group. Prefer exiting normally to save work. Ctrl-C stops the foreground client. Run `kill "$server_pid"` to stop the server.

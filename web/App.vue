@@ -641,7 +641,7 @@ function receive(data) {
           message: n.Name + ' · Tool permission requested',
           actions: [{ label: 'Review', handler: () => navigate('Approvals') }],
         })
-        if (preferences.tasks) backgroundAlert()
+        if (preferences.tasks) backgroundAlert('approvals')
       }
       if (
         preferences.quiet &&
@@ -838,6 +838,15 @@ watch(
           Workspace <span> / </span> <strong>{{ page }}</strong>
         </div>
         <span v-if="!connected" role="status">Reconnecting…</span>
+        <q-btn
+          v-if="connected && delegations?.decisionCount && page !== 'Approvals'"
+          color="primary"
+          no-caps
+          dense
+          flat
+          :label="'Review decisions · ' + delegations.decisionCount"
+          @click="navigate('Approvals')"
+        />
         <CommandPalette
           :nodes="nodes"
           :flows="delegations?.workflows"

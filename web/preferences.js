@@ -51,7 +51,7 @@ export async function toggleNotifications(enabled) {
     } catch {}
   }
 }
-export async function backgroundAlert() {
+export async function backgroundAlert(destination = 'inbox') {
   if (
     !preferences.background ||
     !notificationsAvailable ||
@@ -62,9 +62,12 @@ export async function backgroundAlert() {
   try {
     const registration = await navigator.serviceWorker.getRegistration()
     await registration?.showNotification('Synaxis', {
-      body: 'Open Inbox to review new activity.',
+      body:
+        destination === 'approvals'
+          ? 'Open Approvals to review a tool request.'
+          : 'Open Inbox to review new activity.',
       icon: '/icon-192.png',
-      tag: 'synaxis-inbox',
+      tag: destination === 'approvals' ? 'synaxis-approvals' : 'synaxis-inbox',
     })
   } catch {}
 }

@@ -41,14 +41,16 @@ self.addEventListener('fetch', (event) => {
   )
 })
 self.addEventListener('notificationclick', (event) => {
+  const page =
+    event.notification.tag === 'synaxis-approvals' ? 'approvals' : 'inbox'
   event.notification.close()
   event.waitUntil(
     (async () => {
       const windows = await self.clients.matchAll({ type: 'window' })
       const app = windows.find((client) => new URL(client.url).pathname === '/')
-      if (!app) return self.clients.openWindow('/#inbox')
+      if (!app) return self.clients.openWindow('/#' + page)
       await app.focus()
-      app.postMessage('inbox')
+      app.postMessage(page)
     })(),
   )
 })

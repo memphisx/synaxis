@@ -1,5 +1,5 @@
 <script setup>
-import { ref } from 'vue'
+import { ref, computed, onUnmounted } from 'vue'
 import { Notify } from 'quasar'
 const props = defineProps({
   api: Function,
@@ -8,6 +8,22 @@ const props = defineProps({
   online: Boolean,
 })
 const busy = ref(false)
+const now = ref(Date.now())
+const timer = setInterval(() => {
+  now.value = Date.now()
+}, 1000)
+onUnmounted(() => clearInterval(timer))
+const remaining = computed(() => {
+  const seconds = Math.ceil(
+    (Date.parse(props.session.Permission.Expires) - now.value) / 1000,
+  )
+  return seconds > 0
+    ? Math.floor(seconds / 60) +
+        'm ' +
+        String(seconds % 60).padStart(2, '0') +
+        's left'
+    : 'Check expiry on the client'
+})
 function visible(text) {
   return text.replace(
     /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]/g,
@@ -49,6 +65,10 @@ async function decide(Input) {
       Applies to this request only. Expires at
       {{ new Date(session.Permission.Expires).toLocaleTimeString() }}.
     </p>
+    <p v-if="!online" role="status">
+      Client offline. Waiting for a fresh request.
+    </p>
+    <p v-else>{{ remaining }}</p>
     <div class="row q-gutter-sm">
       <q-btn
         outline
@@ -81,6 +101,10 @@ h3 {
   font: 600 17px/1.5 var(--hd-font-family-base);
   margin: 8px 0;
   letter-spacing: normal;
+}
+.permission .q-btn {
+  min-height: 44px;
+  min-width: 100px;
 }
 pre {
   white-space: pre-wrap;

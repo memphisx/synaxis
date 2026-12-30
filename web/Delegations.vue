@@ -68,6 +68,11 @@ const requests = computed(() =>
     (n.Sessions || []).filter((s) => s.Permission).map((s) => ({ n, s })),
   ),
 )
+const decisionCount = computed(
+  () =>
+    tasks.value.filter(actionable).length +
+    requests.value.filter(({ n }) => n.Online).length,
+)
 const approvals = computed(() => props.page === 'Approvals')
 const decided = ref(false)
 const actionable = (t) => ['question', 'pending', 'review'].includes(t.Status)
@@ -291,6 +296,7 @@ async function showProject(id) {
 }
 defineExpose({
   configure,
+  decisionCount,
   pending,
   tasks,
   projects,

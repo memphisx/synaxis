@@ -268,13 +268,21 @@ try {
   await page.getByLabel('Prompt', { exact: true }).fill('Run tests')
   await click('Start session')
   await page.getByText('Permission requested · Bash').waitFor()
-  await click('Allow once')
-  await nav('Approvals')
+  await page.setViewportSize({ width: 375, height: 810 })
+  await click('Review decisions · 1')
+  const bashRequest = page
+    .locator('section.permission:visible')
+    .filter({ hasText: 'Permission requested · Bash' })
+  await bashRequest.getByText(/s left/).waitFor()
+  await bashRequest.getByRole('button', { name: 'Allow once' }).click()
   await page.getByRole('heading', { name: 'Approvals', exact: true }).waitFor()
   const editRequest = page.locator('section.permission').filter({
     has: page.getByRole('heading', { name: 'Permission requested · Edit' }),
   })
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= 375))
   await editRequest.getByRole('button', { name: 'Deny' }).click()
+  await editRequest.waitFor({ state: 'hidden' })
+  await page.setViewportSize({ width: 1440, height: 1000 })
   await nav('Sessions')
   await page.getByText('Decisions received', { exact: true }).waitFor()
   await page.getByRole('button', { name: 'Edit as new' }).last().click()
