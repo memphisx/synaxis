@@ -101,7 +101,8 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [ ] Project costs, spending alerts, estimates and quota visibility.
 
 ### Dashboard
-- [ ] Global search and command palette, shortcuts, layout preferences, split views, fullscreen sessions and saved dashboards.
+- [x] Workspace command palette, keyboard navigation and fullscreen sessions in supported browsers.
+- [ ] Layout preferences, split views and saved dashboards.
 - [ ] Mobile navigation, onboarding, accessible controls, contextual help and consistent loading, empty and error states.
 
 ### Mobile

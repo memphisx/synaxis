@@ -24,6 +24,13 @@ const visible = computed(() =>
         .includes(query.value.toLowerCase()),
   ),
 )
+function reveal(id) {
+  const p = props.projects.find((p) => p.ID === id)
+  if (!p) return
+  archived.value = p.Archived
+  query.value = p.Name
+}
+defineExpose({ reveal })
 function begin(p) {
   draft.value = p
     ? { ...p, Team: (p.Team || []).map((t) => ({ ...t })) }

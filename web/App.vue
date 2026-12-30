@@ -1,5 +1,6 @@
 <script setup>
 import { withinRoot, projectPresets } from './workspaces.js'
+import CommandPalette from './CommandPalette.vue'
 import PromptFile from './PromptFile.vue'
 import { ref, computed, watch, nextTick } from 'vue'
 import { Notify } from 'quasar'
@@ -39,6 +40,18 @@ watch(page, () => window.scrollTo(0, 0))
 function navigate(label) {
   page.value = label
   location.hash = label.toLowerCase().replace(' ', '-')
+}
+function jump(item) {
+  switch (item.kind) {
+    case 'Page':
+      return navigate(item.label)
+    case 'Workflow':
+      return delegations.value.showWorkflow(item.id)
+    case 'Project':
+      return delegations.value.showProject(item.id)
+    default:
+      if (nodes.value?.[item.client]) return openClient(item.client, item.id)
+  }
 }
 function supervise() {
   navigate('Supervision')
@@ -401,6 +414,23 @@ async function api(command) {
 function adjust(Field, Value) {
   send('adjust', '', { Field, Value })
 }
+const sessionWork = ref()
+const fullscreenAvailable = !!document.fullscreenEnabled
+const fullscreen = ref(false)
+function syncFullscreen() {
+  fullscreen.value = document.fullscreenElement === sessionWork.value
+}
+async function toggleFullscreen() {
+  try {
+    if (fullscreen.value) await document.exitFullscreen()
+    else await sessionWork.value.requestFullscreen()
+  } catch {
+    Notify.create('Fullscreen is unavailable in this browser.')
+  }
+}
+watch([inSessions, () => !!job.value], ([visible, selected]) => {
+  if (fullscreen.value && (!visible || !selected)) toggleFullscreen()
+})
 function fitTerminal() {
   const container = screen.value
   const width = container
@@ -782,6 +812,12 @@ watch(
           Workspace <span> / </span> <strong>{{ page }}</strong>
         </div>
         <span v-if="!connected" role="status">Reconnecting…</span>
+        <CommandPalette
+          :nodes="nodes"
+          :flows="delegations?.workflows"
+          :projects="delegations?.projects"
+          @select="jump"
+        />
         <q-btn flat no-caps label="Disconnect" @click="reload()" />
       </template>
       <template v-else
@@ -1166,7 +1202,11 @@ watch(
             "
           />
         </div>
-        <section class="session-work">
+        <section
+          class="session-work"
+          ref="sessionWork"
+          @fullscreenchange="syncFullscreen"
+        >
           <div
             class="session-tabs"
             role="group"
@@ -1186,6 +1226,14 @@ watch(
           </div>
           <div class="session-body">
             <div class="row items-center justify-between">
+              <q-btn
+                v-if="job && fullscreenAvailable"
+                flat
+                dense
+                no-caps
+                :label="fullscreen ? 'Exit fullscreen' : 'Fullscreen'"
+                @click="toggleFullscreen"
+              />
               <strong v-if="job">{{
                 online(node)
                   ? job.Status
@@ -1439,6 +1487,15 @@ watch(
   padding: 0;
   overflow: hidden;
 }
+.session-work:fullscreen {
+  overflow: auto;
+  background: var(--hd-c-surface);
+  padding: env(safe-area-inset-top) env(safe-area-inset-right)
+    env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+.session-work:fullscreen .feed {
+  height: max(240px, calc(100dvh - 320px));
+}
 .session-work:only-of-type {
   grid-column: 1/-1;
 }
@@ -1615,7 +1672,7 @@ header span,
 small {
   color: var(--hd-c-link);
 }
-header > button {
+header > button:first-of-type {
   margin-left: auto;
 }
 form,

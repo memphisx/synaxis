@@ -100,8 +100,12 @@ try {
   await page.locator('.feed strong').getByText('All tests passed.').waitFor()
   await page.locator('.mine').filter({ hasText: 'Explain why' }).waitFor()
   await page.locator('.mine').filter({ hasText: 'Review the tests' }).waitFor()
+  await click('Fullscreen')
+  await page.locator('.session-work:fullscreen .feed').waitFor()
   await click('Terminal')
-  await page.locator('.xterm').waitFor()
+  await page.locator('.session-work:fullscreen .xterm').waitFor()
+  await click('Exit fullscreen')
+  await page.locator('.session-work:fullscreen').waitFor({ state: 'hidden' })
   const nav = (name) => page.getByRole('link', { name, exact: true }).click()
   await nav('Approvals')
   await page.getByLabel('Answer for Atlas').click()
@@ -370,6 +374,18 @@ try {
   await click('Publish result')
   await nav('Projects')
   await page.getByRole('button', { name: 'Release pilot · 2/2' }).waitFor()
+  await page.keyboard.press('Control+k')
+  const search = page.getByRole('combobox', { name: 'Search workspace' })
+  await search.fill('workflow pilot')
+  await search.press('Enter')
+  await overview.getByText(/Complete · 2 of 2 completed/).waitFor()
+  await click('Search')
+  await search.fill('project release')
+  await search.press('Enter')
+  assert.equal(
+    await page.getByLabel('Find projects').inputValue(),
+    'Release pilot',
+  )
   await nav('Analytics')
   await page
     .locator('.analytics article')
@@ -384,6 +400,16 @@ try {
     .waitFor()
   await page.setViewportSize({ width: 375, height: 810 })
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= 375))
+  await click('Search')
+  await search.fill('no such destination')
+  await page.getByText(/No matches. Try a client/).waitFor()
+  await search.fill('session Atlas Codex')
+  await search.press('ArrowDown')
+  assert.equal(
+    await search.getAttribute('aria-activedescendant'),
+    'destination-1',
+  )
+  await search.press('Escape')
   await page.locator('.more').click()
   await nav('History')
   await page.locator('.history > details > summary').first().waitFor()

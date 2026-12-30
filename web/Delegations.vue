@@ -283,7 +283,21 @@ async function configure(name, id) {
   await nextTick()
   panel.value?.scrollIntoView()
 }
-defineExpose({ configure, pending, tasks, projects })
+const projectList = ref()
+async function showProject(id) {
+  emit('navigate', 'Projects')
+  await nextTick()
+  projectList.value?.reveal(id)
+}
+defineExpose({
+  configure,
+  pending,
+  tasks,
+  projects,
+  workflows,
+  showWorkflow,
+  showProject,
+})
 async function supervise() {
   busy.value = true
   try {
@@ -462,6 +476,7 @@ async function change(Action, ID, SessionID) {
 </script>
 <template>
   <Projects
+    ref="projectList"
     v-if="page === 'Projects'"
     :projects="projects"
     :save="saveProject"
