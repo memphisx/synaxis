@@ -2,6 +2,55 @@
 
 Synaxis is a LAN control plane for managing AI coding agents across multiple machines from one dashboard. One Go binary runs in server or client mode. The server serves a Vue 3 and Quasar dashboard themed with [Etesian Design](https://github.com/Etesian-design/design). Clients open outbound HTTP connections and launch installed CLI tools in 100 × 30 pseudo-terminals. The browser renders terminal bytes with xterm.js.
 
+## Docker Compose
+
+The image contains the control plane and the built dashboard. Run clients directly on each host with its own CLI installations. The container runs as UID 65532 with a read-only filesystem. It needs no volumes or Docker socket. Server state is in memory.
+
+### Run a published image
+
+From the repository root, create a new `.env` once. Replace the image placeholder with your lowercase GitHub owner and repository. Use a release tag or digest to pin a deployment.
+
+```sh
+(
+  set -euC
+  umask 077
+  {
+    echo 'SYNAXIS_IMAGE=ghcr.io/your-owner/synaxis:latest'
+    echo 'SYNAXIS_BIND=127.0.0.1'
+    echo 'SYNAXIS_PORT=8080'
+    echo "SYNAXIS_ADMIN=$(openssl rand -hex 32)"
+    echo "SYNAXIS_CLIENTS=desk=$(openssl rand -hex 32)"
+  } > .env
+)
+```
+
+For a private image, first run `docker login ghcr.io` with package read access.
+
+```sh
+docker compose pull
+docker compose up -d --wait
+docker compose ps
+```
+
+Open http://127.0.0.1:8080 and use SYNAXIS_ADMIN from `.env`. Give the desk client only the key following `desk=`. For LAN access, set SYNAXIS_BIND to the host's LAN IPv4 address and rerun `docker compose up -d --wait`. HTTP carries keys and terminal data in cleartext. Restrict access to a trusted network. Stop with `docker compose down`.
+
+### Build locally before the first publication
+
+Use the same `.env` with `SYNAXIS_IMAGE=synaxis:local`. Export NODE_AUTH_TOKEN in your shell with read access to the Etesian npm packages on GitHub Packages. The override passes it as a BuildKit secret during dependency installation. Keep the token outside the project.
+
+```sh
+docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build --wait
+```
+
+### Publish to GitHub Container Registry
+
+[The workflow](.github/workflows/control-plane.yml) runs Go and Compose checks on pull requests. On pushes to main, version tags matching `v*`, or manual runs on those refs, it also builds a local image, smoke-tests it with Compose and publishes Linux AMD64 and ARM64 images to `ghcr.io/<owner>/<repository>`.
+
+- Main publishes `latest`. Version tags publish their exact name, for example `v0.1.0`. Both publish `sha-<full-commit-id>`.
+- Allow GitHub Actions to write packages in the destination repository. For an existing GHCR package, grant that repository workflow access to it.
+- Give the repository's Actions token read access to the Etesian packages, or set the Actions secret `ETESIAN_PACKAGES_TOKEN` to a token with package read access. GHCR publishing uses the workflow's own GITHUB_TOKEN.
+- Push the project including the workflow to main to trigger the first build. Check the Actions run and the repository's Packages listing before pulling.
+
 ## Local trial
 
 Use macOS or Linux with Go 1.27.4, cgo, a C compiler and Node 24 with npm. Run from the repository root. The web project maps the Etesian scope to GitHub Packages. Configure npm read access for npm.pkg.github.com in your user npm configuration if needed. Keep registry credentials outside this repository. The Etesian packages are pinned to 0.20.1 and declare AGPL-3.0-only.

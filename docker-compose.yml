@@ -1,0 +1,14 @@
+name: synaxis
+services:
+  control-plane:
+    image: ${SYNAXIS_IMAGE:?Set SYNAXIS_IMAGE to the published GHCR image}
+    restart: unless-stopped
+    ports:
+      - "${SYNAXIS_BIND:-127.0.0.1}:${SYNAXIS_PORT:-8080}:8080"
+    environment:
+      SYNAXIS_ADMIN: ${SYNAXIS_ADMIN:?Set an operator key}
+      SYNAXIS_CLIENTS: ${SYNAXIS_CLIENTS:?Set client names and keys}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true

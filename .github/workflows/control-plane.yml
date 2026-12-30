@@ -1,0 +1,93 @@
+name: Synaxis control plane
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: go vet ./...
+      - run: go test -race ./...
+      - run: CGO_ENABLED=0 go test -tags controlplane ./...
+      - name: Validate Compose recipes
+        env:
+          SYNAXIS_IMAGE: synaxis:test
+          SYNAXIS_ADMIN: dummy-operator-key-for-validation
+          SYNAXIS_CLIENTS: desk=dummy-client-key-for-validation
+        run: |
+          docker compose config -q
+          docker compose -f docker-compose.yml -f docker-compose.build.yml config -q
+
+  publish:
+    needs: test
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    concurrency:
+      group: synaxis-image-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/metadata-action@v5
+        id: meta
+        with:
+          images: ghcr.io/${{ github.repository }}
+          flavor: latest=false
+          tags: |
+            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
+            type=ref,event=tag
+            type=sha,format=long
+      - name: Build a native image for smoke testing
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: synaxis:smoke
+          secrets: |
+            npm_token=${{ secrets.ETESIAN_PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
+      - name: Check dashboard and API authentication
+        env:
+          SYNAXIS_IMAGE: synaxis:smoke
+          SYNAXIS_ADMIN: dummy-operator-key-for-validation
+          SYNAXIS_CLIENTS: desk=dummy-client-key-for-validation
+        run: |
+          trap 'docker compose down' EXIT
+          docker compose up --pull never --wait --wait-timeout 60
+          curl -fsS http://127.0.0.1:8080/ | grep -q Synaxis
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/api)" = 401
+          curl -fsS -H "Authorization: Bearer $SYNAXIS_ADMIN" http://127.0.0.1:8080/api
+      - name: Publish Linux images
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          secrets: |
+            npm_token=${{ secrets.ETESIAN_PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}

@@ -1,0 +1,10 @@
+services:
+  control-plane:
+    pull_policy: build
+    build:
+      context: .
+      secrets:
+        - npm_token
+secrets:
+  npm_token:
+    environment: NODE_AUTH_TOKEN
