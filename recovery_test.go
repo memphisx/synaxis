@@ -84,3 +84,31 @@ echo '{"type":"thread.started","thread_id":"` + uuid + `"}'
 		t.Fatal("expired record restored", err)
 	}
 }
+
+func TestRecoveryPolicy(t *testing.T) {
+	t.Setenv("SYNAXIS_RESUME_LIMIT", "2")
+	t.Setenv("SYNAXIS_RESUME_MAX_AGE", "2h")
+	policy, err := readRecoveryPolicy()
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	rows := []checkpoint{{ID: "newest", Saved: now}, {ID: "older", Saved: now.Add(-time.Hour)}, {ID: "expired", Saved: now.Add(-3 * time.Hour)}, {ID: "future", Saved: now.Add(time.Hour)}, {ID: "recent", Saved: now.Add(-time.Minute)}}
+	all := policy
+	all.limit = 12
+	if got := all.retain(append([]checkpoint{}, rows...)); len(got) != 3 {
+		t.Fatal(got)
+	}
+	if got := policy.retain(rows); len(got) != 2 || got[0].ID != "recent" || got[1].ID != "newest" {
+		t.Fatal(got)
+	}
+	t.Setenv("SYNAXIS_RESUME_LIMIT", "13")
+	if _, err := readRecoveryPolicy(); err == nil {
+		t.Fatal("invalid limit")
+	}
+	t.Setenv("SYNAXIS_RESUME_MAX_AGE", "-1h")
+	t.Setenv("SYNAXIS_RESUME_LIMIT", "")
+	if _, err := readRecoveryPolicy(); err == nil {
+		t.Fatal("invalid age")
+	}
+}

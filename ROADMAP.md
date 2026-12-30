@@ -73,7 +73,7 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [ ] Recover interrupted work, duplicate or fork and group sessions.
 - [x] Client-enforced per-run timeouts and graceful stop with automatic escalation.
 - [x] Persistent one-time scheduled launches, availability checks, cancellation and operator review.
-- [ ] Configurable recovery policies.
+- [x] Configurable age and count limits for encrypted recovery checkpoints.
 
 ### Fleet
 - [x] Generate, install, inspect and remove systemd user services and launchd agents.

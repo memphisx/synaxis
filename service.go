@@ -60,7 +60,15 @@ func (s clientService) render() (string, error) {
 		if !filepath.IsAbs(key) || strings.ContainsAny(key, "\r\n") {
 			return "", fmt.Errorf("invalid recovery key path")
 		}
+		if _, err := readRecoveryPolicy(); err != nil {
+			return "", err
+		}
 		env = append(env, [2]string{"SYNAXIS_RESUME_KEY_FILE", key})
+		for _, name := range []string{"SYNAXIS_RESUME_LIMIT", "SYNAXIS_RESUME_MAX_AGE"} {
+			if value := os.Getenv(name); value != "" {
+				env = append(env, [2]string{name, value})
+			}
+		}
 	}
 	if err := checkWorkspaceMode(s.workspace); err != nil {
 		return "", err

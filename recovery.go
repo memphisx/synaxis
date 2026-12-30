@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -26,7 +27,38 @@ type checkpoint struct {
 	Usage                              *runUsage
 	Saved                              time.Time
 }
+type recoveryPolicy struct {
+	age   time.Duration
+	limit int
+}
+
+func readRecoveryPolicy() (recoveryPolicy, error) {
+	policy := recoveryPolicy{7 * 24 * time.Hour, 12}
+	if v := os.Getenv("SYNAXIS_RESUME_MAX_AGE"); v != "" {
+		age, err := time.ParseDuration(v)
+		if err != nil || age < time.Minute || age > 30*24*time.Hour {
+			return policy, errors.New("SYNAXIS_RESUME_MAX_AGE must be 1m to 720h")
+		}
+		policy.age = age
+	}
+	if v := os.Getenv("SYNAXIS_RESUME_LIMIT"); v != "" {
+		limit, err := strconv.Atoi(v)
+		if err != nil || limit < 1 || limit > 12 {
+			return policy, errors.New("SYNAXIS_RESUME_LIMIT must be 1 to 12")
+		}
+		policy.limit = limit
+	}
+	return policy, nil
+}
+func (policy recoveryPolicy) retain(rows []checkpoint) []checkpoint {
+	now := time.Now()
+	rows = slices.DeleteFunc(rows, func(c checkpoint) bool { return now.Sub(c.Saved) > policy.age || c.Saved.After(now.Add(time.Minute)) })
+	slices.SortStableFunc(rows, func(a, b checkpoint) int { return a.Saved.Compare(b.Saved) })
+	return rows[max(0, len(rows)-policy.limit):]
+}
+
 type recoveryStore struct {
+	recoveryPolicy
 	path   string
 	scope  []byte
 	cipher cipher.AEAD
@@ -35,6 +67,10 @@ type recoveryStore struct {
 func openRecovery(dir, keyPath, client, server string) (*recoveryStore, error) {
 	if keyPath == "" {
 		return nil, nil
+	}
+	policy, err := readRecoveryPolicy()
+	if err != nil {
+		return nil, err
 	}
 	if !filepath.IsAbs(keyPath) {
 		return nil, errors.New("SYNAXIS_RESUME_KEY_FILE requires an absolute path")
@@ -62,7 +98,7 @@ func openRecovery(dir, keyPath, client, server string) (*recoveryStore, error) {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return nil, err
 	}
-	return &recoveryStore{filepath.Join(dir, "resume-"+client+".json"), []byte("synaxis/resume/1\x00" + client + "\x00" + strings.TrimRight(server, "/")), aead}, nil
+	return &recoveryStore{policy, filepath.Join(dir, "resume-"+client+".json"), []byte("synaxis/resume/1\x00" + client + "\x00" + strings.TrimRight(server, "/")), aead}, nil
 }
 
 func (a *agent) restore() error {
@@ -89,8 +125,8 @@ func (a *agent) restore() error {
 	if json.Unmarshal(plain, &rows) != nil || len(rows) > 12 {
 		return errors.New("invalid recovery records")
 	}
-	for _, r := range rows {
-		if r.TimeoutMinutes < 0 || r.TimeoutMinutes > maxRunMinutes || time.Since(r.Saved) > 7*24*time.Hour || !valid.MatchString(r.ID) || !valid.MatchString(r.Profile) || !slices.Contains(a.tools, r.Tool) || !r.Options.valid(r.Tool) || !validThread(r.Tool, r.Thread) || !r.Limits.validFor(a.mode) || (r.Tool == "Hermes" && !a.hermes.resume) {
+	for _, r := range store.retain(rows) {
+		if r.TimeoutMinutes < 0 || r.TimeoutMinutes > maxRunMinutes || !valid.MatchString(r.ID) || !valid.MatchString(r.Profile) || !slices.Contains(a.tools, r.Tool) || !r.Options.valid(r.Tool) || !validThread(r.Tool, r.Thread) || !r.Limits.validFor(a.mode) || (r.Tool == "Hermes" && !a.hermes.resume) {
 			continue
 		}
 		if !validWorkspace(r.WorkDir) || r.WorkDir == "" {
@@ -114,7 +150,7 @@ func (a *agent) persistRecovery() error {
 	}
 	rows := []checkpoint{}
 	for _, p := range a.jobs {
-		if !p.CanContinue || p.OneShot == nil || time.Since(p.saved) > 7*24*time.Hour {
+		if !p.CanContinue || p.OneShot == nil {
 			continue
 		}
 		dir := p.WorkDir
@@ -127,7 +163,7 @@ func (a *agent) persistRecovery() error {
 		}
 		rows = append(rows, checkpoint{p.TimeoutMinutes, p.ID, p.Tool, p.Profile, dir, p.thread, *p.OneShot, p.Limits, p.Usage, p.saved})
 	}
-	plain, err := json.Marshal(rows)
+	plain, err := json.Marshal(store.retain(rows))
 	if err != nil {
 		return err
 	}
