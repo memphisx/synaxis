@@ -230,6 +230,18 @@ func (b *board) handle(w http.ResponseWriter, r *http.Request, actor, key string
 		json.NewEncoder(w).Encode(p)
 		return
 	}
+	if q.Action == "append-stage" {
+		if actor != "" {
+			w.WriteHeader(403)
+			return
+		}
+		if err := b.extend(q, now); err != nil {
+			http.Error(w, err.Error(), 409)
+			return
+		}
+		json.NewEncoder(w).Encode(map[string]string{"ID": q.ID})
+		return
+	}
 	if q.Action == "workflow" {
 		if actor != "" {
 			w.WriteHeader(403)

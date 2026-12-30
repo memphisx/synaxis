@@ -284,3 +284,37 @@ func (b *board) reviewBase(c Command) string {
 	}
 	return ""
 }
+
+// Append only at the end so existing task indices and dependency edges stay stable.
+// Call under the board lock. Version is the task count the operator reviewed.
+func (b *board) extend(q taskRequest, now time.Time) error {
+	invalid := errors.New("workflow changed or cannot be extended")
+	if q.Version < 2 || q.Version >= 12 || b.keys[q.To] == "" || !validInstruction(q.Description) || len(b.tasks) >= 250 {
+		return invalid
+	}
+	last, count := -1, 0
+	for i, t := range b.tasks {
+		f := t.Workflow
+		if f == nil || f.ID != q.ID {
+			continue
+		}
+		if f.Paused || f.Hook != "" || t.Status == "cancelled" || t.Status == "rejected" {
+			return invalid
+		}
+		count++
+		last = i
+	}
+	if count != q.Version {
+		return invalid
+	}
+	prior := b.tasks[last].Workflow
+	stage := &factoryStage{ID: q.ID, Name: prior.Name, Index: count + 1, Number: prior.Number + 1, ProjectID: prior.ProjectID}
+	status := "pending"
+	for _, t := range b.tasks {
+		if t.Workflow != nil && t.Workflow.ID == q.ID && t.Workflow.Number == prior.Number && t.Status != "completed" {
+			status = "blocked"
+		}
+	}
+	added := task{ID: rand.Text(), Workflow: stage, To: q.To, Status: status, Description: q.Description, Created: now, Updated: now, Decisions: []decision{{Action: "append", At: now}}}
+	return b.commit(slices.Insert(slices.Clone(b.tasks), last+1, added))
+}

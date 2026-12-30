@@ -263,3 +263,36 @@ func TestWorkflowDependencies(t *testing.T) {
 		t.Fatal("independent task unavailable")
 	}
 }
+
+func TestExtendWorkflow(t *testing.T) {
+	b, _ := openBoard(t.TempDir(), map[string]string{"a": "test"})
+	now := time.Now()
+	id, err := b.createWorkflow("demo", []stageInput{{1, "a", "build", nil}, {1, "a", "review", nil}}, now, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := taskRequest{ID: id, Version: 2, To: "a", Description: "Verify"}
+	if err := b.extend(q, now); err != nil || b.tasks[2].Status != "blocked" {
+		t.Fatal(err)
+	}
+	if b.extend(q, now) == nil {
+		t.Fatal("duplicate")
+	}
+	for i := range 2 {
+		b.tasks[i].Status = "completed"
+		advanceWorkflow(b.tasks, b.tasks[i], now)
+	}
+	if b.tasks[2].Status != "pending" {
+		t.Fatal("skipped approval")
+	}
+	q.Version++
+	b.tasks[2].Status = "completed"
+	if err := b.extend(q, now); err != nil || b.tasks[3].Status != "pending" {
+		t.Fatal(err)
+	}
+	q.Version++
+	b.tasks[3].Workflow.Paused = true
+	if b.extend(q, now) == nil {
+		t.Fatal("extended paused workflow")
+	}
+}

@@ -119,6 +119,24 @@ const cancellable = computed(() =>
     ['ready', 'pending', 'blocked', 'failed', 'interrupted'].includes(t.Status),
   ),
 )
+const followUp = ref(''),
+  followClient = ref('')
+const canExtend = computed(
+  () =>
+    current.value &&
+    !current.value.Hook &&
+    !current.value.Paused &&
+    current.value.tasks.length < 12 &&
+    !current.value.tasks.some((t) =>
+      ['cancelled', 'rejected'].includes(t.Status),
+    ),
+)
+watch(
+  () => props.selected,
+  () => {
+    followUp.value = followClient.value = ''
+  },
+)
 const confirmCancel = ref(false)
 watch(
   () => props.selected,
@@ -249,6 +267,7 @@ function roleNames(step) {
     .map((r) => r.Role)
 }
 function saved() {
+  followUp.value = followClient.value = ''
   editing.value = false
 }
 defineExpose({ saved, edit })
@@ -551,6 +570,51 @@ const valid = computed(
           />
         </div>
       </section>
+      <details v-if="canExtend" :key="current.ID">
+        <summary>Extend workflow</summary>
+        <p>
+          Add a task after the last stage. It waits for that stage to finish and
+          still requires approval. Previously approved instructions stay
+          unchanged.
+        </p>
+        <q-select
+          outlined
+          dense
+          label="Follow-up client"
+          :options="clients"
+          v-model="followClient"
+        />
+        <q-input
+          outlined
+          dense
+          label="Follow-up instructions"
+          autogrow
+          v-model="followUp"
+          :error="size(followUp) > 4096"
+          hint="Up to 4096 bytes"
+        />
+        <q-btn
+          color="primary"
+          no-caps
+          label="Append stage"
+          :disable="
+            busy ||
+            !connected ||
+            !followUp.trim() ||
+            size(followUp) > 4096 ||
+            !clients.includes(followClient)
+          "
+          @click="
+            emit('create', {
+              Action: 'append-stage',
+              ID: current.ID,
+              Version: current.tasks.length,
+              To: followClient,
+              Description: followUp,
+            })
+          "
+        />
+      </details>
       <button
         v-for="group in workflows"
         :key="group.ID"
@@ -570,6 +634,20 @@ const valid = computed(
   </div>
 </template>
 <style scoped>
+.flows details {
+  padding: 14px;
+  background: var(--hd-c-bg);
+  border-radius: 12px;
+}
+.flows summary {
+  font-weight: 600;
+  cursor: pointer;
+  color: var(--hd-c-link);
+}
+.flows details .q-field {
+  margin: 12px 0;
+}
+
 .editor,
 .flows {
   display: grid;

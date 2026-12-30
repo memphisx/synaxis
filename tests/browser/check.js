@@ -442,6 +442,14 @@ try {
     .locator('.editor')
     .getByRole('button', { name: 'Cancel', exact: true })
     .click()
+  await page.getByText('Extend workflow', { exact: true }).click()
+  await page.getByRole('combobox', { name: 'Follow-up client' }).click()
+  await page.getByRole('option', { name: 'Atlas', exact: true }).click()
+  await page
+    .getByLabel('Follow-up instructions')
+    .fill('Prepare release handover')
+  await click('Append stage')
+  await page.locator('.task-list article').nth(3).waitFor()
   await click('Pause workflow')
   await page.getByRole('button', { name: 'Resume workflow' }).waitFor()
   assert(

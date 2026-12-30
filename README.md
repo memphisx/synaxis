@@ -559,3 +559,7 @@ Compose preserves the `history` volume across `docker compose down` and containe
 ## Release checks
 
 Run `go test -race ./...`, `CGO_ENABLED=0 go test -tags controlplane ./...` and `node --test web/*.test.js`. For a browser check, build the dashboard, run `npm ci --prefix tests/browser`, set `CHROME` to your local Chrome or Chromium executable and run `tests/browser/run.sh`. The script starts an isolated client with a fixture executable and a loopback server on port 29319. It exercises the operator UI, structured output, workflow creation, mobile navigation and the offline shell. Run with `SYNAXIS_TEST_REPLICAS=1` and Docker to split the dashboard WebSocket, client and API across three servers on ports 29319–29321. The release workflow runs both browser modes and the [failover test](deploy/HA.md).
+
+### Extending a workflow
+
+Owners can use **Extend workflow** in Factory to add a final stage to an active or completed manual workflow. Existing tasks keep their dependencies and approvals. The new task waits for the previous stage to complete and requires separate approval. Plans support up to 12 tasks. Paused, rejected, cancelled and webhook plans cannot be extended.

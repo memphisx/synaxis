@@ -118,7 +118,8 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [x] Visual workflow map with parallel stage groups, drag-and-drop task swaps and client assignment.
 - [x] Custom task dependencies, independent branch approvals, downstream rejection and YAML round trips.
 - [x] Opt-in bounded rate-limit retries for eligible scheduled runs.
-- [ ] Workflow conditions, loops, stage retries, dynamic tasks, context transfer and checkpoints.
+- [x] Append approval-gated follow-up stages without modifying existing tasks.
+- [ ] Workflow conditions, loops, stage retries, context transfer and checkpoints.
 - [x] YAML plan import and export, duplication, reordering and built-in templates for development, review, maintenance and release preparation.
 - [x] Bounded recurring schedules with missed-run expiry and series cancellation.
 - [x] Authenticated workflow webhooks with fixed templates, retained event deduplication and operator approval.
