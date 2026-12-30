@@ -209,6 +209,12 @@ try {
   await editRequest.getByRole('button', { name: 'Deny' }).click()
   await nav('Sessions')
   await page.getByText('Decisions received', { exact: true }).waitFor()
+  await page.getByRole('button', { name: 'Edit as new' }).last().click()
+  const review = page.getByRole('switch', {
+    name: 'Review Claude permission requests',
+  })
+  await review.waitFor()
+  assert.equal(await review.getAttribute('aria-checked'), 'true')
   await nav('Projects')
   await click('New project')
   await page.getByLabel('Project name').fill('Release pilot')

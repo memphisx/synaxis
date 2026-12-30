@@ -233,6 +233,7 @@ async function preparePrompt(text) {
   })
   await nextTick()
   oneShot.value = true
+  reviewTools.value = !!s.OneShot.Review
   model.value = s.OneShot.Model || ''
   effort.value = s.OneShot.Effort || 'Default'
   prompt.value = text
