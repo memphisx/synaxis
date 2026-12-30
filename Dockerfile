@@ -11,7 +11,7 @@ RUN npm run build
 
 FROM --platform=$BUILDPLATFORM golang:1.27.4-bookworm AS server
 WORKDIR /src
-COPY go.mod go.sum activity.go alerts.go history.go limits.go cluster.go outbox.go factory.go projects.go tasks.go supervision.go server.go stream.go controlplane.go ./
+COPY go.mod go.sum activity.go alerts.go history.go limits.go cluster.go database.go pool.go outbox.go factory.go projects.go tasks.go supervision.go server.go stream.go controlplane.go ./
 ARG TARGETOS TARGETARCH
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
     go build -tags controlplane -trimpath -ldflags="-s -w" -o /out/synaxis .

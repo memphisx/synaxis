@@ -10,6 +10,17 @@ try {
     console.log(err.message)
     errors.push(err.message)
   })
+  if (process.env.SYNAXIS_TEST_REPLICAS === '1') {
+    // Dashboard socket, worker and HTTP commands use separate servers.
+    await page.route(
+      /^http:\/\/127\.0\.0\.1:29319\/(api|history|tasks)$/,
+      async (route) => {
+        const url = new URL(route.request().url())
+        url.port = '29321'
+        await route.fulfill({ response: await route.fetch({ url: url.href }) })
+      },
+    )
+  }
   await page.goto('http://127.0.0.1:29319')
   await page.locator('input').fill(process.env.SYNAXIS_ADMIN)
   const click = (name) =>

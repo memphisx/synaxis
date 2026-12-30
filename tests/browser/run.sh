@@ -3,11 +3,13 @@
 set -euo pipefail
 tmp=$(mktemp -d)
 client=
-server=
+servers=()
+database=
 cleanup(){
- for pid in "$client" "$server"; do
+ for pid in "$client" "${servers[@]-}"; do
   if [[ -n $pid ]]; then kill "$pid" 2>/dev/null || true;wait "$pid" || true;fi
  done
+ if [[ -n $database ]];then docker rm -fv "$database" >/dev/null || true;fi
  rm -rf "$tmp"
 }
 trap cleanup EXIT
@@ -65,15 +67,32 @@ case "$decision" in *'"behavior":"deny"'*) ;; *) exit 4;; esac
 echo '{"type":"result","result":"Decisions received","session_id":"01912345-aaaa-4444-bbbb-123456789012"}'
 FAKE
 chmod +x "$tmp/codex" "$tmp/hermes" "$tmp/claude"
-"$tmp/native" -listen 127.0.0.1:29319 &
-server=$!
-for _ in {1..40};do
-  kill -0 "$server"
-  if curl -fsS http://127.0.0.1:29319/readyz >/dev/null 2>&1;then break;fi
+ports=(29319)
+worker_port=29319
+if [[ ${SYNAXIS_TEST_REPLICAS:-0} == 1 ]]; then
+ database=$(docker run -d -p 127.0.0.1::5432 -e POSTGRES_PASSWORD=fixture-only postgres:17-alpine)
+ for _ in {1..100};do
+  if docker exec "$database" pg_isready -h 127.0.0.1 -U postgres >/dev/null;then break;fi
   sleep .2
+ done
+ export SYNAXIS_DATABASE_URL="postgres://postgres:fixture-only@$(docker port "$database" 5432/tcp |head -1)/postgres?sslmode=disable"
+ ports+=(29320 29321)
+ worker_port=29320
+fi
+for port in "${ports[@]}";do
+ "$tmp/native" -listen "127.0.0.1:$port" &
+ servers+=("$!")
 done
+for port in "${ports[@]}";do
+ for _ in {1..40};do
+  if curl -fsS "http://127.0.0.1:$port/readyz" >/dev/null 2>&1;then break;fi
+  sleep .2
+ done
+ curl -fsS "http://127.0.0.1:$port/readyz" >/dev/null
+done
+unset SYNAXIS_DATABASE_URL
 mkdir -p "$tmp/work/Review project/.git"
-SYNAXIS_WORKSPACE_ROOT="$tmp/work" HOME="$tmp" PATH="$tmp:/bin:/usr/bin" SYNAXIS_KEY=test-only-client-123456789 "$tmp/native" -client Atlas -server http://127.0.0.1:29319 &
+SYNAXIS_WORKSPACE_ROOT="$tmp/work" HOME="$tmp" PATH="$tmp:/bin:/usr/bin" SYNAXIS_KEY=test-only-client-123456789 "$tmp/native" -client Atlas -server "http://127.0.0.1:$worker_port" &
 client=$!
 curl -fsS -H "Authorization: Bearer ${SYNAXIS_MCP_KEYS#*=}" -d '{"Action":"ask","Description":"Which build?","Choices":["Debug","Release"]}' http://127.0.0.1:29319/tasks/Atlas >/dev/null
 node tests/browser/check.js

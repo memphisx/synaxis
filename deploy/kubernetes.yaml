@@ -10,29 +10,17 @@ spec:
       port: 8080
       targetPort: http
 ---
-apiVersion: v1
-kind: Service
-metadata:
-  name: synaxis-pods
-spec:
-  clusterIP: None
-  selector:
-    app.kubernetes.io/name: synaxis
-  ports:
-    - name: http
-      port: 8080
-      targetPort: http
----
 apiVersion: apps/v1
-kind: StatefulSet
+kind: Deployment
 metadata:
   name: synaxis
 spec:
-  serviceName: synaxis-pods
-  replicas: 2
-  podManagementPolicy: Parallel
-  updateStrategy:
-    type: OnDelete
+  replicas: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
   selector:
     matchLabels:
       app.kubernetes.io/name: synaxis
@@ -58,7 +46,7 @@ spec:
               app.kubernetes.io/name: synaxis
       containers:
         - name: control-plane
-          image: ghcr.io/memphisx/synaxis:v0.4.0
+          image: ghcr.io/memphisx/synaxis:REPLACE_WITH_COMPATIBLE_TAG
           ports:
             - name: http
               containerPort: 8080

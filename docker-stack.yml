@@ -2,6 +2,11 @@ version: "3.8"
 services:
   control-plane:
     image: ${SYNAXIS_IMAGE:?Set SYNAXIS_IMAGE to an immutable version tag}
+    ports:
+      - target: 8080
+        published: ${SYNAXIS_PORT:-8080}
+        protocol: tcp
+        mode: ingress
     environment:
       SYNAXIS_ADMIN_FILE: /run/secrets/synaxis_admin
       SYNAXIS_CLIENTS_FILE: /run/secrets/synaxis_clients
@@ -22,8 +27,7 @@ services:
       start_period: 15s
     deploy:
       mode: replicated
-      replicas: 2
-      endpoint_mode: dnsrr
+      replicas: 3
       placement:
         preferences:
           - spread: node.labels.zone
@@ -39,28 +43,6 @@ services:
       rollback_config:
         parallelism: 1
         order: start-first
-  gateway:
-    image: haproxy:3.2-alpine
-    ports:
-      - target: 8080
-        published: ${SYNAXIS_PORT:-8080}
-        protocol: tcp
-        mode: ingress
-    configs:
-      - source: routing
-        target: /usr/local/etc/haproxy/haproxy.cfg
-    deploy:
-      replicas: 2
-      placement:
-        preferences:
-          - spread: node.labels.zone
-      update_config:
-        parallelism: 1
-        order: start-first
-        failure_action: rollback
-configs:
-  routing:
-    file: ./deploy/haproxy.cfg
 secrets:
   synaxis_admin:
     external: true

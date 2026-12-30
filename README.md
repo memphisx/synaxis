@@ -6,9 +6,9 @@ See the [roadmap](ROADMAP.md) for release checks and planned features.
 
 ## High availability
 
-For multiple control-plane replicas, use the [Docker Swarm guide](deploy/HA.md) and [stack recipe](docker-stack.yml). PostgreSQL elects an active writer and stores shared state. Two HAProxy gateways route traffic to the ready replica. Rolling replacements can briefly interrupt sockets. Client-side harnesses continue running. Unacknowledged interactive launches, task launches and stops can be delivered after failover to the same worker process.
+For multiple control-plane replicas, use the [Docker Swarm guide](deploy/HA.md) and [stack recipe](docker-stack.yml). Each replica serves requests directly using shared PostgreSQL state. Existing PostgreSQL deployments require an offline migration with a verified backup before enabling this version. Rolling replacements can briefly interrupt sockets. Client-side harnesses continue running. Unacknowledged interactive launches, task launches and stops can be delivered after failover to the same worker process.
 
-For Kubernetes, see the [installation and upgrade guide](deploy/KUBERNETES.md) and [two-pod manifest](deploy/kubernetes.yaml).
+For Kubernetes, see the [installation and upgrade guide](deploy/KUBERNETES.md) and [three-replica manifest](deploy/kubernetes.yaml).
 
 ## Docker Compose
 
@@ -383,4 +383,4 @@ Compose preserves the `history` volume across `docker compose down` and containe
 
 ## Release checks
 
-Run `go test -race ./...`, `CGO_ENABLED=0 go test -tags controlplane ./...` and `node --test web/*.test.js`. For a browser check, build the dashboard, run `npm ci --prefix tests/browser`, set `CHROME` to your local Chrome or Chromium executable and run `tests/browser/run.sh`. The script starts an isolated client with a fixture executable and a loopback server on port 29319. It exercises the operator UI, structured output, workflow creation, mobile navigation and the offline shell. The release workflow also runs the [failover test](deploy/HA.md).
+Run `go test -race ./...`, `CGO_ENABLED=0 go test -tags controlplane ./...` and `node --test web/*.test.js`. For a browser check, build the dashboard, run `npm ci --prefix tests/browser`, set `CHROME` to your local Chrome or Chromium executable and run `tests/browser/run.sh`. The script starts an isolated client with a fixture executable and a loopback server on port 29319. It exercises the operator UI, structured output, workflow creation, mobile navigation and the offline shell. Run with `SYNAXIS_TEST_REPLICAS=1` and Docker to split the dashboard WebSocket, client and API across three servers on ports 29319–29321. The release workflow runs both browser modes and the [failover test](deploy/HA.md).

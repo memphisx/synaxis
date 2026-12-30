@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"crypto/rand"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -12,19 +11,10 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync/atomic"
 	"time"
-
-	_ "github.com/lib/pq"
 )
 
 const stateTable = `CREATE TABLE IF NOT EXISTS synaxis_state(name text PRIMARY KEY,payload bytea NOT NULL)`
-
-// One dedicated PostgreSQL session owns both the advisory lock and every
-// write. A lost connection must never be replaced under the existing hub.
-type clusterStore struct {
-	conn *sql.Conn
-}
 
 func setting(name string) (string, error) {
 	url := os.Getenv(name)
@@ -44,130 +34,28 @@ func setting(name string) (string, error) {
 	return url, nil
 }
 
-func (s clusterStore) save(key string, value any) error {
-	raw, err := json.Marshal(value)
-	if err != nil {
-		return err
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-	defer cancel()
-	_, err = s.conn.ExecContext(ctx, `INSERT INTO synaxis_state (name,payload) VALUES ($1,$2)
- ON CONFLICT (name) DO UPDATE SET payload=excluded.payload`, key, raw)
-	return err
-}
-
-func (s clusterStore) load(ctx context.Context, keys, mcp map[string]string) (*history, *board, error) {
-	if _, err := s.conn.ExecContext(ctx, stateTable); err != nil {
-		return nil, nil, err
-	}
-	h := &history{rows: map[string][]record{}, store: &s}
-	b := &board{revision: rand.Text(), keys: mcp, store: &s}
-	rows, err := s.conn.QueryContext(ctx, "SELECT name,payload FROM synaxis_state")
-	if err != nil {
-		return nil, nil, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var k string
-		var raw []byte
-		if err := rows.Scan(&k, &raw); err != nil {
-			return nil, nil, err
-		}
-		if name, ok := strings.CutPrefix(k, "outbox/"); ok && keys[name] != "" {
-			if err := h.loadOutbox(name, raw); err != nil {
-				return nil, nil, err
-			}
-		} else if k == "projects" {
-			if err := json.Unmarshal(raw, &b.projects); err != nil {
-				return nil, nil, err
-			}
-		} else if k == "tasks" {
-			if err := json.Unmarshal(raw, &b.tasks); err != nil {
-				return nil, nil, err
-			}
-		} else if name, ok := strings.CutPrefix(k, "history/"); ok && keys[name] != "" {
-			var data []record
-			if err := json.Unmarshal(raw, &data); err != nil {
-				return nil, nil, err
-			}
-			h.rows[name] = data
-		}
-	}
-	return h, b, rows.Err()
-}
-
-// Standbys answer liveness checks but never expose an independent console.
 type replica struct {
-	live   atomic.Bool
-	leader atomic.Pointer[http.ServeMux]
+	db      *sql.DB
+	handler http.Handler
 }
 
 func (r *replica) ServeHTTP(w http.ResponseWriter, req *http.Request) {
-	active := r.leader.Load()
 	switch req.URL.Path {
 	case "/livez":
-		if r.live.Load() {
-			w.WriteHeader(200)
-			return
-		}
+		w.WriteHeader(http.StatusOK)
 	case "/readyz":
-		if active != nil {
-			w.WriteHeader(200)
-			return
-		}
-	default:
-		if active != nil {
-			active.ServeHTTP(w, req)
-			return
-		}
-	}
-	w.Header().Set("Retry-After", "1")
-	http.Error(w, "Control plane unavailable", http.StatusServiceUnavailable)
-}
-
-func (r *replica) elect(ctx context.Context, url string, activate func(context.Context, clusterStore) (*http.ServeMux, error)) error {
-	db, err := sql.Open("postgres", url)
-	if err != nil {
-		return err
-	}
-	defer db.Close()
-	db.SetMaxIdleConns(0)
-	deadline, cancel := context.WithTimeout(ctx, 8*time.Second)
-	conn, err := db.Conn(deadline)
-	cancel()
-	if err != nil {
-		return err
-	}
-	defer conn.Close()
-	defer func() { r.live.Store(false); r.leader.Store(nil) }()
-	ticks := time.NewTicker(500 * time.Millisecond)
-	defer ticks.Stop()
-	for {
-		probe, done := context.WithTimeout(ctx, 3*time.Second)
-		if r.leader.Load() == nil {
-			var won bool
-			err = conn.QueryRowContext(probe, "SELECT pg_try_advisory_lock(1937337953, 1)").Scan(&won)
-			if err == nil && won {
-				var handler *http.ServeMux
-				handler, err = activate(ctx, clusterStore{conn})
-				if err == nil {
-					r.leader.Store(handler)
-					log.Print("Active control plane")
-				}
+		if r.db != nil {
+			ctx, cancel := context.WithTimeout(req.Context(), time.Second)
+			defer cancel()
+			if r.db.PingContext(ctx) != nil {
+				w.Header().Set("Retry-After", "1")
+				http.Error(w, "Database unavailable", http.StatusServiceUnavailable)
+				return
 			}
-		} else {
-			err = conn.PingContext(probe)
 		}
-		done()
-		if err != nil {
-			return fmt.Errorf("control plane database session lost: %w", err)
-		}
-		r.live.Store(true)
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-ticks.C:
-		}
+		w.WriteHeader(http.StatusOK)
+	default:
+		r.handler.ServeHTTP(w, req)
 	}
 }
 
@@ -179,8 +67,8 @@ func mustSetting(name string) string {
 	return v
 }
 
-// Import only Synaxis JSON files into an unused database with the same
-// leadership lock as the live service. The file store is never modified.
+// Import only Synaxis JSON files into an unused database before
+// starting a server. The file store is never modified.
 func importState(ctx context.Context, dir, url string) error {
 	if url == "" {
 		return fmt.Errorf("database URL is required")
@@ -205,6 +93,13 @@ func importState(ctx context.Context, dir, url string) error {
 	}
 	if !locked {
 		return fmt.Errorf("stop all control planes before importing")
+	}
+	var initialized bool
+	if err := tx.QueryRowContext(ctx, "SELECT to_regclass('synaxis_schema') IS NOT NULL").Scan(&initialized); err != nil {
+		return err
+	}
+	if initialized {
+		return fmt.Errorf("target database already initialized")
 	}
 	if _, err := tx.ExecContext(ctx, stateTable); err != nil {
 		return err

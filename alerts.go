@@ -118,6 +118,9 @@ func (h *history) deliverOne(ctx context.Context, p *pushover, now time.Time) {
 	if ctx.Err() != nil {
 		return
 	}
+	h.finishAlert(name, next, ok, retry)
+}
+func (h *history) finishAlert(name string, next record, ok, retry bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	for i, r := range h.rows[name] {

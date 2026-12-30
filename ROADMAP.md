@@ -2,7 +2,7 @@
 
 ## Available for local testing
 
-- Run the control plane with Compose or use the optional [Swarm deployment](deploy/HA.md). A standby takes over when the active server exits. The dashboard and workers reconnect.
+- Run the control plane with Compose or use the optional [Swarm deployment](deploy/HA.md). All PostgreSQL-backed replicas accept traffic. The dashboard and workers reconnect.
 - Launch isolated profiles, check Codex, Claude Code and Hermes sign-in, switch between chat and terminal, inspect host usage, and adjust supported limits on running sessions.
 - Continue successful Codex, Claude Code and Hermes conversations from structured chat.
 - Filter reported token and cost totals for completed structured Codex, Claude Code and Hermes runs.
@@ -11,9 +11,9 @@
 
 ## Release validation
 
-- [x] Local Docker upgrade from published v0.4.0 to a development image and rollback using shared fields. Restored a PostgreSQL dump to a separate database and verified tasks and history via the API.
+- [x] Local three-replica Docker test with a worker reconnect, concurrent dispatch and duplicate suppression. Restored a PostgreSQL dump to a separate database and verified tasks and history via the API.
 
-- [ ] Run a mixed-version upgrade and rollback across multiple Swarm hosts. Confirm session continuity, pending command recovery, and gateway availability during host loss.
+- [ ] Run a mixed-version upgrade and rollback across multiple Swarm hosts. Confirm session continuity, pending command recovery, and service availability during host loss.
 - [ ] Test PostgreSQL failover and restore from backup with the intended database provider. Record recovery time and check for missing or repeated work.
 - [ ] Verify published images and native archives on each target architecture. Exercise real provider CLIs with disposable profiles.
 - [ ] Validate HTTPS installation and notification delivery on physical mobile devices.
@@ -26,10 +26,11 @@ An operator assigns a feature, reviews an agent-generated plan and approves the 
 
 Keep the delivery plan below in scope throughout the migration. The acceptance test is a real operator flow: create a project, assign a session from a different replica, review its output, replace a server during the run and continue the same session without repeating work.
 
-- [ ] Replace process leadership with transactional PostgreSQL records for clients, sessions, commands, tasks and projects. Migrate existing installations offline with a verified backup.
-- [ ] Deliver changes across replicas, recover from missed notifications and prevent stale connections from taking over. Exercise concurrent queueing, acknowledgements and workflow advancement.
-- [ ] Claim notification work transactionally. Keep external requests outside transactions.
-- [ ] Route directly through native services and exercise three simultaneous replicas, loss of the connected replica and database restore.
+- [x] Replace process leadership with transactional PostgreSQL records for clients, sessions, commands, tasks and projects. Migrate legacy rows transactionally during an offline upgrade.
+- [x] Deliver changes across replicas, recover from missed notifications and prevent stale connections from taking over. Exercise concurrent queueing, acknowledgements and workflow advancement.
+- [x] Claim notification work transactionally. Keep external requests outside transactions.
+- [x] Route directly through native services and exercise three simultaneous replicas, loss of the connected replica and database restore.
+- [ ] Rehearse an offline cutover and rollback using a copy of real data.
 - [ ] Measure sustained terminal traffic, test PostgreSQL failover and rehearse a rolling update with two compatible versions before production use.
 
 After the replica checks, continue the harness, workspace and collaboration work below. Carry cross-replica tests into each milestone.

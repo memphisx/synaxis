@@ -1,6 +1,7 @@
 package main
 
 import (
+	"database/sql"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -18,18 +19,19 @@ func TestReplicaHealth(t *testing.T) {
 			t.Fatalf("%s returned %d instead of %d", path, w.Code, want)
 		}
 	}
-	expect("/livez", 503)
-	r.live.Store(true)
-	expect("/livez", 200)
-	expect("/readyz", 503)
-	expect("/events", 503)
-	expect("/api", 503)
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(401) })
-	r.leader.Store(mux)
+	r.handler = mux
+	expect("/livez", 200)
 	expect("/readyz", 200)
 	expect("/api", 401)
-	r.leader.Store(nil)
+	db, err := sql.Open("postgres", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	r.db = db
+	expect("/livez", 200)
 	expect("/readyz", 503)
 }
 func TestSecretFile(t *testing.T) {

@@ -78,6 +78,9 @@ func dashboard(w http.ResponseWriter, r *http.Request, admin string, snapshot fu
 	seen := cursors{}
 	for {
 		nodes, changed := snapshot()
+		if nodes == nil {
+			return
+		}
 		for name, n := range nodes {
 			nodes[name] = seen.delta(n)
 		}

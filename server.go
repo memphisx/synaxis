@@ -183,6 +183,7 @@ type Report struct {
 	Instance string
 }
 type peer struct {
+	connection   string
 	observations map[string]*observation
 	Node
 	instance  string
@@ -205,10 +206,18 @@ func hubWithHistory(admin string, keys map[string]string, h *history) http.Handl
 	return hubWithBoard(admin, keys, h, nil)
 }
 func hubWithBoard(admin string, keys map[string]string, h *history, b *board) http.Handler {
+	return newHub(admin, keys, h, b, map[string]*peer{}, map[string]time.Time{}).handler
+}
+
+type hubView struct {
+	handler  http.Handler
+	accept   func(string, Report, bool) bool
+	snapshot func() (map[string]Node, <-chan struct{})
+}
+
+func newHub(admin string, keys map[string]string, h *history, b *board, peers map[string]*peer, retry map[string]time.Time) *hubView {
 	mux := http.NewServeMux()
 	mu := &h.mu
-	peers := map[string]*peer{}
-	retry := map[string]time.Time{}
 	changed := make(chan struct{})
 	commands := make(chan struct{})
 	enqueue := func(p *peer, c Command) error {
@@ -574,7 +583,7 @@ func hubWithBoard(admin string, keys map[string]string, h *history, b *board) ht
 		w.Write([]byte(c.ID))
 	})
 	mux.Handle("/", http.FileServer(http.Dir("web/dist")))
-	return mux
+	return &hubView{mux, accept, snapshot}
 }
 
 func serve(listen string) {
@@ -623,20 +632,12 @@ func serve(listen string) {
 	}
 	r := &replica{}
 	if url != "" {
-		go func() {
-			err := r.elect(context.Background(), url, func(ctx context.Context, store clusterStore) (*http.ServeMux, error) {
-				startup, cancel := context.WithTimeout(ctx, 10*time.Second)
-				defer cancel()
-				h, b, err := store.load(startup, keys, mcpKeys)
-				if err != nil {
-					return nil, err
-				}
-				return build(ctx, h, b), nil
-			})
-			if err != nil {
-				log.Fatal("Database election or recovery failed. Check PostgreSQL availability and configuration.")
-			}
-		}()
+		pool, err := openPool(context.Background(), url, admin, keys, mcpKeys, token, user)
+		if err != nil {
+			log.Fatal("Cannot initialize shared control plane. Check database availability and schema version.")
+		}
+		r.db = pool.db
+		r.handler = pool.routes()
 	} else {
 		dir := mustSetting("SYNAXIS_HISTORY_DIR")
 		if dir == "" {
@@ -655,8 +656,7 @@ func serve(listen string) {
 		if err != nil {
 			log.Fatal(err)
 		}
-		r.leader.Store(build(context.Background(), history, board))
-		r.live.Store(true)
+		r.handler = build(context.Background(), history, board)
 	}
 	log.Println("Control plane listening on", listen)
 	s := http.Server{Addr: listen, Handler: r, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second}
