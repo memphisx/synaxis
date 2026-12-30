@@ -3,17 +3,30 @@ export const links = [
   ['Overview', 'tiles', '#1589da'],
   ['Clients', 'monitor', '#1789ba'],
   ['Sessions', 'terminal', '#627988'],
+  ['Inbox', 'mail', '#e57921'],
   ['Delegations', 'sharing', '#009e9f'],
+  ['Supervision', 'security', '#7153c8'],
   ['Profiles', 'security', '#4981bb'],
   ['History', 'clock', '#5583be'],
 ]
 </script>
 <script setup>
 import { HdAppIcon } from '@etesian-design/vue'
-defineProps({ page: String, connected: Boolean, pending: Number })
+import { ref, watch } from 'vue'
+const menu = ref(false)
+const props = defineProps({ page: String, connected: Boolean, pending: Number })
+watch(
+  () => props.page,
+  () => (menu.value = false),
+)
 </script>
 <template>
-  <nav aria-label="Workspace">
+  <div v-if="menu" class="veil" @click="menu = false"></div>
+  <nav
+    aria-label="Workspace"
+    :class="{ expanded: menu }"
+    @keydown.esc="menu = false"
+  >
     <div class="brand">
       <svg width="38" height="38" viewBox="0 0 40 40">
         <path
@@ -40,22 +53,26 @@ defineProps({ page: String, connected: Boolean, pending: Number })
     </div>
     <div class="caption">Workspace</div>
     <div
-      v-for="[label, art, color] in links"
+      v-for="([label, art, color], index) in links"
       :key="label"
       class="item"
-      :class="{ selected: page === label }"
+      :class="{ selected: page === label, extra: index >= 4 }"
     >
       <span inert
         ><HdAppIcon label="" :art="art" :color="color" :size="30"
       /></span>
       <a
+        @click="menu = false"
         :href="'#' + label.toLowerCase()"
         :aria-current="page === label ? 'page' : undefined"
         ><span :class="{ wide: label === 'Delegations' }">{{ label }}</span
         ><span v-if="label === 'Delegations'" class="compact">Tasks</span></a
       >
-      <b v-if="label === 'Delegations' && pending">{{ pending }}</b>
+      <b v-if="label === 'Inbox' && pending">{{ pending }}</b>
     </div>
+    <button class="more" :aria-expanded="menu" @click="menu = !menu">
+      <span>•••</span>{{ menu ? 'Close' : 'More' }}
+    </button>
     <div class="connection">
       <i :class="{ up: connected }"></i
       >{{ connected ? 'Connected' : 'Reconnecting…' }}
@@ -143,7 +160,47 @@ b {
   padding: 2px 6px;
   font-size: 11px;
 }
+.more,
+.veil {
+  display: none;
+}
 @media (max-width: 960px) {
+  .veil {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: #11233760;
+    z-index: 9;
+  }
+  nav {
+    flex-wrap: wrap;
+  }
+  .item.extra {
+    display: none;
+  }
+  nav.expanded .extra {
+    display: flex;
+    order: -1;
+    flex: 0 0 25%;
+    margin-bottom: 8px;
+  }
+  .more {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: 3px;
+    border: 0;
+    background: none;
+    color: white;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .more span {
+    font-size: 18px;
+    line-height: 30px;
+  }
   .compact {
     display: inline;
   }

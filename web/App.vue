@@ -29,7 +29,7 @@ function navigate(label) {
   location.hash = label.toLowerCase().replace(' ', '-')
 }
 function supervise() {
-  navigate('Delegations')
+  navigate('Supervision')
   delegations.value.configure(name.value, job.value.ID)
 }
 async function openClient(client, session, launch) {
@@ -872,7 +872,10 @@ watch(
         </section>
       </div>
       <Delegations
-        v-show="page === 'Delegations'"
+        v-show="['Delegations', 'Inbox', 'Supervision'].includes(page)"
+        :page="page"
+        :api="api"
+        @navigate="navigate"
         ref="delegations"
         :operator-key="key"
         :connected="connected"

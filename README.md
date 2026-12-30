@@ -80,7 +80,7 @@ printf 'Operator key: %s\n' "$operator"
 SYNAXIS_KEY="$client" ./synaxis -client desk
 ```
 
-Open http://127.0.0.1:8080 and enter the operator key. Use the sidebar on desktop or the bottom bar on mobile. The five workspace pages support browser back and forward navigation. Switching pages keeps the selected session and its chat draft available. The Delegations badge counts tasks awaiting review or input.
+Open http://127.0.0.1:8080 and enter the operator key. Use the sidebar on desktop or the bottom bar on mobile. The workspace pages support browser back and forward navigation. Switching pages keeps the selected session and its chat draft available. The Inbox badge counts unread items on this browser. Use More on phones for additional pages.
 
 Overview shows running sessions across online clients. Quiet alerts appear first. Session memory sums the reported resident memory of those running sessions. Choose a session to inspect it, or choose a client to open its launch controls. Select a tool, name a profile and start a session. Click the terminal to type. Stop forcibly terminates the process group. Prefer exiting normally to save work. Ctrl-C stops the foreground client. Run `kill "$server_pid"` to stop the server.
 
@@ -125,6 +125,12 @@ Setup runs the harness login or Hermes provider selector with the same profile e
 Upgrade the control plane before upgrading clients. The new server still accepts v0.1.0 clients on the HTTP sync endpoint. The new client needs a server with WebSocket support. For local development before publication, use the local build override above. Reverse proxies must support WebSocket upgrades on `/events` and `/stream/{name}`.
 
 The dashboard sends its key in the first frame. Clients authenticate at the handshake. Terminal output travels as byte deltas with absolute offsets. The dashboard submits input and session commands over HTTP, and the server pushes them to the client. Heartbeats run every two seconds. A client is marked offline after five seconds without a report. Keep the client process running to preserve sessions through a server restart.
+
+## Operator inbox
+
+**Inbox** groups questions, pending approvals, quiet alerts, failures, reviews and completed task results. Filter by type, search text or show only unread items. Read markers stay in browser storage and are separate from replies, approvals and acknowledgements. A new task state or quiet interval gets a fresh marker.
+
+**Delegations** contains ordinary handoffs and questions. **Supervision** lists automated review jobs and lets you schedule a one-time review for a running session. Approval makes a task available to the destination. Starting a run from the dashboard still requires a separate launch decision.
 
 ## Delegate work through MCP
 
