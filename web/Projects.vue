@@ -70,6 +70,7 @@ const valid = computed(() => {
     size(p.Instructions) <= 4096 &&
     size(p.Repository) <= 512 &&
     Number(p.BudgetUSD) >= 0 &&
+    (!p.EnforceBudget || Number(p.BudgetUSD) > 0) &&
     Number(p.BudgetUSD) <= 1e9 &&
     p.Team.every(
       (t, i) =>
@@ -157,9 +158,18 @@ async function submit() {
         maxlength="4096"
         v-model="draft.Instructions"
       />
+      <q-toggle
+        label="Block new workflow work at target"
+        v-model="draft.EnforceBudget"
+      />
+      <p v-if="draft.EnforceBudget">
+        Enter a positive USD target. At the target, approvals, task claims and
+        launches pause. Running work continues. Missing prices and expired
+        history can leave gaps.
+      </p>
       <p>
-        Visible to operators. Keep secrets out of project text. A budget target
-        is informational. Archiving leaves existing workflows active.
+        Visible to operators. Keep secrets out of project text. Archiving leaves
+        existing workflows active.
       </p>
       <h2>Team</h2>
       <div v-for="(role, i) in draft.Team" :key="i" class="fields member">

@@ -328,6 +328,9 @@ func hubWithHistory(admin string, keys map[string]string, h *history) http.Handl
 	return hubWithBoard(admin, keys, h, nil)
 }
 func hubWithBoard(admin string, keys map[string]string, h *history, b *board) http.Handler {
+	if b != nil {
+		b.history = h
+	}
 	return newHub(admin, keys, h, b, map[string]*peer{}, map[string]time.Time{}).handler
 }
 
@@ -691,7 +694,15 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 				if c.WorkDir == "" && p.LaunchRoot != "" {
 					c.WorkDir = p.LaunchRoot
 				}
-				if b == nil || !p.supportsTask(c.Tool) || b.reserve(&c) != nil {
+				if b == nil || !p.supportsTask(c.Tool) {
+					http.Error(w, "Task or harness unavailable", 409)
+					return
+				}
+				if err := b.reserve(&c); err != nil {
+					if err == errBudget {
+						http.Error(w, err.Error(), 409)
+						return
+					}
 					http.Error(w, "Task or harness unavailable", 409)
 					return
 				}

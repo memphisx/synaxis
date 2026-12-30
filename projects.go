@@ -23,6 +23,7 @@ type projectNote struct {
 }
 
 type project struct {
+	EnforceBudget                            bool          `json:",omitempty"`
 	Notes                                    []projectNote `json:",omitempty"`
 	ID, Name, Goal, Repository, Instructions string
 	Team                                     []projectRole
@@ -33,7 +34,7 @@ type project struct {
 }
 
 func (p project) valid() bool {
-	if strings.TrimSpace(p.Name) == "" || len(p.Name) > 100 || strings.ContainsAny(p.Name, "\n\r\x00") || !validInstruction(p.Goal) || len(p.Repository) > 512 || strings.ContainsAny(p.Repository, "\n\r\x00") || len(p.Instructions) > 4096 || p.BudgetUSD < 0 || p.BudgetUSD > 1e9 || len(p.Team) > 24 {
+	if strings.TrimSpace(p.Name) == "" || len(p.Name) > 100 || strings.ContainsAny(p.Name, "\n\r\x00") || !validInstruction(p.Goal) || len(p.Repository) > 512 || strings.ContainsAny(p.Repository, "\n\r\x00") || len(p.Instructions) > 4096 || (p.EnforceBudget && p.BudgetUSD <= 0) || p.BudgetUSD < 0 || p.BudgetUSD > 1e9 || len(p.Team) > 24 {
 		return false
 	}
 	for i, r := range p.Team {
@@ -132,4 +133,55 @@ func (b *board) saveNote(q taskRequest, now time.Time) (projectNote, error) {
 	p.Notes = next
 	_, err := b.commitProject(rows, i, p)
 	return note, err
+}
+
+var errBudget = errors.New("project spending target reached or usage unavailable")
+
+// Hold history before the board. The same retained attempts and prices feed
+// the dashboard. This gate cannot predict the price of a run already admitted.
+func (b *board) budgetReached(t task) bool {
+	if t.Workflow == nil || t.Workflow.ProjectID == "" {
+		return false
+	}
+	id := t.Workflow.ProjectID
+	i := slices.IndexFunc(b.projects, func(p project) bool { return p.ID == id })
+	if i < 0 || !b.projects[i].EnforceBudget {
+		return false
+	}
+	if b.history == nil {
+		return true
+	}
+	type run struct{ client, id string }
+	linked := map[run]bool{}
+	for _, row := range b.tasks {
+		if row.Workflow == nil || row.Workflow.ProjectID != id {
+			continue
+		}
+		if row.SessionID != "" {
+			linked[run{row.To, row.SessionID}] = true
+		}
+		for _, attempt := range row.Previous {
+			if attempt.SessionID != "" {
+				linked[run{row.To, attempt.SessionID}] = true
+			}
+		}
+	}
+	var total float64
+	for client, records := range b.history.rows {
+		for _, r := range records {
+			key := run{client, r.ID}
+			if !linked[key] || r.Usage == nil {
+				continue
+			}
+			delete(linked, key)
+			price := r.Usage.USD
+			if price == nil {
+				price = r.Usage.EstimatedUSD
+			}
+			if price != nil && *price >= 0 {
+				total += *price
+			}
+		}
+	}
+	return total >= b.projects[i].BudgetUSD*(1-1e-12)
 }

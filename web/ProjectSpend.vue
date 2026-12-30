@@ -48,7 +48,11 @@ defineProps({ total: Object, error: String })
         >
       </p>
       <p v-if="total.budget">
-        Based on retained workflow history. This target does not stop launches.
+        Based on retained workflow history.
+        <template v-if="total.enforced"
+          >New approvals, claims and launches are blocked at the target. Missing
+          prices are excluded.</template
+        ><template v-else>This target does not stop launches.</template>
       </p>
     </template>
   </div>

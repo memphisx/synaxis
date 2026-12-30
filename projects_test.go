@@ -93,3 +93,54 @@ func TestProjectNotes(t *testing.T) {
 		}
 	}
 }
+
+func TestProjectBudgetGate(t *testing.T) {
+	key := strings.Repeat("x", 32)
+	b, _ := openBoard(t.TempDir(), map[string]string{"a": key, "b": key})
+	project := project{Name: "Pilot", Goal: "Review", EnforceBudget: true}
+	if _, err := b.saveProject(project); err == nil {
+		t.Fatal("enabled without target")
+	}
+	project.BudgetUSD = 1
+	p, err := b.saveProject(project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = b.createWorkflow("pilot", []stageInput{{1, "a", "Implement", nil}, {2, "b", "Review", nil}}, time.Now(), p.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.tasks[0].Status = "completed"
+	b.tasks[0].SessionID = "current"
+	b.tasks[0].Previous = []previousAttempt{{SessionID: "first"}, {SessionID: "current"}}
+	b.tasks[1].Status = "pending"
+	usd, estimate := 0.4, 0.6
+	b.history = &history{rows: map[string][]record{"a": {{ID: "first", Usage: &runUsage{EstimatedUSD: &estimate}}, {ID: "current", Usage: &runUsage{USD: &usd, EstimatedUSD: &estimate}}}}}
+	request := func(action, actor string, want int) {
+		r := httptest.NewRequest("POST", "/tasks", strings.NewReader(`{"Action":"`+action+`","ID":"`+b.tasks[1].ID+`"}`))
+		r.Header.Set("Authorization", "Bearer "+key)
+		w := httptest.NewRecorder()
+		b.handle(w, r, actor, key)
+		if w.Code != want {
+			t.Fatalf("%s got %d", action, w.Code)
+		}
+	}
+	request("approve", "", 409)
+	p.BudgetUSD = 1.1
+	p, err = b.saveProject(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request("approve", "", 200)
+	usd = 0.5
+	request("claim", "b", 409)
+	c := Command{ID: "next", Node: "b", TaskID: b.tasks[1].ID}
+	if b.reserve(&c) != errBudget || b.tasks[1].Status != "ready" {
+		t.Fatal("reservation escaped budget")
+	}
+	p.EnforceBudget = false
+	if _, err = b.saveProject(p); err != nil {
+		t.Fatal(err)
+	}
+	request("claim", "b", 200)
+}

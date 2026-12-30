@@ -160,7 +160,7 @@ func (s *clusterStore) save(key string, value any) (err error) {
 
 func (s *clusterStore) load(keys, mcp map[string]string, client string, boardNeeded bool) (*history, *board, error) {
 	h := &history{rows: map[string][]record{}, store: s}
-	b := &board{keys: mcp, store: s}
+	b := &board{keys: mcp, store: s, history: h}
 	if boardNeeded {
 		var tasks, projects []byte
 		err := s.tx.QueryRow(`SELECT board_revision,

@@ -305,7 +305,8 @@ func (p *pool) request(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(400)
 			return
 		}
-		if cmd.Action != "supervise" {
+		// Workflow budget checks need retained history across destinations.
+		if cmd.Action != "supervise" && !(cmd.Action == "start" && cmd.TaskID != "") {
 			name = cmd.Node
 		}
 	}

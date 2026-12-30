@@ -84,6 +84,7 @@ type taskList struct {
 }
 
 type board struct {
+	history  *history
 	projects []project
 	store    *clusterStore
 	sync.Mutex
@@ -140,6 +141,10 @@ func (b *board) handle(w http.ResponseWriter, r *http.Request, actor, key string
 	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&q) != nil {
 		w.WriteHeader(400)
 		return
+	}
+	if b.history != nil && (q.Action == "claim" || q.Action == "approve") {
+		b.history.mu.Lock()
+		defer b.history.mu.Unlock()
 	}
 	b.Lock()
 	defer b.Unlock()
@@ -319,6 +324,14 @@ func (b *board) handle(w http.ResponseWriter, r *http.Request, actor, key string
 			w.WriteHeader(409)
 			return
 		}
+		if (actor == "" && q.Action == "approve" && t.Status == "pending" || actor == t.To && q.Action == "claim" && t.Status == "ready") && b.budgetReached(*t) {
+			if actor == "" {
+				http.Error(w, errBudget.Error(), 409)
+			} else {
+				w.WriteHeader(409)
+			}
+			return
+		}
 		switch {
 		case actor == "" && q.Action == "approve" && t.Status == "pending" && b.keys[t.To] != "":
 			if t.Workflow != nil && q.Description != "" {
@@ -418,6 +431,9 @@ func (b *board) reserve(c *Command) error {
 	for i, t := range rows {
 		if t.held() || t.ID != c.TaskID || t.To != c.Node || t.Status != "ready" || b.keys[t.To] == "" {
 			continue
+		}
+		if b.budgetReached(t) {
+			return errBudget
 		}
 		if c.SourceTask != "" {
 			base := stageBase(rows, *c)

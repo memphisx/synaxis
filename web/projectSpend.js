@@ -2,10 +2,11 @@ import { usageValue } from './usage.js'
 // A retained session belongs to its client, even when another client reused its ID.
 export function projectSpend(projects, tasks, rows) {
   const totals = new Map(
-    projects.map(({ ID, BudgetUSD }) => [
+    projects.map(({ ID, BudgetUSD, EnforceBudget }) => [
       ID,
       {
         budget: BudgetUSD || 0,
+        ...(EnforceBudget ? { enforced: true } : {}),
         linked: 0,
         priced: 0,
         omitted: 0,
