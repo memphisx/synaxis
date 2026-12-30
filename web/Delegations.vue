@@ -518,6 +518,8 @@ async function change(Action, ID, SessionID) {
       v-if="page === 'Factory' && flow"
       :key="flow.ID"
       :flow="flow"
+      :nodes="nodes"
+      @inspect="emit('inspect', $event, false)"
       :rows="historyError ? [] : rows"
       :error="historyError"
     />
@@ -944,7 +946,7 @@ async function change(Action, ID, SessionID) {
               no-caps
               label="Return to inbox"
               :disable="busy || !connected || task.Workflow?.Paused"
-              @click="change('reopen', task.ID)"
+              @click="change('reopen', task.ID, task.SessionID)"
             />
             <q-btn
               v-if="

@@ -23,11 +23,28 @@ export function operations(flow, rows, now) {
   for (const task of flow.tasks) {
     const number = task.Workflow.Number
     if (!stages.has(number)) stages.set(number, [])
-    const row =
-      task.SessionID &&
-      rows.find((r) => r.client === task.To && r.ID === task.SessionID)
-    if (task.SessionID) linked++
-    if (row) records.push(row)
+    function metrics(run) {
+      if (!run.SessionID) return {}
+      const row = rows.find(
+        (r) => r.client === task.To && r.ID === run.SessionID,
+      )
+      linked++
+      if (!row) return {}
+      records.push(row)
+      const end = row?.Ended
+        ? Date.parse(row.Ended)
+        : row?.status === 'running' && run.Status === 'running'
+          ? now
+          : NaN
+      const seconds = Math.floor((end - Date.parse(row?.FirstSeen)) / 1000)
+      const duration =
+        seconds >= 0
+          ? Math.floor(seconds / 60) + 'm ' + (seconds % 60) + 's'
+          : ''
+      return { row, duration, usage: usageSummary([row]).text }
+    }
+    const current = metrics(task)
+    const { row } = current
     let state = guidance[task.Status] || task.Status
     if (task.Status === 'blocked') {
       const blockers = flow.tasks.filter(
@@ -48,22 +65,22 @@ export function operations(flow, rows, now) {
     } else if (task.Status === 'running' && row?.status === 'unconfirmed') {
       state = 'Client offline · run unconfirmed'
     }
-    const end = row?.Ended
-      ? Date.parse(row.Ended)
-      : row?.status === 'running' && task.Status === 'running'
-        ? now
-        : NaN
-    const seconds = Math.floor((end - Date.parse(row?.FirstSeen)) / 1000)
-    const duration =
-      seconds >= 0 ? Math.floor(seconds / 60) + 'm ' + (seconds % 60) + 's' : ''
-    stages
-      .get(number)
-      .push({
-        task,
-        state,
-        row,
-        duration,
-        usage: row && usageSummary([row]).text,
+    stages.get(number).push({
+      task,
+      state,
+      ...current,
+      previous: (task.Previous || []).map((run) => ({
+        ...run,
+        ...metrics(run),
+      })),
+    })
+    for (const run of task.Previous || [])
+      events.push({
+        Action: 'reopen',
+        At: run.Reopened,
+        number,
+        client: task.To,
+        id: task.ID,
       })
     for (const d of task.Decisions || [])
       events.push({ ...d, number, client: task.To, id: task.ID })

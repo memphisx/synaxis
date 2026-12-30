@@ -18,7 +18,20 @@ type decision struct {
 	Action string
 	At     time.Time
 }
+
+// Keep links to retained runs without copying terminal output or private drafts.
+const attemptLimit = 32
+
+type previousAttempt struct {
+	SessionID, Status  string
+	RunDir, BaseCommit string
+	Reopened           time.Time
+}
+
 type task struct {
+	Previous      []previousAttempt `json:",omitempty"`
+	OlderAttempts int               `json:",omitempty"`
+
 	BaseCommit                                string        `json:",omitempty"`
 	RunDir                                    string        `json:",omitempty"`
 	Handoff                                   *stageCommit  `json:",omitempty"`
@@ -127,6 +140,8 @@ func (b *board) handle(w http.ResponseWriter, r *http.Request, actor, key string
 			if actor == "" || (t.Supervisor == nil && (actor == t.From || (actor == t.To && t.Status != "blocked" && t.Status != "pending" && t.Status != "rejected"))) {
 				if actor != "" {
 					t.Assignment = nil
+					t.Previous = nil
+					t.OlderAttempts = 0
 					t.RunDir = ""
 					t.Handoff = nil
 					t.BaseCommit = ""
@@ -249,6 +264,19 @@ func (b *board) handle(w http.ResponseWriter, r *http.Request, actor, key string
 			t.Result = q.Result
 			t.Status = "completed"
 		case actor == "" && q.Action == "reopen" && t.Supervisor == nil && slices.Contains([]string{"failed", "interrupted", "review"}, t.Status):
+			if t.Workflow != nil {
+				if t.SessionID == "" || t.SessionID != q.SessionID {
+					w.WriteHeader(http.StatusConflict)
+					return
+				}
+				t.Previous = append(slices.Clone(t.Previous), previousAttempt{
+					SessionID: t.SessionID, Status: t.Status, RunDir: t.RunDir, BaseCommit: t.BaseCommit, Reopened: now,
+				})
+				if len(t.Previous) > attemptLimit {
+					t.OlderAttempts += len(t.Previous) - attemptLimit
+					t.Previous = t.Previous[len(t.Previous)-attemptLimit:]
+				}
+			}
 			t.Status = "ready"
 			t.SessionID = ""
 			t.RunDir = ""
@@ -278,6 +306,8 @@ func (b *board) handle(w http.ResponseWriter, r *http.Request, actor, key string
 	}
 	if actor != "" {
 		updated.Assignment = nil
+		updated.Previous = nil
+		updated.OlderAttempts = 0
 		updated.RunDir = ""
 		updated.Handoff = nil
 		updated.BaseCommit = ""

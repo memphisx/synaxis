@@ -26,6 +26,9 @@ if [ "$1" = login ] && [ "$2" = status ];then echo 'private status output';exit 
 if [ "$#" -eq 0 ];then echo 'Ready';read -r line;exit 0;fi
 test -f .git || exit 2
 case "$PWD" in
+ *-dry-run)
+  echo '{"type":"item.completed","item":{"type":"agent_message","text":"Dry run complete"}}'
+  exit 0;;
  *-implementation)
   test "$(cat fixture.txt)" = original || exit 2
   echo "committed stage" > fixture.txt

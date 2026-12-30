@@ -57,3 +57,24 @@ test('offline runs stop counting time and missing prices stay unknown', () => {
   assert.match(entry.state, /offline/)
   assert.equal(run().usage.priced, 0)
 })
+
+test('returned runs retain cost and timing with or without a replacement', () => {
+  const task = {
+    ...first,
+    Previous: [
+      { SessionID: 'expired', Status: 'interrupted', Reopened: '2026-01-02' },
+      { SessionID: 'old', Status: 'failed', Reopened: '2026-01-03' },
+    ],
+  }
+  const rows = [row, { ...row, ID: 'old', status: 'exit status 2' }]
+  const report = operations({ tasks: [task] }, rows, 0)
+  assert.equal(report.linked, 3)
+  assert.equal(report.usage.priced, 2)
+  assert.match(report.usage.text, /0.5000 USD/)
+  assert.equal(report.events[0].Action, 'reopen')
+  const previous = report.stages[0][1][0].previous
+  assert.equal(previous[0].row, undefined)
+  assert.equal(previous[1].row.status, 'exit status 2')
+  task.SessionID = ''
+  assert.equal(operations({ tasks: [task] }, rows, 0).usage.priced, 1)
+})

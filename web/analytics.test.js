@@ -28,3 +28,20 @@ test('usage aggregation separates clients, estimates and missing costs', () => {
   )
   assert.equal(dayKey(new Date(2026, 11, 31, 23, 59)), '2026-12-31')
 })
+
+test('prior attempts stay attributed to their workflow and project', () => {
+  const tasks = [
+    {
+      To: 'desk',
+      SessionID: '',
+      Previous: [{ SessionID: 'old' }],
+      Workflow: { ID: 'flow', Name: 'Review', ProjectID: 'p' },
+    },
+  ]
+  const rows = [{ client: 'desk', ID: 'old', Usage: { USD: 1 } }]
+  assert.equal(usageGroups(rows, 'Workflow', tasks)[0].label, 'Review · flow')
+  assert.equal(
+    usageGroups(rows, 'Project', tasks, [{ ID: 'p', Name: 'Ship' }])[0].label,
+    'Ship · p',
+  )
+})

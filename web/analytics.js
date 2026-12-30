@@ -10,8 +10,12 @@ export function dayKey(date) {
 export function usageGroups(rows, dimension, tasks = [], projects = []) {
   const links = new Map(
     tasks
-      .filter((t) => t.SessionID && t.Workflow)
-      .map((t) => [JSON.stringify([t.To, t.SessionID]), t.Workflow]),
+      .filter((t) => t.Workflow)
+      .flatMap((t) =>
+        [...(t.Previous || []), t]
+          .filter((run) => run.SessionID)
+          .map((run) => [JSON.stringify([t.To, run.SessionID]), t.Workflow]),
+      ),
   )
   const catalog = new Map(projects.map((p) => [p.ID, p]))
   const groups = new Map()

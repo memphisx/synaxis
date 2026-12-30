@@ -246,3 +246,49 @@ func TestOperatorQuestion(t *testing.T) {
 	reply.ID = item.ID
 	call("", reply, 409)
 }
+
+func TestWorkflowRetryHistory(t *testing.T) {
+	dir := t.TempDir()
+	key := strings.Repeat("k", 24)
+	keys := map[string]string{"desk": key}
+	b, _ := openBoard(dir, keys)
+	b.tasks = []task{{ID: "work", To: "desk", Status: "failed", SessionID: "run", Workflow: &factoryStage{ID: "flow", Number: 1}, RunDir: "/private", BaseCommit: strings.Repeat("a", 40), Previous: make([]previousAttempt, attemptLimit)}}
+	b.tasks[0].Previous[0].SessionID = "oldest"
+	call := func(actor, action, id string, code int) string {
+		t.Helper()
+		data, _ := json.Marshal(taskRequest{ID: "work", Action: action, SessionID: id})
+		req := httptest.NewRequest("POST", "/tasks", bytes.NewReader(data))
+		req.Header.Set("Authorization", "Bearer "+key)
+		w := httptest.NewRecorder()
+		b.handle(w, req, actor, key)
+		if w.Code != code {
+			t.Fatal(action, w.Code, w.Body.String())
+		}
+		return w.Body.String()
+	}
+	call("", "reopen", "stale", 409)
+	call("", "reopen", "run", 200)
+	call("", "reopen", "run", 409)
+	var err error
+	b, err = openBoard(dir, keys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := b.tasks[0]
+	if r.OlderAttempts != 1 || len(r.Previous) != attemptLimit || r.Previous[0].SessionID == "oldest" || r.SessionID != "" || r.RunDir != "" || r.BaseCommit != "" {
+		t.Fatal(r)
+	}
+	last := r.Previous[attemptLimit-1]
+	if last.Status != "failed" || last.Reopened.IsZero() || last.SessionID != "run" || last.RunDir != "/private" || last.BaseCommit == "" {
+		t.Fatal(last)
+	}
+	if !strings.Contains(call("", "list", "", 200), "/private") {
+		t.Fatal("missing operator history")
+	}
+	for _, action := range []string{"list", "claim"} {
+		s := call("desk", action, "", 200)
+		if strings.Contains(s, "Previous") || strings.Contains(s, "OlderAttempts") || strings.Contains(s, "/private") {
+			t.Fatal(s)
+		}
+	}
+}

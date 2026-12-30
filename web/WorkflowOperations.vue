@@ -1,7 +1,13 @@
 <script setup>
 import { computed, onUnmounted, ref } from 'vue'
 import { operations } from './operations.js'
-const props = defineProps({ flow: Object, rows: Array, error: String })
+const props = defineProps({
+  nodes: Object,
+  flow: Object,
+  rows: Array,
+  error: String,
+})
+const emit = defineEmits(['inspect'])
 const now = ref(Date.now())
 const timer = setInterval(() => {
   now.value = Date.now()
@@ -27,12 +33,15 @@ const report = computed(() => operations(props.flow, props.rows, now.value))
       >
       <div class="runs">
         <details
-          v-for="{ task, state, row, duration, usage } in runs"
+          v-for="{ task, state, row, duration, usage, previous } in runs"
           :key="task.ID"
           :class="task.Status"
         >
           <summary>
             <b>{{ task.To }}</b> · {{ state }}
+            <span v-if="previous.length">
+              · {{ previous.length + (task.OlderAttempts || 0) }} previous</span
+            >
             <span v-if="duration && !error"> · {{ duration }}</span>
           </summary>
           <p>{{ task.Description }}</p>
@@ -43,6 +52,38 @@ const report = computed(() => operations(props.flow, props.rows, now.value))
           <p v-else-if="task.SessionID">Session history unavailable</p>
           <p v-if="task.Result"><b>Result</b> · {{ task.Result }}</p>
           <code v-if="task.Handoff">{{ task.Handoff.Head }}</code>
+          <p v-if="task.OlderAttempts">
+            {{ task.OlderAttempts }} older attempts omitted from totals
+          </p>
+          <details v-for="(run, index) in previous" :key="run.SessionID">
+            <summary>
+              Attempt {{ (task.OlderAttempts || 0) + index + 1 }} ·
+              {{
+                run.Status === 'review'
+                  ? 'Returned before publication'
+                  : run.Status
+              }}<span v-if="run.duration"> · {{ run.duration }}</span>
+            </summary>
+            <p>Returned {{ new Date(run.Reopened).toLocaleString() }}</p>
+            <p v-if="run.row">
+              {{ run.row.Tool }} / {{ run.row.Profile }} · {{ run.row.status }}
+            </p>
+            <p v-else>Session history unavailable</p>
+            <p v-if="run.usage">{{ run.usage }}</p>
+            <p v-if="run.RunDir">{{ run.RunDir }}</p>
+            <code v-if="run.BaseCommit">{{ run.BaseCommit }}</code>
+            <q-btn
+              v-if="
+                nodes?.[task.To]?.Sessions?.some((s) => s.ID === run.SessionID)
+              "
+              flat
+              no-caps
+              label="Open previous session"
+              @click="
+                emit('inspect', { To: task.To, SessionID: run.SessionID })
+              "
+            />
+          </details>
         </details>
       </div>
     </div>
@@ -98,6 +139,9 @@ details {
 .running,
 .review {
   border-color: var(--hd-c-link);
+}
+details details {
+  margin-top: 10px;
 }
 summary {
   cursor: pointer;

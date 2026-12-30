@@ -324,6 +324,15 @@ try {
     await nav('Factory')
     await page.getByLabel('Summary to share with requester').waitFor()
   }
+  await runStage('dry-run', 'Dry run complete')
+  await click('Return to inbox')
+  await overview.getByText(/1 previous/).waitFor()
+  await overview.locator('summary').first().click()
+  await overview.getByText(/Attempt 1 · Returned before publication/).click()
+  await overview
+    .getByRole('button', { name: 'Open previous session' })
+    .waitFor()
+  await click('Configure run')
   await runStage('implementation', 'Implementation committed')
   await page
     .getByLabel('Summary to share with requester')
@@ -339,7 +348,7 @@ try {
   await click('Approve')
   await click('Configure run')
   await runStage('independent-review', 'Verified published commit')
-  await overview.getByText(/of 2 linked runs/).waitFor()
+  await overview.getByText(/of 3 linked runs/).waitFor()
   await overview.getByText(/Workflow decisions/).click()
   await overview.getByText(/Stage 1 · Atlas · approve/).waitFor()
   await overview.locator('summary').first().click()
