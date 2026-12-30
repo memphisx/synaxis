@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed, watch, nextTick } from 'vue'
 import { tracksBudget } from './notificationRoutes.js'
+import { notificationBatch } from './notificationBatch.js'
 import { alertsAllowed } from './quietHours.js'
 import { preferences, backgroundAlert } from './preferences.js'
 import PermissionCard from './PermissionCard.vue'
@@ -435,19 +436,24 @@ async function refresh(signal) {
     if (!data) return
     const initial = !revision
     revision = data.Revision
-    if (!initial && preferences.tasks && alertsAllowed(preferences)) {
+    if (!initial && preferences.tasks) {
+      const notices = notificationBatch(preferences)
       const previous = new Map(
         tasks.value.map((task) => [task.ID, task.Status]),
       )
       for (const t of data.Tasks) {
         if (t.Status === previous.get(t.ID)) continue
-        if (t.Status === 'question') Notify.create(t.From + ' needs your input')
+        if (t.Status === 'question')
+          notices.add('tasks', t.From + ' needs your input')
         if (!t.Supervisor) continue
         if (t.Status === 'review')
-          Notify.create('Supervisor on ' + t.To + ' is ready for review')
+          notices.add('tasks', 'Supervisor on ' + t.To + ' is ready for review')
         if (['interrupted', 'failed'].includes(t.Status))
-          Notify.create('Supervisor on ' + t.To + ' · ' + t.Status)
+          notices.add('tasks', 'Supervisor on ' + t.To + ' · ' + t.Status)
       }
+      notices.flush(Notify.create, backgroundAlert, (page) =>
+        emit('navigate', page),
+      )
     }
     if (
       !initial &&

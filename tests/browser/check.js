@@ -352,6 +352,13 @@ try {
   await page.getByLabel('Prompt', { exact: true }).fill('Run tests')
   await click('Start session')
   await page.getByText('Permission requested · Bash').waitFor()
+  await page
+    .locator('.q-notification')
+    .filter({ hasText: 'Tool permission requested' })
+    .getByText('Review', { exact: true })
+    .click()
+  await page.getByRole('heading', { name: 'Approvals', exact: true }).waitFor()
+  await nav('Sessions')
   await page.setViewportSize({ width: 375, height: 810 })
   await click('Review decisions · 1')
   const bashRequest = page

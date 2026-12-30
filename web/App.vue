@@ -7,7 +7,7 @@ import { ref, computed, watch, nextTick, shallowRef } from 'vue'
 import { Notify } from 'quasar'
 import Settings from './Settings.vue'
 import { tracksBudget } from './notificationRoutes.js'
-import { alertsAllowed } from './quietHours.js'
+import { notificationBatch } from './notificationBatch.js'
 import { preferences, syncAppearance, backgroundAlert } from './preferences.js'
 import Analytics from './Analytics.vue'
 import SessionHistory from './History.vue'
@@ -675,46 +675,25 @@ function choose(n) {
   id.value = n.Sessions?.at(-1)?.ID || ''
 }
 function receive(data) {
-  const showAlerts = alertsAllowed(preferences)
+  const notices = notificationBatch(preferences)
   for (const n of Object.values(data)) {
     const old = nodes.value?.[n.Name]
-    if (showAlerts && old && old.Online !== n.Online) {
-      backgroundAlert('connections')
-      if (preferences.connections)
-        Notify.create(n.Name + (n.Online ? ' reconnected' : ' went offline'))
-    }
+    if (old && old.Online !== n.Online)
+      notices.add(
+        'connections',
+        n.Name + (n.Online ? ' reconnected' : ' went offline'),
+      )
     for (const s of n.Sessions || []) {
       const prior = old?.Sessions?.find((o) => o.ID === s.ID)
-      if (
-        s.Permission &&
-        alertsAllowed(preferences, true) &&
-        prior?.Permission?.ID !== s.Permission.ID
-      ) {
-        if (preferences.permissions)
-          Notify.create({
-            message: n.Name + ' · Tool permission requested',
-            actions: [
-              { label: 'Review', handler: () => navigate('Approvals') },
-            ],
-          })
-        backgroundAlert('permissions')
-      }
-      if (
-        showAlerts &&
-        n.Activity?.[s.ID]?.Attention &&
-        !old?.Activity?.[s.ID]?.Attention
-      ) {
-        backgroundAlert('quiet')
-        if (preferences.quiet)
-          Notify.create(
-            n.Name + ' · ' + s.Tool + ' has been quiet. Check the session.',
-          )
-      }
-      if (showAlerts && s.Status !== 'running' && prior?.Status === 'running') {
-        backgroundAlert('exits')
-        if (preferences.exits)
-          Notify.create(n.Name + ' · ' + s.Tool + ' · ' + s.Status)
-      }
+      if (s.Permission && prior?.Permission?.ID !== s.Permission.ID)
+        notices.add('permissions', n.Name + ' · Tool permission requested')
+      if (n.Activity?.[s.ID]?.Attention && !old?.Activity?.[s.ID]?.Attention)
+        notices.add(
+          'quiet',
+          n.Name + ' · ' + s.Tool + ' has been quiet. Check the session.',
+        )
+      if (s.Status !== 'running' && prior?.Status === 'running')
+        notices.add('exits', n.Name + ' · ' + s.Tool + ' · ' + s.Status)
       s.samples = recordUsage(prior?.samples, s, n)
       const chunk = atob(s.Output || '')
       const previous =
@@ -725,6 +704,7 @@ function receive(data) {
       s.Offset += chunk.length - s.Output.length
     }
   }
+  notices.flush(Notify.create, backgroundAlert, navigate)
   // The new leader starts empty. Keep previous sessions visibly offline
   // until each client supplies its own authoritative snapshot.
   for (const [client, old] of Object.entries(nodes.value || {})) {
