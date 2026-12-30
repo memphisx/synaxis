@@ -22,6 +22,18 @@
 
 An operator assigns a feature, reviews an agent-generated plan and approves the work. Synaxis coordinates implementation across isolated workspaces, tests and independent review. The operator can inspect each terminal, respond to questions, pause work and approve a pull request from desktop or phone.
 
+## Control plane work supporting the product goal
+
+Keep the delivery plan below in scope throughout the migration. The acceptance test is a real operator flow: create a project, assign a session from a different replica, review its output, replace a server during the run and continue the same session without repeating work.
+
+- [ ] Replace process leadership with transactional PostgreSQL records for clients, sessions, commands, tasks and projects. Migrate existing installations offline with a verified backup.
+- [ ] Deliver changes across replicas, recover from missed notifications and prevent stale connections from taking over. Exercise concurrent queueing, acknowledgements and workflow advancement.
+- [ ] Claim notification work transactionally. Keep external requests outside transactions.
+- [ ] Route directly through native services and exercise three simultaneous replicas, loss of the connected replica and database restore.
+- [ ] Measure sustained terminal traffic, test PostgreSQL failover and rehearse a rolling update with two compatible versions before production use.
+
+After the replica checks, continue the harness, workspace and collaboration work below. Carry cross-replica tests into each milestone.
+
 ## Delivery plan
 
 Group related milestones into releases when they are ready. Keep Go clients, the Go control plane, Quasar, Vue and Etesian Design. Preserve both Chat and Terminal. Test HA, permissions, compatibility with older clients and mobile layouts as features land. Each group below is open until its workflow works end to end.
