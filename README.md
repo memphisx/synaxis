@@ -2,6 +2,8 @@
 
 Synaxis is a LAN control plane for managing AI coding agents across multiple machines from one dashboard. One Go binary runs in server or client mode. The server serves a Vue 3 and Quasar dashboard themed with [Etesian Design](https://github.com/Etesian-design/design). Clients open outbound WebSocket connections and launch installed CLI tools in 100 × 30 pseudo-terminals. The browser renders terminal bytes with xterm.js.
 
+See the [roadmap](ROADMAP.md) for release checks and planned features.
+
 ## High availability
 
 For multiple control-plane replicas, use the [Docker Swarm guide](deploy/HA.md) and [stack recipe](docker-stack.yml). PostgreSQL elects an active writer and stores shared state. Two HAProxy gateways route traffic to the ready replica. Rolling replacements can briefly interrupt sockets. Client-side harnesses continue running. Unacknowledged interactive launches, task launches and stops can be delivered after failover to the same worker process.
