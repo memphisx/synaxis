@@ -253,6 +253,10 @@ async function request(action) {
           :disable="!!pending"
         />
         <p v-if="source">Published result · {{ source.Result }}</p>
+        <p v-if="source && result.CanImport">
+          If the commit is missing, this client will fetch it from its
+          configured local repository.
+        </p>
         <q-input
           dense
           outlined

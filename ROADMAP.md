@@ -57,6 +57,7 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [x] Optional client-enforced launch directory restrictions for sessions, continuations and delegated work.
 - [x] Recent client workspaces and project roles with profile bindings, goals and instructions in New session.
 - [x] Inspect local Git branches, status, tracked diffs and recent history. Create worktrees from a reviewed commit, reopen existing checkouts and flag unresolved merge conflicts.
+- [x] Import missing handoff commits on demand from explicitly mapped local or mounted repositories.
 - [ ] Repository cloning, branch management, review and pull requests.
 
 ### Durable conversations

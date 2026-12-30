@@ -70,6 +70,11 @@ func (s clientService) render() (string, error) {
 	}
 	if mode, err := workspaceGitMode(); err != nil {
 		return "", err
+	} else if raw := os.Getenv("SYNAXIS_GIT_SOURCES"); raw != "" {
+		if _, err := stageSources(raw, mode); err != nil {
+			return "", err
+		}
+		env = append(env, [2]string{"SYNAXIS_GIT_SOURCES", raw}, [2]string{"SYNAXIS_WORKSPACE_GIT", mode})
 	} else if mode != "" {
 		env = append(env, [2]string{"SYNAXIS_WORKSPACE_GIT", mode})
 	}

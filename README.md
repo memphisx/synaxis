@@ -334,8 +334,16 @@ Open **Factory** and choose **New workflow**. Choose a built-in template or draf
 
 1. On a client with [worktree access](#inspect-a-repository-and-prepare-parallel-sessions), approve the implementation task and select **Configure run**. Set the working directory to the main repository. Under **Stage workspace**, inspect Git and create a worktree. Choose **Use new worktree** and confirm the launch.
 2. Have the implementation agent commit its changes in that checkout. After the session exits, enter a summary in Factory and inspect Git on the review card. **Show committed stage diff** compares the starting commit from a worktree selected under **Stage workspace** with the inspected HEAD. Use **Show tracked diff** separately to see uncommitted changes. **Publish with commit** records the inspected commit and branch with the result. A dirty checkout cannot supply a handoff. **Publish result** continues to publish only the summary.
-3. Approve the review stage and configure it on a client with the same repository. If a single prior result has a commit, **New worktree** defaults to that commit. With several sources, select one under **Starting commit**. Verify the commit and destination before creating the checkout. The control plane sends the revision ID. It does not fetch, push, merge or copy repository data. Another machine must already have the commit locally.
+3. Approve the review stage and configure it on a client with the same repository. If a single prior result has a commit, **New worktree** defaults to that commit. With several sources, select one under **Starting commit**. Verify the commit and destination before creating the checkout. The control plane sends the revision ID. It does not fetch, push, merge or copy repository data. The receiving client must have that commit locally or have a trusted import source configured.
 4. Select **Use new worktree** and verify **Required commit** before launching. The client checks the selected directory for that revision and a clean working tree immediately before launch, including after command recovery. Ignored files and submodule contents are outside this check. Manually changing the directory clears the selection. Use a separate checkout for each concurrent task.
+
+To import a missing commit on demand, set the following environment variable on the receiving worker before starting it or installing its service. Use a single line of JSON, with the exact absolute path of each existing destination checkout as a key and a trusted source repository as the value.
+
+```sh
+export SYNAXIS_GIT_SOURCES='{"/work/app":"/mnt/team/app.git"}'
+```
+
+This requires strict worktree mode. The source can be a bare mirror or another checkout on a local or mounted filesystem. Use canonical paths without symlinks. A read-only mount is sufficient. The source must already contain the published commit. Synaxis does not update the mirror. Creating a stage worktree lets the receiving worker fetch the exact missing revision and its required history using Git's file transport. The dashboard cannot supply a source URL. The worker verifies the object is a commit before creating the new branch. A missing source or revision stops creation. Leave the variable unset to disable imports.
 
 Paths and commit metadata remain operator-only in task listings. The published summary remains visible to the task participants. A handoff records the inspected state of the checkout. Verify commit authorship independently.
 

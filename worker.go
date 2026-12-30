@@ -39,6 +39,7 @@ type agent struct {
 	profileResult   *profileResult
 	workspaceRoot   string
 	gitMode         string
+	gitSources      map[string]string
 	gitResult       *gitResult
 	gitBusy         bool
 	launchRoot      *os.File
@@ -476,6 +477,10 @@ func worker(name, server, key string, shell bool) {
 		defer a.launchRoot.Close()
 	}
 	a.gitMode, err = workspaceGitMode()
+	if err != nil {
+		log.Fatal(err)
+	}
+	a.gitSources, err = stageSources(os.Getenv("SYNAXIS_GIT_SOURCES"), a.gitMode)
 	if err != nil {
 		log.Fatal(err)
 	}

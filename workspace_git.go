@@ -5,6 +5,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"os/exec"
@@ -12,6 +13,26 @@ import (
 	"strings"
 	"time"
 )
+
+// Only the worker's local configuration can authorize an import source.
+func stageSources(raw, mode string) (map[string]string, error) {
+	if raw == "" {
+		return nil, nil
+	}
+	var paths map[string]string
+	invalid := errors.New("SYNAXIS_GIT_SOURCES requires worktree mode and a single-line JSON object mapping absolute checkout paths to trusted absolute local Git paths")
+	if mode != "worktree" || strings.ContainsAny(raw, "\n\r") || json.Unmarshal([]byte(raw), &paths) != nil || paths == nil {
+		return nil, invalid
+	}
+	for dest, src := range paths {
+		for _, p := range []string{dest, src} {
+			if !filepath.IsAbs(p) || filepath.Clean(p) != p || p == "/" || strings.ContainsAny(p, "\x00\r\n") {
+				return nil, invalid
+			}
+		}
+	}
+	return paths, nil
+}
 
 func workspaceGitMode() (string, error) {
 	mode := os.Getenv("SYNAXIS_WORKSPACE_GIT")
@@ -62,8 +83,12 @@ func (b *previewBuffer) Write(p []byte) (int, error) {
 // Git metadata and checkout filters belong to the local repository.
 // Enable only for trusted repositories. Never inherit client credentials.
 func gitCommand(ctx context.Context, dir *os.File, limit int, args ...string) (string, bool, error) {
+	return runGit(ctx, dir, limit, "", args...)
+}
+
+func runGit(ctx context.Context, dir *os.File, limit int, protocol string, args ...string) (string, bool, error) {
 	cmd := exec.CommandContext(ctx, "git", append([]string{"--no-pager", "--no-optional-locks", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "color.ui=false", "-c", "log.showSignature=false"}, args...)...)
-	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "LANG=C", "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_TERMINAL_PROMPT=0", "GIT_ALLOW_PROTOCOL=", "GIT_NO_LAZY_FETCH=1", "GIT_NO_REPLACE_OBJECTS=1"}
+	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "LANG=C", "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_TERMINAL_PROMPT=0", "GIT_ALLOW_PROTOCOL=" + protocol, "GIT_NO_LAZY_FETCH=1", "GIT_NO_REPLACE_OBJECTS=1"}
 	cmd.WaitDelay = time.Second
 	if err := pinLaunch(cmd, dir); err != nil {
 		return "", false, err
@@ -133,6 +158,7 @@ func (a *agent) workspaceGit(c Command) *gitResult {
 		r.Repository = filepath.Dir(common)
 	}
 	r.CanCreate = a.gitMode == "worktree" && info.IsDir() && c.WorkDir != a.workspaceRoot
+	r.CanImport = r.CanCreate && a.gitSources[c.WorkDir] != ""
 	if c.Operation == "worktree" || c.Operation == "stage-worktree" {
 		r.Error = "Repository changed or cannot create a sibling checkout. Inspect Git again."
 		if !r.CanCreate || c.RequestID != r.Head {
@@ -141,7 +167,22 @@ func (a *agent) workspaceGit(c Command) *gitResult {
 		base := r.Head
 		if c.Operation == "stage-worktree" {
 			r.Error = "The published commit is unavailable in this repository. Make it available locally before retrying."
-			if !commitID.MatchString(c.BaseCommit) || run(32, "cat-file", "-t", c.BaseCommit) != "commit" || err != nil {
+			if !commitID.MatchString(c.BaseCommit) {
+				return r
+			}
+			kind, _, lookup := gitCommand(ctx, dir, 32, "cat-file", "-t", c.BaseCommit)
+			if lookup != nil && r.CanImport {
+				r.Error = "Could not import the published commit. Check the configured local repository and revision."
+				source := a.gitSources[c.WorkDir]
+				if real, e := filepath.EvalSymlinks(source); e != nil || real != source {
+					return r
+				}
+				if _, _, e := runGit(ctx, dir, 1024, "file", "-c", "fetch.fsckObjects=true", "fetch", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head", "--no-auto-maintenance", "--", source, c.BaseCommit); e != nil {
+					return r
+				}
+				kind, _, lookup = gitCommand(ctx, dir, 32, "cat-file", "-t", c.BaseCommit)
+			}
+			if kind != "commit" || lookup != nil {
 				return r
 			}
 			base = c.BaseCommit

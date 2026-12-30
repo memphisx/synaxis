@@ -4,7 +4,7 @@ set -euo pipefail
 tmp=$(mktemp -d)
 client=
 reviewer=
-unset SYNAXIS_FIXTURE_REVIEW_REPO SYNAXIS_FIXTURE_START
+unset SYNAXIS_GIT_SOURCES SYNAXIS_FIXTURE_REVIEW_REPO SYNAXIS_FIXTURE_START
 servers=()
 database=
 cleanup(){
@@ -125,16 +125,19 @@ gitpath=$(dirname "$(command -v git)")
 SYNAXIS_WORKSPACE_GIT=worktree SYNAXIS_WORKSPACE_STRICT=1 SYNAXIS_WORKSPACE_ROOT="$tmp/work" HOME="$tmp" PATH="$tmp:/bin:/usr/bin:$gitpath" SYNAXIS_KEY=test-only-client-123456789 "$tmp/native" -client Atlas -server "http://127.0.0.1:$worker_port" &
 client=$!
 if [[ ${SYNAXIS_TEST_REPLICAS:-0} == 1 ]]; then
- # Share fixture objects so the published commit is locally available without a network remote.
+ # The reviewer must import the later commit into an independent object store.
  review="$tmp/review-home/repositories/Review copy"
  mkdir -p "$(dirname "$review")"
- git -c core.hooksPath=/dev/null clone -q --shared "$repo" "$review"
+ git -c core.hooksPath=/dev/null clone -q --no-hardlinks "$repo" "$review"
  export SYNAXIS_FIXTURE_REVIEW_REPO="$(cd "$review" && pwd -P)"
+ nodebin=$(command -v node)
  export SYNAXIS_FIXTURE_START="$tmp/start-reviewer"
  (
   while [[ ! -e "$SYNAXIS_FIXTURE_START" ]];do sleep .2;done
   export SYNAXIS_WORKSPACE_GIT=worktree SYNAXIS_WORKSPACE_STRICT=1 SYNAXIS_WORKSPACE_ROOT="$tmp/review-home/repositories"
   export HOME="$tmp/review-home" PATH="$tmp:/bin:/usr/bin:$gitpath" SYNAXIS_KEY=test-only-second-client-123456789
+  SYNAXIS_GIT_SOURCES=$("$nodebin" -e 'console.log(JSON.stringify({[process.argv[1]]:process.argv[2]}))' "$SYNAXIS_FIXTURE_REVIEW_REPO" "$(cd "$repo" && pwd -P)")
+  export SYNAXIS_GIT_SOURCES
   exec "$tmp/native" -client Zephyr -server http://127.0.0.1:29321
  ) &
  reviewer=$!

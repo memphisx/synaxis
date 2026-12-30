@@ -130,6 +130,7 @@ type gitCheckout struct {
 	Path, Branch, Head string
 }
 type gitResult struct {
+	CanImport                                                                    bool          `json:",omitempty"`
 	SessionID                                                                    string        `json:",omitempty"`
 	Repository                                                                   string        `json:",omitempty"`
 	Checkouts                                                                    []gitCheckout `json:",omitempty"`

@@ -54,6 +54,8 @@ func TestWorkspaceGit(t *testing.T) {
 	write("test.txt", "initial\n")
 	git("add", "test.txt")
 	git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-m", "Initial")
+	reviewer := filepath.Join(root, "remote review")
+	git("clone", "--no-hardlinks", folder, reviewer)
 	write("test.txt", "changed\n")
 	write("private.txt", "DO NOT INCLUDE")
 	f, err := os.Open(root)
@@ -133,6 +135,23 @@ func TestWorkspaceGit(t *testing.T) {
 		t.Fatal("missing commit used HEAD")
 	}
 	next.BaseCommit = published
+	remote := next
+	remote.WorkDir = reviewer
+	remote.RequestID = status.Head
+	if result := a.workspaceGit(remote); result.Error == "" || result.CanImport {
+		t.Fatal("unexpected import without a local source")
+	}
+	a.gitSources = map[string]string{reviewer: folder}
+	if result := a.workspaceGit(remote); result.Error != "" || !result.CanImport || result.Head != published {
+		t.Fatalf("local import: %+v", result)
+	}
+	if git("-C", reviewer, "rev-parse", "HEAD") != status.Head || git("-C", reviewer, "rev-parse", "synaxis/stage2") != published {
+		t.Fatal("wrong source revision or destination changed")
+	}
+	if _, err := os.Stat(filepath.Join(reviewer, ".git", "FETCH_HEAD")); !os.IsNotExist(err) {
+		t.Fatal("unexpected FETCH_HEAD")
+	}
+	a.gitSources = nil
 	checkout := a.workspaceGit(next)
 	if checkout.Error != "" {
 		t.Fatal(checkout.Error)
@@ -189,5 +208,21 @@ func TestWorkspaceGitSettings(t *testing.T) {
 		if (err != nil) != (mode == "write") || (err == nil && got != mode) {
 			t.Fatal(mode, got, err)
 		}
+	}
+}
+
+func TestStageSources(t *testing.T) {
+	const valid = `{"/work/one":"/mounted/reference.git"}`
+	for _, s := range []string{"null", "[]", `{"/work":"https://example.invalid"}`, `{"foo":"/tmp"}`, `{"/one":"/tmp/../other"}`, valid + "\n"} {
+		if _, err := stageSources(s, "worktree"); err == nil {
+			t.Fatal(s)
+		}
+	}
+	if _, err := stageSources(valid, "read"); err == nil {
+		t.Fatal("read mode allowed import")
+	}
+	paths, err := stageSources(valid, "worktree")
+	if err != nil || paths["/work/one"] != "/mounted/reference.git" {
+		t.Fatal(err, paths)
 	}
 }
