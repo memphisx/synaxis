@@ -16,10 +16,64 @@
 - [ ] Verify published images and native archives on each target architecture. Exercise real provider CLIs with disposable profiles.
 - [ ] Validate HTTPS installation and notification delivery on physical mobile devices.
 
-## Further development
+## Product goal
 
-1. Add provider approval prompts to structured chat. Define transcript retention and opt-in encryption before adding durable replay and worker restart recovery.
-2. Add profile lifecycle controls, Hermes status where supported, workspace selection, Git worktrees and pull request review.
-3. Add workflow artifacts, recovery and retry controls, budgets, summary reports and configurable delegation policies.
-4. Add service installation for macOS and Linux, harness update checks, administrative settings and audited key rotation.
-5. Expand notification rules and delivery options, including closed-app push and Android packaging.
+An operator assigns a feature, reviews an agent-generated plan and approves the work. Synaxis coordinates implementation across isolated workspaces, tests and independent review. The operator can inspect each terminal, respond to questions, pause work and approve a pull request from desktop or phone.
+
+## Delivery plan
+
+Group related milestones into releases when they are ready. Keep Go clients, the Go control plane, Quasar, Vue and Etesian Design. Preserve both Chat and Terminal. Test HA, permissions, compatibility with older clients and mobile layouts as features land. Each group below is open until its workflow works end to end.
+
+### Harness experience
+- [ ] Hermes structured chat, resumption, streaming tool activity and reported usage. Detect CLI capabilities and supported models and effort settings.
+- [ ] Live answers, reasoning summaries where exposed, file cards, diffs, copy, retry, edit, attachments and context usage.
+- [ ] Provider approval cards for commands, file changes, choices and text questions. Add history, notifications and policies. Preserve interactive fallback.
+
+### Profiles and workspaces
+- [ ] Create, rename, archive and remove profiles. Add defaults, descriptions, colours, configuration, model preferences, environment, MCP settings and limits.
+- [ ] Guided local authentication, status and expiry warnings across supported providers.
+- [ ] Restricted directory browsing, bookmarks, recent projects, instructions and profile bindings.
+- [ ] Git discovery, clone, branches, status, diffs, history, isolated worktrees, review, conflict reporting and pull requests.
+
+### Durable conversations
+- [ ] Opt-in transcript storage with retention, encryption, redaction, export, deletion and search. Include structured events, provider IDs, approvals and optional terminal recording.
+- [ ] Resume across restarts, recover interrupted work, duplicate or fork, pin, title, tag, group and archive.
+- [ ] Graceful stop, timeouts, scheduled starts and recovery policies.
+
+### Fleet
+- [ ] Service installation and removal with systemd and launchd, guided pairing, version compatibility, verified client and harness upgrades.
+- [ ] Host details, GPU and network metrics, historical charts, diagnostics, machine groups, maintenance and drain.
+- [ ] Harness installation, environment and MCP management, health checks and capability matrix.
+- [ ] Profile and host budgets, concurrency, priorities and resource-aware scheduling.
+
+### Collaboration
+- [ ] Discover agents, capabilities and workload. Add scoped MCP tools for messages, reviews, assistance, progress, decisions and artifacts with audited permissions.
+- [ ] Version shared artifacts and project instructions, decisions, documentation, Git context and handovers.
+
+### Supervision
+- [ ] Detect blocked input, repeated errors, stalls, exhaustion, authentication issues, rate limits and completion.
+- [ ] Supervisor selection, suggested interventions, controlled responses, retries, escalation, budgets, loop prevention and audit history. Support observation through explicitly bounded autonomy.
+
+### Software factory
+- [ ] Persistent projects linking goals, repos, teams, instructions, tasks, decisions, artifacts and budget. Reusable agent roles and assignments.
+- [ ] Visual workflow editor with dependencies, conditions, loops, retries, dynamic tasks, context transfer, checkpoints, pause, resume, cancellation and versioned YAML.
+- [ ] Schedules, webhooks and templates for features, fixes, reviews, tests, docs, repository analysis, maintenance, refactoring, architecture and release preparation.
+- [ ] Operations view with live graph, stages, owners, blockers, deliverables, decisions, runtime, costs, errors and summaries.
+
+### Notifications and intelligence
+- [ ] Priority, routing, quiet hours, grouping, actions, retries and delivery history. Web Push, webhooks and optional messaging integrations.
+- [ ] Reporting agents for updates, decisions, changes, problems, next steps and daily digests.
+- [ ] Group usage by provider, model, profile, project and workflow. Period reports, spending alerts, estimates and quota visibility.
+
+### Dashboard
+- [ ] Global search and command palette, shortcuts, layout preferences, split views, fullscreen sessions and saved dashboards.
+- [ ] Mobile navigation, onboarding, accessible controls, contextual help and consistent loading, empty and error states.
+
+### Mobile
+- [ ] Background notifications, offline summaries, phone approvals, terminal controls, voice input, server discovery and saved connections.
+- [ ] Quasar Capacitor Android app with secure storage, native notifications, biometric unlock, QR pairing, branding and signed release packaging.
+
+### Administration and operations
+- [ ] Setup wizard, settings, registration, rotation, retention, backups, migrations, restore drills, audit logs, health and diagnostics.
+- [ ] Operator accounts, scoped roles, read-only and approval rights, MFA, API keys and optional OIDC.
+- [ ] Portainer pilot on a separate Swarm stack, failover and rollback drills, database HA, load and endurance checks. Record evidence in the release checklist above.
