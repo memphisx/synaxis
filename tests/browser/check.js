@@ -358,6 +358,26 @@ try {
   await page.getByLabel('Workflow name').fill('Review component')
   await page.locator('.editor .q-select').first().click()
   await page.getByText('Independent review', { exact: true }).last().click()
+  const map = page.getByRole('region', { name: 'Workflow map' })
+  await map.getByText('Stage 1 · Parallel').waitFor()
+  const cards = map.locator('.card')
+  const firstTask = await cards.first().locator('span').innerText()
+  await cards.first().dragTo(cards.last())
+  assert.equal(await cards.last().locator('span').innerText(), firstTask)
+  await cards.last().dragTo(cards.first())
+  await map.getByRole('button', { name: 'Atlas', exact: true }).click()
+  await map
+    .getByRole('button', { name: 'Assign Atlas to task 1', exact: true })
+    .click()
+  await cards.first().click()
+  await page.waitForFunction(
+    () =>
+      document.activeElement ===
+      document.querySelector('.editor .step textarea'),
+  )
+  await page.setViewportSize({ width: 375, height: 812 })
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= 375))
+  await page.setViewportSize({ width: 1440, height: 1000 })
   await click('Create workflow')
   await page.locator('.task-list article').nth(2).waitFor()
   const yaml = page.waitForEvent('download')

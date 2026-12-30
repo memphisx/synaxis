@@ -1,4 +1,5 @@
 <script setup>
+import PlanMap from './PlanMap.vue'
 import { ref, computed, watch } from 'vue'
 import { exportFile, Notify } from 'quasar'
 const projectID = ref('')
@@ -44,6 +45,19 @@ async function savePlan(group) {
   const text = encodePlan(group.Name, group.tasks)
   if (exportFile('synaxis-plan.yaml', text, 'application/yaml') !== true)
     Notify.create('Download unavailable.')
+}
+const fields = ref([])
+function editTask(index) {
+  const field = fields.value[index]
+  field?.focus()
+  field?.$el.scrollIntoView({ block: 'center' })
+}
+function assign(index, client) {
+  const step = stages.value[index]
+  if (step.To !== client) {
+    step.To = client
+    step.Role = ''
+  }
 }
 function move(i, delta) {
   const target = i + delta
@@ -307,6 +321,13 @@ const valid = computed(
         stay visible to you. Add any context you want to share before approving
         the next stage.
       </p>
+      <PlanMap
+        :plan="plan"
+        :clients="clients"
+        @swap="move"
+        @assign="assign"
+        @edit="editTask"
+      />
       <div v-for="(step, i) in stages" :key="i" class="step">
         <b>Stage {{ plan[i].Number }}</b>
         <q-btn
@@ -325,7 +346,8 @@ const valid = computed(
           error-message="Select an available client"
           hide-bottom-space
           :options="clients"
-          v-model="step.To"
+          :model-value="step.To"
+          @update:model-value="assign(i, $event)"
         />
         <q-select
           v-if="roleNames(step).length"
@@ -342,6 +364,7 @@ const valid = computed(
           dense
           autogrow
           label="Instructions"
+          :ref="(el) => (fields[i] = el)"
           v-model="step.Description"
           maxlength="4096"
           :error="size(step.Description) > 4096"

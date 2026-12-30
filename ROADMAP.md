@@ -98,7 +98,8 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [x] Persistent projects with goals, repository reference, team roles, instructions, workflow links and budget targets.
 - [ ] Shared project artifacts, decision timeline and enforced budgets.
 - [x] Pause and resume new assignments or cancel remaining work while preserving active runs.
-- [ ] Visual workflow editor with dependencies, conditions, loops, retries, dynamic tasks, context transfer and checkpoints.
+- [x] Visual workflow map with parallel stage groups, drag-and-drop task swaps and client assignment.
+- [ ] Custom dependencies, conditions, loops, automatic retries, dynamic tasks, context transfer and checkpoints.
 - [x] YAML plan import and export, duplication, reordering and built-in templates for development, review, maintenance and release preparation.
 - [ ] Schedules and webhook triggers.
 - [x] Live operations view with parallel stages, owners, blockers, results, decisions, observed runtime and reported usage for linked sessions.
