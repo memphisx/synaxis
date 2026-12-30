@@ -4,6 +4,7 @@ import { preferences, backgroundAlert } from './preferences.js'
 import PermissionCard from './PermissionCard.vue'
 import Projects from './Projects.vue'
 import Factory from './Factory.vue'
+import WorkspaceGit from './WorkspaceGit.vue'
 import { inboxItems } from './inbox.js'
 import { Notify } from 'quasar'
 const props = defineProps({
@@ -400,6 +401,28 @@ watch(
   },
   { immediate: true },
 )
+async function publishStage(task, requestID) {
+  if (busy.value) return
+  busy.value = true
+  try {
+    await props.api({
+      Action: 'publish-stage',
+      Node: task.To,
+      TaskID: task.ID,
+      ID: task.SessionID,
+      RequestID: requestID,
+      Input: results.value[task.SessionID],
+    })
+    delete results.value[task.SessionID]
+  } catch {
+    Notify.create(
+      'Could not publish. Refresh Git and check the stage before retrying.',
+    )
+  } finally {
+    await refresh()
+    busy.value = false
+  }
+}
 async function change(Action, ID, SessionID) {
   busy.value = true
   try {
@@ -720,6 +743,14 @@ async function change(Action, ID, SessionID) {
             {{ task.Assignment.Tool }} / {{ task.Assignment.Profile }}
             {{ task.Assignment.WorkDir }}
           </p>
+          <p v-if="task.BaseCommit">
+            Starting commit · <code>{{ task.BaseCommit }}</code>
+          </p>
+          <p v-if="task.RunDir">Checkout · {{ task.RunDir }}</p>
+          <p v-if="task.Handoff">
+            Published commit · {{ task.Handoff.Branch || 'Detached HEAD' }} ·
+            <code>{{ task.Handoff.Head }}</code>
+          </p>
           <p v-if="task.Workflow?.Paused">
             <b>Paused</b> · Resume this workflow in Factory before starting
             work.
@@ -863,6 +894,26 @@ async function change(Action, ID, SessionID) {
                 "
                 v-model="results[task.SessionID]"
                 maxlength="8192"
+              />
+              <WorkspaceGit
+                v-if="
+                  task.Workflow &&
+                  task.RunDir &&
+                  nodes[task.To]?.CanHandoff &&
+                  nodes[task.To]?.Sessions?.some(
+                    (s) => s.ID === task.SessionID && s.Status === 'exited',
+                  )
+                "
+                :key="task.SessionID"
+                :node="nodes[task.To]"
+                :path="task.RunDir"
+                :api="api"
+                :online="connected && nodes[task.To].Online"
+                :review="task"
+                :summary="results[task.SessionID]"
+                :busy="busy"
+                inspect-only
+                @publish="publishStage(task, $event)"
               />
               <q-btn
                 color="primary"

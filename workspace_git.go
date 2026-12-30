@@ -63,7 +63,7 @@ func (b *previewBuffer) Write(p []byte) (int, error) {
 // Enable only for trusted repositories. Never inherit client credentials.
 func gitCommand(ctx context.Context, dir *os.File, limit int, args ...string) (string, bool, error) {
 	cmd := exec.CommandContext(ctx, "git", append([]string{"--no-pager", "--no-optional-locks", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "color.ui=false", "-c", "log.showSignature=false"}, args...)...)
-	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "LANG=C", "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_TERMINAL_PROMPT=0", "GIT_ALLOW_PROTOCOL=", "GIT_NO_LAZY_FETCH=1"}
+	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "LANG=C", "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_TERMINAL_PROMPT=0", "GIT_ALLOW_PROTOCOL=", "GIT_NO_LAZY_FETCH=1", "GIT_NO_REPLACE_OBJECTS=1"}
 	cmd.WaitDelay = time.Second
 	if err := pinLaunch(cmd, dir); err != nil {
 		return "", false, err
@@ -75,7 +75,7 @@ func gitCommand(ctx context.Context, dir *os.File, limit int, args ...string) (s
 }
 
 func (a *agent) workspaceGit(c Command) *gitResult {
-	r := &gitResult{Request: c.ID, Path: c.WorkDir, Error: "Choose a trusted Git repository inside the workspace root."}
+	r := &gitResult{SessionID: c.Parent, Request: c.ID, Path: c.WorkDir, Error: "Choose a trusted Git repository inside the workspace root."}
 	if a.launchRoot == nil || !c.validGit(a.gitMode, a.workspaceRoot) {
 		return r
 	}
@@ -129,11 +129,22 @@ func (a *agent) workspaceGit(c Command) *gitResult {
 		r.Error = "A committed HEAD is required for this workspace."
 		return r
 	}
+	if filepath.Base(common) == ".git" && workspaceAllowed(a.workspaceRoot, filepath.Dir(common)) {
+		r.Repository = filepath.Dir(common)
+	}
 	r.CanCreate = a.gitMode == "worktree" && info.IsDir() && c.WorkDir != a.workspaceRoot
-	if c.Operation == "worktree" {
+	if c.Operation == "worktree" || c.Operation == "stage-worktree" {
 		r.Error = "Repository changed or cannot create a sibling checkout. Inspect Git again."
 		if !r.CanCreate || c.RequestID != r.Head {
 			return r
+		}
+		base := r.Head
+		if c.Operation == "stage-worktree" {
+			r.Error = "The published commit is unavailable in this repository. Make it available locally before retrying."
+			if !commitID.MatchString(c.BaseCommit) || run(32, "cat-file", "-t", c.BaseCommit) != "commit" || err != nil {
+				return r
+			}
+			base = c.BaseCommit
 		}
 		target := c.WorkDir + "-" + c.NewName
 		if !workspaceAllowed(a.workspaceRoot, target) || len(filepath.Base(target)) > 255 {
@@ -144,7 +155,7 @@ func (a *agent) workspaceGit(c Command) *gitResult {
 			return r
 		}
 		r.Error = "Worktree creation failed. Check the branch name and local repository before retrying."
-		run(1024, "worktree", "add", "-b", "synaxis/"+c.NewName, "--", target, r.Head)
+		run(1024, "worktree", "add", "-b", "synaxis/"+c.NewName, "--", target, base)
 		if err != nil {
 			return r
 		}
@@ -224,4 +235,24 @@ func (a *agent) otherCheckouts(raw, selected string) []gitCheckout {
 		}
 	}
 	return rows
+}
+
+// Recheck the pinned directory immediately before starting a review. The
+// operator may have spent time adjusting launch settings since creation.
+func matchesStageCommit(dir *os.File, head string) bool {
+	if !commitID.MatchString(head) {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	top, partial, err := gitCommand(ctx, dir, 4096, "rev-parse", "--show-toplevel")
+	if err != nil || partial || !sameDirectory(dir, top) {
+		return false
+	}
+	current, _, err := gitCommand(ctx, dir, 128, "rev-parse", "--verify", "HEAD")
+	if err != nil || current != head {
+		return false
+	}
+	changes, partial, err := gitCommand(ctx, dir, 1, "status", "--porcelain", "--untracked-files=normal", "--ignore-submodules=all")
+	return err == nil && !partial && changes == ""
 }

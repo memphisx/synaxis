@@ -19,6 +19,9 @@ type decision struct {
 	At     time.Time
 }
 type task struct {
+	BaseCommit                                string        `json:",omitempty"`
+	RunDir                                    string        `json:",omitempty"`
+	Handoff                                   *stageCommit  `json:",omitempty"`
 	Assignment                                *projectRole  `json:",omitempty"`
 	Choices                                   []string      `json:",omitempty"`
 	Decisions                                 []decision    `json:",omitempty"`
@@ -124,6 +127,9 @@ func (b *board) handle(w http.ResponseWriter, r *http.Request, actor, key string
 			if actor == "" || (t.Supervisor == nil && (actor == t.From || (actor == t.To && t.Status != "blocked" && t.Status != "pending" && t.Status != "rejected"))) {
 				if actor != "" {
 					t.Assignment = nil
+					t.RunDir = ""
+					t.Handoff = nil
+					t.BaseCommit = ""
 				}
 				out.Tasks = append(out.Tasks, t)
 			}
@@ -245,6 +251,9 @@ func (b *board) handle(w http.ResponseWriter, r *http.Request, actor, key string
 		case actor == "" && q.Action == "reopen" && t.Supervisor == nil && slices.Contains([]string{"failed", "interrupted", "review"}, t.Status):
 			t.Status = "ready"
 			t.SessionID = ""
+			t.RunDir = ""
+			t.BaseCommit = ""
+			t.Handoff = nil
 		case actor == "" && q.Action == "cancel" && slices.Contains([]string{"watching", "waiting", "ready", "claimed", "failed", "interrupted", "review"}, t.Status):
 			t.Status = "cancelled"
 		case actor == t.To && q.Action == "claim" && t.Status == "ready":
@@ -269,6 +278,9 @@ func (b *board) handle(w http.ResponseWriter, r *http.Request, actor, key string
 	}
 	if actor != "" {
 		updated.Assignment = nil
+		updated.RunDir = ""
+		updated.Handoff = nil
+		updated.BaseCommit = ""
 	}
 	json.NewEncoder(w).Encode(updated)
 }
@@ -283,8 +295,18 @@ func (b *board) reserve(c *Command) error {
 		if t.held() || t.ID != c.TaskID || t.To != c.Node || t.Status != "ready" || b.keys[t.To] == "" {
 			continue
 		}
+		if c.SourceTask != "" {
+			c.BaseCommit = stageBase(rows, *c)
+			if c.BaseCommit == "" {
+				return errors.New("invalid source stage")
+			}
+			rows[i].BaseCommit = c.BaseCommit
+		}
 		rows[i].Status = "dispatched"
 		rows[i].SessionID = c.ID
+		if t.Workflow != nil {
+			rows[i].RunDir = c.WorkDir
+		}
 		rows[i].Updated = time.Now().UTC()
 		c.Input = t.Description
 		return b.commit(rows)

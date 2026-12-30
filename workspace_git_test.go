@@ -117,7 +117,34 @@ func TestWorkspaceGit(t *testing.T) {
 	folder = created.Created
 	write("test.txt", "two\n")
 	git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-am", "two")
+	published := git("rev-parse", "HEAD")
 	folder = c.WorkDir
+	next := Command{ID: "next", WorkDir: folder, Operation: "stage-worktree", RequestID: git("rev-parse", "HEAD"), NewName: "stage2", BaseCommit: strings.Repeat("0", 40)}
+	if result := a.workspaceGit(next); result.Error == "" || result.Created != "" {
+		t.Fatal("missing commit used HEAD")
+	}
+	next.BaseCommit = published
+	checkout := a.workspaceGit(next)
+	if checkout.Error != "" {
+		t.Fatal(checkout.Error)
+	}
+	if data, err := os.ReadFile(filepath.Join(checkout.Created, "test.txt")); err != nil || string(data) != "two\n" {
+		t.Fatalf("review checkout %q %v", data, err)
+	}
+	reviewDir, err := os.Open(checkout.Created)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reviewDir.Close()
+	if !matchesStageCommit(reviewDir, published) || matchesStageCommit(reviewDir, next.RequestID) {
+		t.Fatal("revision guard did not check HEAD")
+	}
+	if err := os.WriteFile(filepath.Join(checkout.Created, "untracked"), []byte("new"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if matchesStageCommit(reviewDir, published) {
+		t.Fatal("accepted a modified review checkout")
+	}
 	merge := exec.Command("git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "merge", "--no-commit", "synaxis/review")
 	merge.Dir = folder
 	merge.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + root, "GIT_CONFIG_NOSYSTEM=1"}

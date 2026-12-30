@@ -23,6 +23,18 @@ if [ "$1" = --version ]; then echo 'Codex 1.2.3';exit 0;fi
 if [ "$1" = login ] && [ "$2" = status ];then echo 'private status output';exit 0;fi
 if [ "$#" -eq 0 ];then echo 'Ready';read -r line;exit 0;fi
 test -f .git || exit 2
+case "$PWD" in
+ *-implementation)
+  test "$(cat fixture.txt)" = original || exit 2
+  echo "committed stage" > fixture.txt
+  git -c user.name=Fixture -c user.email=test@example.invalid -c core.hooksPath=/dev/null -c commit.gpgsign=false commit -qam "Implement fixture" || exit 3
+  echo '{"type":"item.completed","item":{"type":"agent_message","text":"Implementation committed"}}'
+  exit 0;;
+ *-independent-review)
+  test "$(cat fixture.txt)" = "committed stage" || exit 4
+  echo '{"type":"item.completed","item":{"type":"agent_message","text":"Verified published commit"}}'
+  exit 0;;
+esac
 thread=01912345-aaaa-4444-bbbb-123456789012
 if [ "$2" = resume ]; then
   test "$3" = --json && test "$4" = -- && test "$5" = "$thread" && test "$6" = "Task:

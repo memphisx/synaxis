@@ -99,3 +99,125 @@ func TestCancelRemaining(t *testing.T) {
 		t.Fatal("mutated uncommitted board")
 	}
 }
+
+func TestStageHandoff(t *testing.T) {
+	dir := t.TempDir()
+	keys := map[string]string{"author": strings.Repeat("a", 32), "reviewer": strings.Repeat("b", 32)}
+	b, err := openBoard(dir, keys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	post := func(actor string, q taskRequest, code int) string {
+		t.Helper()
+		data, _ := json.Marshal(q)
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest("POST", "/tasks", bytes.NewReader(data))
+		key := keys[actor]
+		if actor == "" {
+			key = strings.Repeat("x", 32)
+		}
+		r.Header.Set("Authorization", "Bearer "+key)
+		b.handle(w, r, actor, key)
+		if w.Code != code {
+			t.Fatalf("%s %d: %s", q.Action, w.Code, w.Body.String())
+		}
+		return w.Body.String()
+	}
+	post("", taskRequest{Action: "workflow", Description: "Feature", Stages: []stageInput{{1, "author", "Implement"}, {2, "reviewer", "Review"}}}, 200)
+	first, second := b.tasks[0].ID, b.tasks[1].ID
+	post("", taskRequest{Action: "approve", ID: first}, 200)
+	run := Command{Node: "author", TaskID: first, WorkDir: "/private/work", ID: "session"}
+	if err := b.reserve(&run); err != nil {
+		t.Fatal(err)
+	}
+	g := &gitResult{SessionID: run.ID, Request: "inspect", Head: strings.Repeat("a", 40), Path: run.WorkDir, Repository: "/private/main", Branch: "synaxis/implementation"}
+	p := &peer{Node: Node{Git: g, Sessions: []*Session{{ID: run.ID, WorkDir: run.WorkDir, Status: "exited"}}}}
+	publish := Command{Node: "author", TaskID: first, ID: "session", RequestID: g.Request, Input: "Ready for review"}
+	if b.publishStage(publish, p) == nil {
+		t.Fatal("published before review")
+	}
+	if err := b.reconcile("author", p.Sessions, nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, modify := range []func(*gitResult){
+		func(x *gitResult) { x.Status = " M file" }, func(x *gitResult) { x.Conflicts = "file" },
+		func(x *gitResult) { x.SessionID = "replaced" }, func(x *gitResult) { x.Request = "stale" },
+		func(x *gitResult) { x.Path = "/private/other" }, func(x *gitResult) { x.Head = "main" },
+		func(x *gitResult) { x.Error = "unavailable" },
+	} {
+		invalid := *g
+		modify(&invalid)
+		p.Git = &invalid
+		if b.publishStage(publish, p) == nil {
+			t.Fatal("invalid snapshot accepted", invalid)
+		}
+	}
+	p.Git = g
+	if err := b.publishStage(publish, p); err != nil {
+		t.Fatal(err)
+	}
+	if b.publishStage(publish, p) == nil {
+		t.Fatal("published twice")
+	}
+	b, err = openBoard(dir, keys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b.tasks[0].Handoff == nil || b.tasks[0].Handoff.Head != g.Head || b.tasks[1].Status != "pending" {
+		t.Fatal(b.tasks)
+	}
+	visible := post("author", taskRequest{Action: "list"}, 200)
+	if strings.Contains(visible, "/private") || strings.Contains(visible, g.Head) || !strings.Contains(visible, publish.Input) {
+		t.Fatal("unexpected MCP data", visible)
+	}
+	pick := Command{Node: "reviewer", TaskID: second, SourceTask: first}
+	if b.stageBase(pick) != "" {
+		t.Fatal("used unapproved handoff")
+	}
+	post("", taskRequest{Action: "approve", ID: second}, 200)
+	if b.stageBase(pick) != g.Head {
+		t.Fatal("approved handoff missing")
+	}
+	pick.Node = "author"
+	if b.stageBase(pick) != "" {
+		t.Fatal("wrong destination accepted")
+	}
+	pick.Node = "reviewer"
+	b.tasks[1].Workflow.Paused = true
+	if b.stageBase(pick) != "" {
+		t.Fatal("paused handoff")
+	}
+	b.tasks[1].Workflow.Paused = false
+	original := b.tasks[1].Workflow.ID
+	b.tasks[1].Workflow.ID = "another"
+	if b.stageBase(pick) != "" {
+		t.Fatal("cross workflow handoff")
+	}
+	b.tasks[1].Workflow.ID = original
+	pick.ID = "review-session"
+	pick.Action = "start"
+	pick.Seq = 1
+	pick.WorkDir = "/review"
+	if err := b.reserve(&pick); err != nil || pick.BaseCommit != g.Head || b.tasks[1].BaseCommit != g.Head {
+		t.Fatal("missing handoff guard", err)
+	}
+	h, err := openHistory(dir, keys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = h.stage("review-instance", pick); err != nil {
+		t.Fatal(err)
+	}
+	h, err = openHistory(dir, keys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	queue := h.restore("reviewer", Report{Instance: "review-instance"}).queue
+	if len(queue) != 1 || queue[0].BaseCommit != g.Head {
+		t.Fatal("revision check lost during command recovery")
+	}
+	if visible := post("reviewer", taskRequest{Action: "list"}, 200); strings.Contains(visible, g.Head) || strings.Contains(visible, "/review") {
+		t.Fatal("operator checkout details exposed")
+	}
+
+}

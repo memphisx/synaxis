@@ -141,6 +141,24 @@ const tools = computed(() =>
     ? (node.value?.TaskTools || []).filter((t) => t !== 'Shell')
     : node.value?.Tools || [],
 )
+const selectedBase = ref(null)
+function chooseStageDirectory(path, source) {
+  workDir.value = path
+  selectedBase.value = source || null
+}
+const sources = computed(() => {
+  const stage = runTask.value?.Workflow
+  if (!stage || !node.value?.CanHandoff) return []
+  return (delegations.value?.tasks || [])
+    .filter(
+      (t) =>
+        t.Workflow?.ID === stage.ID &&
+        t.Workflow.Number < stage.Number &&
+        t.Status === 'completed' &&
+        t.Handoff?.Head,
+    )
+    .sort((a, b) => b.Workflow.Number - a.Workflow.Number)
+})
 async function inspectTask(task, launch) {
   const destination = nodes.value?.[task.To]
   if (!destination) return
@@ -154,7 +172,12 @@ async function inspectTask(task, launch) {
     runTask.value = task
     tool.value = defaults?.Tool || tools.value[0] || ''
     profile.value = defaults?.Profile || 'default'
-    workDir.value = defaults?.WorkDir || ''
+    workDir.value =
+      defaults?.WorkDir ||
+      (sources.value.length === 1 && sources.value[0].To === task.To
+        ? sources.value[0].Handoff.Repository
+        : '') ||
+      ''
     await nextTick()
     if (defaults && canRunOnce.value) {
       oneShot.value = true
@@ -199,6 +222,13 @@ function resetRun() {
 }
 watch(tool, resetRun)
 const workDir = ref('')
+watch(
+  [workDir, runTask],
+  () => {
+    selectedBase.value = null
+  },
+  { flush: 'sync' },
+)
 const starting = ref(false)
 const presets = computed(() =>
   projectPresets(delegations.value?.projects || [], node.value),
@@ -402,6 +432,8 @@ function send(Action, Input = '', Adjustment) {
     Adjustment,
     WorkDir: Action === 'start' ? workDir.value : undefined,
     TaskID: Action === 'start' ? runTask.value?.ID : undefined,
+    SourceTask:
+      Action === 'start' && runTask.value ? selectedBase.value?.ID : undefined,
     Limits:
       Action === 'start' && hasLimits.value
         ? {
@@ -978,6 +1010,30 @@ watch(
               This client uses its launch directory. Update the client to choose
               a different path.
             </p>
+            <div
+              v-if="
+                runTask?.Workflow &&
+                node.CanHandoff &&
+                node.GitMode === 'worktree'
+              "
+            >
+              <strong>Stage workspace</strong>
+              <p>
+                Choose a main repository, inspect Git and create a separate
+                worktree for this stage. Only committed changes carry over.
+              </p>
+              <WorkspaceGit
+                v-if="workDir && validDir"
+                :key="JSON.stringify([runTask.ID, workDir])"
+                :node="node"
+                :online="online(node)"
+                :path="workDir"
+                :launch="runTask"
+                :sources="sources"
+                :api="api"
+                @choose="chooseStageDirectory"
+              />
+            </div>
             <WorkspacePicker
               v-if="node.CanSetWorkDir"
               :key="name"
@@ -1035,7 +1091,13 @@ watch(
               >{{ tool || 'No harness available' }} · {{ profile }} on
               {{ name }}</strong
             >
-            <div>{{ workDir || 'Client launch directory' }}</div>
+            <div>
+              {{ workDir || node.LaunchRoot || 'Client launch directory' }}
+            </div>
+            <div v-if="selectedBase">
+              Required commit · {{ selectedBase.Handoff.Head.slice(0, 12) }} ·
+              Stage {{ selectedBase.Workflow.Number }}
+            </div>
             <div v-if="!online(node)" class="text-negative">
               Waiting for the client to reconnect.
             </div>

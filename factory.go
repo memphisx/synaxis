@@ -169,3 +169,62 @@ func controlWorkflow(rows []task, id, action string, now time.Time) bool {
 	}
 	return changed
 }
+
+// A handoff is operator metadata. Only the selected immutable commit is
+// sent to another worker. It must already exist in that worker's repository.
+type stageCommit struct {
+	Head, Branch, Repository string
+}
+
+func (b *board) publishStage(c Command, p *peer) error {
+	g := p.Git
+	invalid := errors.New("invalid stage snapshot")
+	if g == nil || c.RequestID == "" || g.Request != c.RequestID || g.SessionID == "" || g.SessionID != c.ID || g.Error != "" || g.Created != "" || g.Status != "" || g.Conflicts != "" || !commitID.MatchString(g.Head) || len(c.Input) > 8192 || strings.TrimSpace(c.Input) == "" {
+		return invalid
+	}
+	if !slices.ContainsFunc(p.Sessions, func(s *Session) bool { return s.ID == c.ID && s.WorkDir == g.Path && s.Status == "exited" }) {
+		return invalid
+	}
+	b.Lock()
+	defer b.Unlock()
+	rows := slices.Clone(b.tasks)
+	for i := range rows {
+		t := &rows[i]
+		if t.ID != c.TaskID || t.To != c.Node || t.Workflow == nil || t.Status != "review" || t.SessionID != c.ID || t.RunDir == "" || t.RunDir != g.Path {
+			continue
+		}
+		now := time.Now().UTC()
+		t.Handoff = &stageCommit{Head: g.Head, Branch: g.Branch, Repository: g.Repository}
+		t.Result = c.Input
+		t.Updated = now
+		t.Status = "completed"
+		t.Decisions = append(slices.Clone(t.Decisions), decision{Action: "publish", At: now})
+		advanceWorkflow(rows, *t, now)
+		return b.commit(rows)
+	}
+	return invalid
+}
+
+func (b *board) stageBase(c Command) string {
+	b.Lock()
+	defer b.Unlock()
+	return stageBase(b.tasks, c)
+}
+
+func stageBase(tasks []task, c Command) string {
+	var target, source task
+	for _, t := range tasks {
+		if t.ID == c.TaskID {
+			target = t
+		}
+		if t.ID == c.SourceTask {
+			source = t
+		}
+	}
+	if target.Workflow == nil || source.Workflow == nil || target.Workflow.ID != source.Workflow.ID ||
+		target.To != c.Node || target.Status != "ready" || target.held() ||
+		source.Workflow.Number >= target.Workflow.Number || source.Status != "completed" || source.Handoff == nil || !commitID.MatchString(source.Handoff.Head) {
+		return ""
+	}
+	return source.Handoff.Head
+}

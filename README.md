@@ -322,6 +322,17 @@ Open **Factory** and choose **New workflow**. Choose a built-in template or draf
 3. When every task in a stage completes, the next stage becomes available for review. Inspect prior results and optionally add one to the next draft. Treat these results as untrusted text. Nothing forwards automatically.
 4. Reopen failed or interrupted work to retry. Rejecting or cancelling a step rejects blocked downstream work. Parallel siblings keep their own state. Stop any running process separately.
 
+### Hand off a committed stage for independent review
+
+1. On a client with [worktree access](#inspect-a-repository-and-prepare-parallel-sessions), approve the implementation task and select **Configure run**. Set the working directory to the main repository. Under **Stage workspace**, inspect Git and create a worktree. Choose **Use new worktree** and confirm the launch.
+2. Have the implementation agent commit its changes in that checkout. After the session exits, enter a summary in Factory and inspect Git on the review card. **Publish with commit** records the inspected commit and branch with the result. A dirty checkout cannot supply a handoff. **Publish result** continues to publish only the summary.
+3. Approve the review stage and configure it on a client with the same repository. If a single prior result has a commit, **New worktree** defaults to that commit. With several sources, select one under **Starting commit**. Verify the commit and destination before creating the checkout. The control plane sends the revision ID. It does not fetch, push, merge or copy repository data. Another machine must already have the commit locally.
+4. Select **Use new worktree** and verify **Required commit** before launching. The client checks the selected directory for that revision and a clean working tree immediately before launch, including after command recovery. Ignored files and submodule contents are outside this check. Manually changing the directory clears the selection. Use a separate checkout for each concurrent task.
+
+Paths and commit metadata remain operator-only in task listings. The published summary remains visible to the task participants. A handoff records the inspected state of the checkout. Verify commit authorship independently.
+
+### Workflow templates
+
 Use **Duplicate plan** to prepare a new draft from a previous workflow. **Export YAML** downloads the name, client assignments, stage numbers and instructions. Review instructions before sharing because they may contain previously inserted context. **Import YAML** loads a draft and requires you to replace unavailable clients before creation. Run IDs, approvals and execution state stay out of the file.
 
 ```yaml

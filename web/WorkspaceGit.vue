@@ -6,16 +6,45 @@ const props = defineProps({
   api: Function,
   online: Boolean,
   inspectOnly: Boolean,
+  launch: Object,
+  sources: { type: Array, default: () => [] },
+  review: Object,
+  summary: String,
+  busy: Boolean,
 })
-const emit = defineEmits(['choose'])
+const emit = defineEmits(['choose', 'publish'])
 const pending = ref(''),
   issue = ref(''),
   result = ref(null),
-  name = ref(''),
+  name = ref(
+    props.launch
+      ? 'stage-' +
+          props.launch.Workflow.Number +
+          '-' +
+          props.launch.ID.slice(-8)
+      : '',
+  ),
+  sourceID = ref(props.sources.length === 1 ? props.sources[0].ID : ''),
   operation = ref('')
 const validName = computed(() =>
   /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,47}$/.test(name.value),
 )
+const source = computed(() =>
+  props.sources.find((t) => t.ID === sourceID.value),
+)
+const bases = computed(() => [
+  { label: 'Current repository HEAD', value: '' },
+  ...props.sources.map((t) => ({
+    label:
+      'Stage ' +
+      t.Workflow.Number +
+      ' · ' +
+      t.To +
+      ' · ' +
+      t.Handoff.Head.slice(0, 12),
+    value: t.ID,
+  })),
+])
 let timeout, expiry
 onUnmounted(() => {
   clearTimeout(timeout)
@@ -57,7 +86,11 @@ async function request(action) {
   try {
     await props.api({
       Action: 'git',
-      Operation: action,
+      Operation:
+        action === 'worktree' && source.value ? 'stage-worktree' : action,
+      Parent: props.review?.SessionID,
+      TaskID: props.launch?.ID,
+      SourceTask: source.value?.ID,
       Node: props.node.Name,
       WorkDir: props.path,
       ID: id,
@@ -101,7 +134,7 @@ async function request(action) {
         no-caps
         color="primary"
         label="Use new worktree"
-        @click="emit('choose', result.Created)"
+        @click="emit('choose', result.Created, source)"
       />
     </template>
     <template v-else-if="result">
@@ -166,8 +199,45 @@ async function request(action) {
         v-if="result.Diff"
         class="patch"
       ><span v-for="(line,i) in result.Diff.split('\n')" :key="i" :class="{added:line.startsWith('+'),removed:line.startsWith('-')}">{{line+'\n'}}</span></pre>
+      <div v-if="review">
+        <p v-if="result.Status || result.Conflicts">
+          Commit or resolve the remaining changes and refresh Git to hand off
+          this checkout.
+        </p>
+        <template v-else>
+          <p>
+            Include this inspected commit with the summary. Later stages can
+            start from it if the destination repository has the commit.
+          </p>
+          <q-btn
+            color="primary"
+            no-caps
+            label="Publish with commit"
+            :disable="
+              !online ||
+              busy ||
+              !!pending ||
+              !summary?.trim() ||
+              node.Git?.Request !== result.Request
+            "
+            @click="emit('publish', result.Request)"
+          />
+        </template>
+      </div>
       <details v-if="!inspectOnly && result.CanCreate">
         <summary>New worktree</summary>
+        <q-select
+          v-if="sources.length"
+          label="Starting commit"
+          v-model="sourceID"
+          :options="bases"
+          emit-value
+          map-options
+          outlined
+          dense
+          :disable="!!pending"
+        />
+        <p v-if="source">Published result · {{ source.Result }}</p>
         <q-input
           dense
           outlined
@@ -180,14 +250,16 @@ async function request(action) {
         <p v-if="validName">
           Create <code>synaxis/{{ name }}</code> at
           <code>{{ path }}-{{ name }}</code> from
-          {{ result.Head.slice(0, 12) }}. Uncommitted changes stay in the
-          original checkout.
+          {{ (source?.Handoff.Head || result.Head).slice(0, 12) }}. Uncommitted
+          changes stay in the original checkout.
         </p>
         <q-btn
           no-caps
           color="primary"
           label="Create worktree"
-          :disable="!online || !!pending || !validName"
+          :disable="
+            !online || !!pending || !validName || (!!sourceID && !source)
+          "
           @click="request('worktree')"
         />
       </details>

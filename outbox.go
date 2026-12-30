@@ -78,6 +78,7 @@ func (h *history) stage(instance string, c Command) error {
 		record.Limits, record.Watch, record.TaskID, record.OneShot = c.Limits, c.Watch, c.TaskID, c.OneShot
 		if c.TaskID != "" {
 			record.Input = c.Input
+			record.BaseCommit = c.BaseCommit
 		}
 	}
 	prior := h.outboxes[c.Node]

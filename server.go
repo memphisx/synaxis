@@ -130,6 +130,8 @@ type gitCheckout struct {
 	Path, Branch, Head string
 }
 type gitResult struct {
+	SessionID                                                                    string        `json:",omitempty"`
+	Repository                                                                   string        `json:",omitempty"`
 	Checkouts                                                                    []gitCheckout `json:",omitempty"`
 	Conflicts                                                                    string        `json:",omitempty"`
 	Request, Path, Error, Head, Branch, Status, Branches, History, Diff, Created string
@@ -146,7 +148,7 @@ func (c Command) validGit(mode, root string) bool {
 	switch c.Operation {
 	case "status", "diff":
 		return mode == "read" || mode == "worktree"
-	case "worktree":
+	case "worktree", "stage-worktree":
 		return mode == "worktree" && root != c.WorkDir && treeName.MatchString(c.NewName) && commitID.MatchString(c.RequestID)
 	}
 	return false
@@ -160,6 +162,7 @@ type workspacePage struct {
 }
 type profileResult struct{ Request, Error string }
 type Node struct {
+	CanHandoff      bool                     `json:",omitempty"`
 	GitMode         string                   `json:",omitempty"`
 	Git             *gitResult               `json:",omitempty"`
 	LaunchRoot      string                   `json:",omitempty"`
@@ -213,6 +216,8 @@ func (c Command) validProfileEdit() bool {
 }
 
 type Command struct {
+	SourceTask                             string        `json:",omitempty"`
+	BaseCommit                             string        `json:",omitempty"`
 	RequestID                              string        `json:",omitempty"`
 	Label                                  *sessionLabel `json:",omitempty"`
 	Operation                              string        `json:",omitempty"`
@@ -537,6 +542,11 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 			w.WriteHeader(http.StatusNoContent)
 			return
 		case "start":
+			c.BaseCommit = ""
+			if c.SourceTask != "" && (c.TaskID == "" || c.WorkDir == "" || !p.CanHandoff || p.GitMode != "worktree") {
+				http.Error(w, "Commit handoff unavailable", 409)
+				return
+			}
 			if c.Parent != "" {
 				var ok bool
 				for _, s := range p.Sessions {
@@ -575,6 +585,9 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 				c.Input = ""
 			}
 			if c.TaskID != "" {
+				if c.WorkDir == "" && p.LaunchRoot != "" {
+					c.WorkDir = p.LaunchRoot
+				}
 				if b == nil || !p.supportsTask(c.Tool) || b.reserve(&c) != nil {
 					http.Error(w, "Task or harness unavailable", 409)
 					return
@@ -588,12 +601,37 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 				return
 			}
 			c = Command{Node: c.Node, Action: c.Action, ID: c.ID, RequestID: c.RequestID, Input: c.Input}
+		case "publish-stage":
+			if b == nil || !p.CanHandoff || b.publishStage(c, p) != nil {
+				http.Error(w, "Refresh the clean stage checkout before publishing.", 409)
+				return
+			}
+			w.WriteHeader(204)
+			return
 		case "git":
 			if !c.validGit(p.GitMode, p.LaunchRoot) {
 				w.WriteHeader(400)
 				return
 			}
-			c = Command{Node: c.Node, Action: c.Action, ID: c.ID, Operation: c.Operation, WorkDir: c.WorkDir, NewName: c.NewName, RequestID: c.RequestID}
+			git := Command{Node: c.Node, Action: c.Action, ID: c.ID, Operation: c.Operation, WorkDir: c.WorkDir, NewName: c.NewName, RequestID: c.RequestID}
+			if c.Operation == "stage-worktree" {
+				if b == nil || !p.CanHandoff {
+					w.WriteHeader(409)
+					return
+				}
+				git.BaseCommit = b.stageBase(c)
+				if git.BaseCommit == "" {
+					http.Error(w, "Stage or source commit unavailable", 409)
+					return
+				}
+			} else if c.Parent != "" {
+				if !p.CanHandoff || !slices.ContainsFunc(p.Sessions, func(s *Session) bool { return s.ID == c.Parent && s.WorkDir == c.WorkDir && s.Status == "exited" }) {
+					w.WriteHeader(409)
+					return
+				}
+				git.Parent = c.Parent
+			}
+			c = git
 		case "browse":
 			if !p.CanBrowse || len(c.WorkDir) > 4096 || !valid.MatchString(c.ID) {
 				w.WriteHeader(400)

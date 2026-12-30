@@ -185,6 +185,10 @@ func (a *agent) apply(c Command) {
 		}
 	}
 	p.WorkDir = c.WorkDir
+	if c.BaseCommit != "" && (a.gitMode != "worktree" || pinned == nil || !matchesStageCommit(pinned, c.BaseCommit)) {
+		p.Output = []byte("The selected checkout must be clean and at the published commit. Review its Git state before retrying.")
+		return
+	}
 	dir, err := ensureProfile(a.root, c.Tool, c.Profile)
 	if err != nil {
 		p.Output = []byte(err.Error())
@@ -515,7 +519,7 @@ func worker(name, server, key string, shell bool) {
 	if err := a.restore(); err != nil {
 		log.Fatal(err)
 	}
-	rep := Report{Node: Node{GitMode: a.gitMode, LaunchRoot: launchRoot, CanReview: true, Recovery: a.recovery != nil, CanEditProfiles: true, CanBrowse: a.workspaceRoot != "", HermesStream: a.hermes.stream, CanCheckProfile: true, CanAdjust: true, CanRunOnce: true, CanSetWorkDir: true, Name: name, Tools: a.tools, TaskTools: taskTools, LimitMode: a.mode}, Instance: rand.Text()}
+	rep := Report{Node: Node{CanHandoff: a.gitMode != "", GitMode: a.gitMode, LaunchRoot: launchRoot, CanReview: true, Recovery: a.recovery != nil, CanEditProfiles: true, CanBrowse: a.workspaceRoot != "", HermesStream: a.hermes.stream, CanCheckProfile: true, CanAdjust: true, CanRunOnce: true, CanSetWorkDir: true, Name: name, Tools: a.tools, TaskTools: taskTools, LimitMode: a.mode}, Instance: rand.Text()}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	go a.monitor(ctx)
