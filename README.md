@@ -317,6 +317,8 @@ Projects are shared operator metadata in `.projects.json` or PostgreSQL. Avoid c
 
 Select a workflow to see **Operations**. Tasks in each stage can run in parallel. A waiting stage names the earliest unfinished stage and its outstanding clients. Expand a task to see its instruction, linked run, shared result and published revision. Expand **Workflow decisions** for operator actions in reverse chronological order.
 
+**Download workflow summary** saves a text report with stage progress, client names, published results, commit IDs, recorded usage and troubleshooting guidance. Review published text before sharing. The report does not automatically include prompts, checkout paths or terminal output.
+
 Runtime starts when the server first observed the linked session. An offline run with no confirmed end shows no duration. **Return to inbox** keeps links to the last 32 returned attempts per workflow task. Expand the task to see previous outcomes, checkouts and starting commits. Open an earlier session while the client still reports it. Terminal output and unpublished drafts are never copied into the workflow. Factory and Analytics include prior runs while their links and session history remain available. Check the priced run count before relying on totals, as some providers omit costs and some tasks complete through MCP without a linked session.
 
 Open **Factory** and choose **New workflow**. Choose a built-in template or draft a custom plan. Move tasks up or down to swap assignments and instructions while keeping stage numbers in place. Assign each instruction to an MCP-enabled client. Mark parallel steps to give them the same stage number. A workflow contains 2–12 tasks and each instruction is limited to 4096 UTF-8 bytes.

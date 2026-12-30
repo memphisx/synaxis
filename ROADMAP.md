@@ -92,7 +92,7 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [ ] Schedules and webhook triggers.
 - [x] Live operations view with parallel stages, owners, blockers, results, decisions, observed runtime and reported usage for linked sessions.
 - [x] Preserve previous attempts across retries, link retained sessions and include prior usage in project and workflow totals.
-- [ ] Add workflow summaries and error diagnostics beyond session status.
+- [x] Add workflow summaries and error diagnostics beyond session status.
 
 ### Notifications and intelligence
 - [ ] Priority, routing, quiet hours, grouping, actions, retries and delivery history. Web Push, webhooks and optional messaging integrations.

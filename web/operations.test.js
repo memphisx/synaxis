@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { operations } from './operations.js'
+import { operations, workflowSummary, diagnosis } from './operations.js'
 
 const first = {
   To: 'Atlas',
@@ -77,4 +77,28 @@ test('returned runs retain cost and timing with or without a replacement', () =>
   assert.equal(previous[1].row.status, 'exit status 2')
   task.SessionID = ''
   assert.equal(operations({ tasks: [task] }, rows, 0).usage.priced, 1)
+})
+
+test('workflow reports include published outcomes and bounded diagnostics', () => {
+  const sample = {
+    ...flow,
+    Name: 'Build',
+    tasks: [
+      { ...first, Result: 'Ready', RunDir: '/private' },
+      { ...other, Status: 'failed', Result: 'draft', Description: 'secret' },
+    ],
+  }
+  const report = operations(
+    sample,
+    [{ ...row, client: 'Zephyr', status: 'CPU threshold exceeded' }],
+    0,
+  )
+  const { headline, text } = workflowSummary(sample, report)
+  assert.match(headline, /Needs attention/)
+  assert.match(text, /Ready/)
+  assert.match(text, /watchdog/)
+  assert.doesNotMatch(text, /private|secret|draft/)
+  assert.match(diagnosis('interrupted'), /still running/)
+  assert.match(diagnosis('failed', 'exit status 7'), /status 7/)
+  assert.doesNotMatch(diagnosis('failed', 'private message'), /private/)
 })

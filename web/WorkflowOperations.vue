@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onUnmounted, ref } from 'vue'
-import { operations } from './operations.js'
+import { exportFile, Notify } from 'quasar'
+import { operations, diagnosis, workflowSummary } from './operations.js'
 const props = defineProps({
   nodes: Object,
   flow: Object,
@@ -14,6 +15,17 @@ const timer = setInterval(() => {
 }, 1000)
 onUnmounted(() => clearInterval(timer))
 const report = computed(() => operations(props.flow, props.rows, now.value))
+const summary = computed(() => workflowSummary(props.flow, report.value))
+function download() {
+  if (
+    exportFile(
+      'synaxis-workflow.txt',
+      summary.value.text,
+      'text/plain;charset=utf-8',
+    ) !== true
+  )
+    Notify.create('Could not download the report.')
+}
 </script>
 <template>
   <section aria-label="Workflow operations" class="operations">
@@ -25,6 +37,14 @@ const report = computed(() => operations(props.flow, props.rows, now.value))
         {{ report.linked }} linked runs</span
       >
     </header>
+    <p>{{ summary.headline }}</p>
+    <q-btn
+      flat
+      dense
+      no-caps
+      label="Download workflow summary"
+      @click="download"
+    />
     <p v-if="!error && report.usage.text">{{ report.usage.text }}</p>
     <div v-for="[number, runs] in report.stages" :key="number" class="stage">
       <b
@@ -44,6 +64,9 @@ const report = computed(() => operations(props.flow, props.rows, now.value))
             >
             <span v-if="duration && !error"> · {{ duration }}</span>
           </summary>
+          <p v-if="diagnosis(task.Status, row?.status)">
+            {{ diagnosis(task.Status, row?.status) }}
+          </p>
           <p>{{ task.Description }}</p>
           <template v-if="row && !error">
             <p>{{ row.Tool }} / {{ row.Profile }} · {{ row.status }}</p>
@@ -69,6 +92,9 @@ const report = computed(() => operations(props.flow, props.rows, now.value))
               {{ run.row.Tool }} / {{ run.row.Profile }} · {{ run.row.status }}
             </p>
             <p v-else>Session history unavailable</p>
+            <p v-if="diagnosis(run.Status, run.row?.status)">
+              {{ diagnosis(run.Status, run.row?.status) }}
+            </p>
             <p v-if="run.usage">{{ run.usage }}</p>
             <p v-if="run.RunDir">{{ run.RunDir }}</p>
             <code v-if="run.BaseCommit">{{ run.BaseCommit }}</code>
