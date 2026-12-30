@@ -12,6 +12,13 @@ const props = defineProps({
   describeLimits: Function,
 })
 const emit = defineEmits(['open', 'refresh'])
+const group = ref(null)
+const groups = computed(() =>
+  [...new Set(props.rows.map((r) => r.Label?.Group).filter(Boolean))].sort(),
+)
+watch(groups, (list) => {
+  if (!list.includes(group.value)) group.value = null
+})
 const scope = ref('Current')
 const delivery = ref('')
 const states = {
@@ -40,7 +47,7 @@ const query = ref(''),
   period = ref('Any time'),
   count = ref(30)
 watch(
-  [delivery, scope, query, client, status, period],
+  [group, delivery, scope, query, client, status, period],
   () => (count.value = 30),
 )
 const matching = computed(() => {
@@ -57,11 +64,13 @@ const matching = computed(() => {
             : scope.value === 'Archived'
               ? r.Label?.Archived
               : !r.Label?.Archived)) &&
+        (!group.value || r.Label?.Group === group.value) &&
         (client.value === 'All clients' || client.value === r.client) &&
         (status.value === 'All statuses' || status.value === r.status) &&
         Date.parse(r.FirstSeen) >= since &&
         [
           r.Label?.Title,
+          r.Label?.Group,
           r.Label?.Tags?.join(' '),
           r.ID,
           r.Tool,
@@ -127,6 +136,16 @@ function canRepeat(row) {
         @click="scope = option"
       />
     </div>
+    <q-select
+      v-if="groups.length"
+      class="q-my-sm"
+      outlined
+      dense
+      clearable
+      label="Filter by session group"
+      :options="groups"
+      v-model="group"
+    />
     <div class="filters">
       <q-input
         dense
@@ -203,7 +222,8 @@ function canRepeat(row) {
             >{{ r.Label?.Pinned ? '★ ' : ''
             }}{{ r.Label?.Title || r.Tool + ' · ' + r.Profile }}</b
           >
-          · {{ r.client }} / {{ r.ID.slice(-8) }}</span
+          <template v-if="r.Label?.Group"> · {{ r.Label.Group }}</template> ·
+          {{ r.client }} / {{ r.ID.slice(-8) }}</span
         ><span>{{ r.status }}</span
         ><time>{{ new Date(r.FirstSeen).toLocaleString() }}</time>
       </summary>

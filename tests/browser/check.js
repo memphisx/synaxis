@@ -919,6 +919,7 @@ try {
   await page.locator('.history > details > summary').first().click()
   await click('Organize session')
   await page.getByLabel('Session title').fill('Release check')
+  await page.getByLabel('Session group', { exact: true }).fill('release-checks')
   await page.getByLabel('Tags', { exact: true }).fill('release, ui')
   await page.getByText('Pin', { exact: true }).click()
   await click('Save details')
@@ -926,6 +927,10 @@ try {
     .locator('.history > details > summary')
     .filter({ hasText: 'Release check' })
     .waitFor()
+  await page.getByRole('combobox', { name: 'Filter by session group' }).click()
+  await page.getByRole('option', { name: 'release-checks' }).click()
+  assert.equal(await page.locator('.history > details > summary').count(), 1)
+  await page.locator('.history .q-field__focusable-action').first().click()
   await click('Pinned')
   assert.equal(await page.locator('.history > details > summary').count(), 1)
   for (const label of [

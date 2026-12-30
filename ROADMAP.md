@@ -73,7 +73,8 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [ ] Durable structured transcript storage including provider IDs, approvals and optional terminal recording.
 - [x] Shared titles, tags, pins and archiving in session history.
 - [x] Optional encrypted client recovery for completed structured turns across restarts.
-- [ ] Recover interrupted work, duplicate or fork and group sessions.
+- [x] Cross-client session groups with filtering and scoped usage totals.
+- [ ] Recover interrupted work, duplicate or fork sessions.
 - [x] Client-enforced per-run timeouts and graceful stop with automatic escalation.
 - [x] Persistent one-time scheduled launches, availability checks, cancellation and operator review.
 - [x] Configurable age and count limits for encrypted recovery checkpoints.

@@ -6,12 +6,14 @@ const emit = defineEmits(['saved'])
 const editing = ref(false),
   busy = ref(false),
   title = ref(''),
+  group = ref(''),
   tags = ref(''),
   pinned = ref(false),
   archived = ref(false),
   revision = ref(0)
 function edit() {
   const l = props.row.Label
+  group.value = l?.Group || ''
   title.value = l?.Title || ''
   tags.value = l?.Tags?.join(', ') || ''
   pinned.value = !!l?.Pinned
@@ -32,6 +34,7 @@ const validTags = computed(
     list.value.length <= 10 &&
     list.value.every((t) => /^[A-Za-z0-9_-]{1,48}$/.test(t)),
 )
+const validGroup = computed(() => /^[a-zA-Z0-9_-]{0,48}$/.test(group.value))
 const validTitle = computed(
   () => new TextEncoder().encode(title.value).length <= 160,
 )
@@ -44,6 +47,7 @@ async function save() {
       ID: props.row.ID,
       Label: {
         Title: title.value,
+        Group: group.value,
         Tags: list.value,
         Pinned: pinned.value && !archived.value,
         Archived: archived.value,
@@ -86,6 +90,16 @@ async function save() {
       <q-input
         dense
         outlined
+        label="Session group"
+        v-model="group"
+        maxlength="48"
+        :error="!validGroup"
+        error-message="Letters, digits, underscores and hyphens only."
+        hint="Shared across clients. Leave blank to ungroup."
+      />
+      <q-input
+        dense
+        outlined
         label="Tags"
         v-model="tags"
         :error="!validTags"
@@ -112,7 +126,7 @@ async function save() {
         label="Save details"
         color="primary"
         :loading="busy"
-        :disable="!connected || !validTags || !validTitle"
+        :disable="!connected || !validTags || !validTitle || !validGroup"
         @click="save"
       />
       <q-btn

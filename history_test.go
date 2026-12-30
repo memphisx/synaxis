@@ -114,7 +114,10 @@ func TestOrganizeHistory(t *testing.T) {
 	if h.organize("desk", "session", sessionLabel{Archived: true}) == nil {
 		t.Fatal("archived running session")
 	}
-	label := sessionLabel{Title: "Review", Pinned: true, Tags: []string{"project"}}
+	if h.organize("desk", "session", sessionLabel{Group: "!"}) == nil {
+		t.Fatal("invalid group")
+	}
+	label := sessionLabel{Group: "delivery", Title: "Review", Pinned: true, Tags: []string{"project"}}
 	if err = h.organize("desk", "session", label); err != nil {
 		t.Fatal(err)
 	}

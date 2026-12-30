@@ -184,6 +184,7 @@ func sameLifecycle(a, b []*Session) bool {
 
 // Operator labels are stored independently of fields supplied by the client.
 type sessionLabel struct {
+	Group            string `json:",omitempty"`
 	Title            string
 	Tags             []string
 	Pinned, Archived bool
@@ -205,6 +206,10 @@ func (h *history) organize(client, id string, label sessionLabel) error {
 		return errors.New("session label changed")
 	}
 	label.Title = strings.TrimSpace(label.Title)
+	label.Group = strings.TrimSpace(label.Group)
+	if label.Group != "" && !valid.MatchString(label.Group) {
+		return errors.New("invalid session group")
+	}
 	if len(label.Title) > 160 || strings.ContainsAny(label.Title, "\r\n\x00") || len(label.Tags) > 10 || label.Archived && (r.Ended == nil || label.Pinned) {
 		return errors.New("invalid label")
 	}

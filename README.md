@@ -532,7 +532,7 @@ Group retained runs by harness, client, requested model, profile, workspace, wor
 
 ## Session history
 
-In **History**, expand a session and choose **Organize session** to set a shared title, add up to ten tags, pin the record or archive a finished session. Archived entries stay available in **Archived** and **All**. Organizing records does not extend retention. Titles and tags are stored as plaintext metadata.
+In **History**, expand a session and choose **Organize session** to set a shared title, assign a session group, add up to ten tags, pin the record or archive a finished session. Use **Filter by session group** to compare related runs across clients, including the usage totals for matching sessions. Group names use up to 48 letters, digits, hyphens or underscores. Archived entries stay available in **Archived** and **All**. Organizing records does not extend retention. Titles and tags are stored as plaintext metadata.
 
 Open **History** to filter by client, time range, tool, profile, workspace, status or session ID. Expand a row for the timeline. View a retained session or prepare a fresh launch using its recorded settings. Older records may lack the working directory. The server keeps the latest 250 session records per client. It saves the session ID, tool, profile name, explicitly selected working directory, status and observation times, plus requested limits, alert state and retry metadata. It also stores optional monitoring settings and interval aggregates. It excludes terminal input, output, credentials and individual resource samples. Use profile names that are safe to display. The operator can also read these records through `GET /history` with the same bearer key as `/api`.
 
