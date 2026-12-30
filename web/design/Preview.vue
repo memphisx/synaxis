@@ -176,7 +176,7 @@ const reply = ref(
   monitored = ref(false),
   confirmStop = ref(false),
   selected = ref(3),
-  input = ref(''),
+  chat = ref(false),
   search = ref(''),
   run = ref(false),
   summary = ref(
@@ -185,6 +185,10 @@ const reply = ref(
 const job = computed(() =>
   focus.value < 0 ? evidence : sessions.value[focus.value],
 )
+const input = computed({
+  get: () => job.value.draft ?? '',
+  set: (value) => { job.value.draft = value },
+})
 const count = computed(
   () => +!answered.value + +(approval.value === 'pending') + +!finished.value,
 )
@@ -912,9 +916,12 @@ const Spark = ({ seed = 1 }) =>
             </div>
           </template>
           <template v-if="page === 'session'">
-            <section class="terminal">
+            <section :class="chat ? 'chat' : 'terminal'">
               <div class="tabbar">
-                <q-icon :name="hdIcon('window')" /> Terminal
+                <div class="modes" role="group" aria-label="Session view">
+                  <button :aria-pressed="!chat" @click="chat = false">Terminal</button>
+                  <button :aria-pressed="chat" @click="chat = true">Chat</button>
+                </div>
                 <span class="fill" /><i
                   class="dot"
                   :class="tone(job.status)"
@@ -929,7 +936,28 @@ const Spark = ({ seed = 1 }) =>
                   {{ s.title }}
                 </button>
               </div>
-              <div class="screen">
+              <div v-if="chat" class="thread">
+                <div class="bubble">{{ job.title }}. Check the change against the existing tests.</div>
+                <div class="author">
+                  <b>{{ job.tool[0] }}</b> {{ job.tool }}
+                  <small>{{ machines[job.host].name }} · {{ job.profile }}</small>
+                </div>
+                <p v-if="job.status === 'Quiet'">I’m reading the release notes and package metadata. No new output in 6 minutes.</p>
+                <p v-else-if="job.status === 'Completed'">All 28 checks passed. The longest retry delay I saw was 30 seconds.</p>
+                <p v-else-if="job.status === 'Stopped'">Session stopped by operator.</p>
+                <p v-else-if="job.title === 'Run integration tests'">The timeout, retry header, cancellation and delay cap checks passed. I’m running the remaining integration checks.</p>
+                <template v-else>
+                  <p>I found two places where we schedule a second request. I capped the retry delay at <strong>30 seconds</strong> so it can’t keep growing with every attempt.</p>
+                  <details :key="focus">
+                    <summary>Updated src/http/retry.ts</summary>
+                    <code>const wait = Math.min(30000, delay * 2 ** attempt)</code>
+                  </details>
+                  <p class="passed">✓ &nbsp; All 28 tests passed in 1.84s</p>
+                  <p>{{ job.status === 'Needs input' ? 'I need your decision in the inbox before I continue.' : 'I’m checking the change against the API contract now.' }}</p>
+                </template>
+                <div v-for="m in job.messages" class="bubble">{{ m }}</div>
+              </div>
+              <div v-else class="screen">
                 <div class="dim">
                   {{ machines[job.host].repo }} &nbsp;·&nbsp;
                   {{ job.tool }} &nbsp;·&nbsp; {{ job.profile }}
@@ -998,7 +1026,18 @@ const Spark = ({ seed = 1 }) =>
                 >
                 <div v-for="m in job.messages" class="prompt">› {{ m }}</div>
               </div>
-              <div class="entry">
+              <form v-if="chat" class="composer" @submit.prevent="send">
+                <textarea
+                  rows="2"
+                  :disabled="['Stopped', 'Completed'].includes(job.status)"
+                  :placeholder="'Message ' + job.tool + '…'"
+                  aria-label="Message the session"
+                  v-model="input"
+                  @keydown.enter.exact="!$event.isComposing && ($event.preventDefault(), send())"
+                ></textarea>
+                <button aria-label="Send" :disabled="!input.trim() || ['Stopped', 'Completed'].includes(job.status)">↑</button>
+              </form>
+              <div v-else class="entry">
                 <b>›</b
                 ><input
                   :disabled="['Stopped', 'Completed'].includes(job.status)"

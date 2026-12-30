@@ -1131,6 +1131,7 @@ nav {
   scrollbar-color: #405669 transparent;
 }
 .shell .switcher button:not(.q-btn) {
+  flex: none;
   font-size: 13px;
   padding: 12px 16px;
   border-right: 1px solid #33414e;
@@ -1194,5 +1195,149 @@ nav {
   }
   .shell .pipeline button:not(.q-btn) {
     gap: 6px;
+  }
+}
+
+.session .tabbar {
+  padding-block: 10px;
+  flex-wrap: wrap;
+}
+.modes {
+  display: flex;
+  border-radius: 10px;
+  padding: 3px;
+  background: #101d29;
+}
+.shell .modes button:not(.q-btn) {
+  padding: 6px 13px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+.shell .modes button[aria-pressed='true'] {
+  background: #096fb8;
+  color: white;
+}
+.chat .tabbar,
+.chat .modes {
+  background: #edf3f8;
+}
+.chat .tabbar {
+  background: white;
+}
+.chat .switcher,
+.shell .chat .switcher button:not(.q-btn) {
+  border-color: #e0e8ef;
+  color: #53677a;
+}
+.shell .chat .switcher button.current:not(.q-btn) {
+  color: var(--blue);
+}
+.thread,
+.composer {
+  width: min(650px, 90%);
+  margin: auto;
+}
+.thread {
+  min-height: 440px;
+  padding: 32px 0 12px;
+  font-size: 16px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.bubble {
+  width: fit-content;
+  max-width: 85%;
+  margin: 0 0 24px auto;
+  padding: 12px 18px;
+  background: #eaf3fd;
+  border-radius: 20px 20px 5px 20px;
+  white-space: pre-wrap;
+}
+.author,
+.composer {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.author {
+  font-weight: 700;
+  margin-bottom: 12px;
+}
+.author b,
+.shell .composer button:not(.q-btn) {
+  background: #086eb8;
+  color: white;
+  border-radius: 50%;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+}
+.author small {
+  font-weight: 400;
+}
+.thread details {
+  border: 1px solid #dfe7ee;
+  border-radius: 12px;
+  padding: 12px 16px;
+  font-size: 14px;
+  background: #f8fafc;
+}
+.thread summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.thread code {
+  display: block;
+  padding-top: 10px;
+}
+.passed {
+  color: #087956;
+  font-size: 14px;
+  margin-top: 10px;
+}
+.composer {
+  margin-bottom: 22px;
+  border: 1px solid #ccd8e2;
+  box-shadow: 0 4px 15px #23324012;
+  border-radius: 20px;
+  padding: 14px;
+  align-items: flex-end;
+}
+.composer:focus-within {
+  border-color: var(--blue);
+}
+.composer textarea {
+  flex: 1;
+  min-width: 0;
+  resize: vertical;
+  border: none;
+  outline: none;
+  font: inherit;
+  font-size: 16px;
+}
+.shell .composer button:not(.q-btn) {
+  font-size: 22px;
+}
+.composer button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.screen .prompt {
+  white-space: pre-wrap;
+}
+@media (max-width: 550px) {
+  .thread {
+    min-height: 0;
+    padding-top: 18px;
+    font-size: 14px;
+  }
+  .session .tabbar {
+    gap: 6px;
+    font-size: 12px;
+    padding-inline: 10px;
+  }
+  .shell .modes button:not(.q-btn) {
+    padding: 7px 10px;
   }
 }
