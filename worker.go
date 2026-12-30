@@ -31,6 +31,7 @@ type proc struct {
 	input chan string
 }
 type agent struct {
+	check           *profileCheck
 	host            *hostUsage
 	mode, groupRoot string
 	cleanup         sync.WaitGroup
@@ -58,6 +59,10 @@ func (p *proc) kill() {
 func (a *agent) apply(c Command) {
 	a.Lock()
 	defer a.Unlock()
+	if c.Action == "check-profile" {
+		a.checkProfile(c)
+		return
+	}
 	for _, p := range a.jobs {
 		if p.ID != c.ID {
 			continue
@@ -345,7 +350,7 @@ func worker(name, server, key string, shell bool) {
 			taskTools = append(taskTools, tool)
 		}
 	}
-	rep := Report{Node: Node{CanAdjust: true, CanRunOnce: true, CanSetWorkDir: true, Name: name, Tools: a.tools, TaskTools: taskTools, LimitMode: a.mode}, Instance: rand.Text()}
+	rep := Report{Node: Node{CanCheckProfile: true, CanAdjust: true, CanRunOnce: true, CanSetWorkDir: true, Name: name, Tools: a.tools, TaskTools: taskTools, LimitMode: a.mode}, Instance: rand.Text()}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	go a.monitor(ctx)
@@ -420,6 +425,7 @@ func (a *agent) stream(ctx context.Context, url, key string, rep *Report) error 
 		a.Lock()
 		n := rep.Node
 		n.Host = a.host
+		n.Check = a.check
 		for _, p := range a.jobs {
 			n.Sessions = append(n.Sessions, p.Session)
 		}

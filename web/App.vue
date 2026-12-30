@@ -662,6 +662,7 @@ watch(
         :pushover="Object.values(nodes).some((n) => n.Pushover)"
       />
       <Profiles
+        :api="api"
         v-if="page === 'Profiles'"
         :nodes="nodes"
         :connected="connected"

@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"slices"
@@ -44,5 +45,26 @@ func TestLocalProfiles(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(root, "Codex", "missing")); !os.IsNotExist(err) {
 		t.Fatal("status created a directory")
+	}
+}
+
+func TestProfileProbe(t *testing.T) {
+	root, bin := t.TempDir(), t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "Codex", "work"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	for _, tc := range []struct{ code, want string }{{"0", "confirmed"}, {"1", "unconfirmed"}, {"2", "unavailable"}} {
+		if err := os.WriteFile(filepath.Join(bin, "codex"), []byte("#!/bin/sh\n[ \"$*\" = 'login status' ] || exit 3\nexit "+tc.code+"\n"), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if got := probeProfile(context.Background(), root, "Codex", "work"); got != tc.want {
+			t.Fatalf("exit %s: %s", tc.code, got)
+		}
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if got := probeProfile(ctx, root, "Codex", "work"); got != "unavailable" {
+		t.Fatal(got)
 	}
 }

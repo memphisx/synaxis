@@ -157,7 +157,7 @@ Open **Profiles**, select a client and harness, then choose or enter a profile n
 ./synaxis -profile setup Hermes personal
 ```
 
-Setup runs the harness login or Hermes provider selector with the same profile environment used by sessions. Local status is available for Codex and Claude Code. The helper sends no prompts, codes or status output to Synaxis. Avoid entering secrets in streamed terminals or chat. **Prepare session** fills in the launch controls for review.
+Setup runs the harness login or Hermes provider selector with the same profile environment used by sessions. Local status is available for Codex and Claude Code. On supported clients, **Check sign-in** runs the status command for an existing profile. The client keeps only the latest result and timestamp in memory. CLI output stays off the control plane. An unconfirmed result can also indicate a CLI error. Avoid entering secrets in streamed terminals or chat. **Prepare session** fills in the launch controls for review.
 
 ## Streaming and upgrades
 

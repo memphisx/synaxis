@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -65,23 +66,29 @@ type hostUsage struct {
 	Memory, Available, Disk, Free uint64
 	Versions                      map[string]string `json:",omitempty"`
 }
+type profileCheck struct {
+	Tool, Profile, State string
+	At                   time.Time
+}
 type Node struct {
-	CanAdjust     bool                    `json:",omitempty"`
-	Host          *hostUsage              `json:",omitempty"`
-	CanRunOnce    bool                    `json:",omitempty"`
-	CanSetWorkDir bool                    `json:",omitempty"`
-	Machine       *machineInfo            `json:",omitempty"`
-	Activity      map[string]activityView `json:",omitempty"`
-	TaskTools     []string
-	LimitMode     string
-	Pushover      bool
-	Alerts        map[string]string
-	HistoryError  bool
-	Online        bool
-	Name          string
-	Tools         []string
-	Sessions      []*Session
-	Seen          time.Time
+	Check           *profileCheck           `json:",omitempty"`
+	CanCheckProfile bool                    `json:",omitempty"`
+	CanAdjust       bool                    `json:",omitempty"`
+	Host            *hostUsage              `json:",omitempty"`
+	CanRunOnce      bool                    `json:",omitempty"`
+	CanSetWorkDir   bool                    `json:",omitempty"`
+	Machine         *machineInfo            `json:",omitempty"`
+	Activity        map[string]activityView `json:",omitempty"`
+	TaskTools       []string
+	LimitMode       string
+	Pushover        bool
+	Alerts          map[string]string
+	HistoryError    bool
+	Online          bool
+	Name            string
+	Tools           []string
+	Sessions        []*Session
+	Seen            time.Time
 }
 type Command struct {
 	Adjustment                             adjustment
@@ -409,6 +416,12 @@ func hubWithBoard(admin string, keys map[string]string, h *history, b *board) ht
 					return
 				}
 			}
+		case "check-profile":
+			if !p.CanCheckProfile || (c.Tool != "Codex" && c.Tool != "Claude Code") || !valid.MatchString(c.Profile) || p.Machine == nil || !slices.Contains(p.Machine.Profiles[c.Tool], c.Profile) || p.Check != nil && p.Check.State == "checking" {
+				http.Error(w, "Profile unavailable or status check in progress", 409)
+				return
+			}
+			c = Command{Action: c.Action, Node: c.Node, Tool: c.Tool, Profile: c.Profile}
 		case "adjust":
 			var target *Session
 			for _, s := range p.Sessions {

@@ -3,10 +3,13 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"time"
 )
 
 func profileEnv(dir string) []string {
@@ -68,4 +71,41 @@ func profileCommand(root, action, tool, profile string) (*exec.Cmd, error) {
 	cmd.Env = profileEnv(dir)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	return cmd, nil
+}
+
+// The operator can request a provider status probe, never a login command.
+// No pipes are attached. stdout/stderr (which may contain account data)
+// go to the null device and only a coarse result is reported.
+func probeProfile(ctx context.Context, root, tool, profile string) string {
+	cmd, err := profileCommand(root, "status", tool, profile)
+	if err != nil {
+		return "unavailable"
+	}
+	probe := exec.CommandContext(ctx, cmd.Path, cmd.Args[1:]...)
+	probe.Dir, probe.Env = cmd.Dir, cmd.Env
+	err = probe.Run()
+	if err == nil {
+		return "confirmed"
+	}
+	if exit, ok := err.(*exec.ExitError); ok && exit.ExitCode() == 1 && ctx.Err() == nil {
+		return "unconfirmed"
+	}
+	return "unavailable"
+}
+
+// Caller owns the agent lock. Only one probe runs at a time per machine.
+func (a *agent) checkProfile(c Command) {
+	if (c.Tool != "Codex" && c.Tool != "Claude Code") || !valid.MatchString(c.Profile) || !slices.Contains(a.tools, c.Tool) || a.check != nil && a.check.State == "checking" {
+		return
+	}
+	a.check = &profileCheck{Tool: c.Tool, Profile: c.Profile, State: "checking", At: time.Now().UTC()}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		state := probeProfile(ctx, a.root, c.Tool, c.Profile)
+		a.Lock()
+		a.check = &profileCheck{Tool: c.Tool, Profile: c.Profile, State: state, At: time.Now().UTC()}
+		a.Unlock()
+		a.notify()
+	}()
 }

@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
-const props = defineProps({ nodes: Object, connected: Boolean })
+import { Notify } from 'quasar'
+const props = defineProps({ api: Function, nodes: Object, connected: Boolean })
 defineEmits(['open'])
 const clients = computed(() => Object.keys(props.nodes))
 const client = ref(
@@ -15,6 +16,28 @@ const tools = computed(() =>
 const tool = ref(tools.value[0])
 const profile = ref('default')
 const names = computed(() => node.value?.Machine?.Profiles?.[tool.value])
+const check = computed(() => {
+  const state = node.value?.Check
+  return state?.Tool === tool.value && state?.Profile === profile.value
+    ? state
+    : null
+})
+const waiting = ref(false)
+async function checkStatus() {
+  waiting.value = true
+  try {
+    await props.api({
+      Action: 'check-profile',
+      Node: client.value,
+      Profile: profile.value,
+      Tool: tool.value,
+    })
+  } catch (e) {
+    Notify.create(e.message)
+  } finally {
+    waiting.value = false
+  }
+}
 const known = computed(() => names.value?.includes(profile.value))
 const valid = computed(() => /^[a-zA-Z0-9_-]{1,48}$/.test(profile.value))
 const args = computed(() =>
@@ -106,6 +129,33 @@ watch(tool, () => {
           locally.
         </p>
         <p v-else>Setup creates the directory on {{ client }} if needed.</p>
+        <div
+          v-if="known && node.CanCheckProfile && tool !== 'Hermes'"
+          class="check"
+        >
+          <q-btn
+            flat
+            color="primary"
+            no-caps
+            label="Check sign-in"
+            :loading="waiting || check?.State === 'checking'"
+            :disable="
+              !connected || !node.Online || node.Check?.State === 'checking'
+            "
+            @click="checkStatus"
+          />
+          <span v-if="check" role="status"
+            >{{
+              {
+                checking: 'Checking…',
+                confirmed: 'CLI confirmed sign-in',
+                unconfirmed: 'Sign-in unconfirmed',
+                unavailable: 'Check unavailable',
+              }[check.State]
+            }}
+            · {{ new Date(check.At).toLocaleString() }}</span
+          >
+        </div>
         <q-btn
           color="primary"
           no-caps
@@ -148,6 +198,10 @@ watch(tool, () => {
   </div>
 </template>
 <style scoped>
+.check {
+  margin-bottom: 18px;
+  font-size: 13px;
+}
 .profiles-page {
   grid-column: 1/-1;
   display: grid;

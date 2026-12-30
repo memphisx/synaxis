@@ -46,6 +46,10 @@ try {
     () => document.querySelector('.xterm-screen')?.clientWidth < 390,
   )
   await page.setViewportSize({ width: 1440, height: 1000 })
+  await nav('Profiles')
+  await click('Check sign-in')
+  await page.getByText(/CLI confirmed sign-in/).waitFor()
+  assert.equal(await page.getByText('private status output').count(), 0)
   await nav('Factory')
   await click('New workflow')
   await page.getByLabel('Workflow name').fill('Review component')

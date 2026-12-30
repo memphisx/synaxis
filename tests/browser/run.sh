@@ -18,6 +18,7 @@ unset SYNAXIS_ADMIN_FILE SYNAXIS_CLIENTS_FILE SYNAXIS_DATABASE_URL SYNAXIS_DATAB
 cat >"$tmp/codex" <<'FAKE'
 #!/bin/sh
 if [ "$1" = --version ]; then echo 'Codex 1.2.3';exit 0;fi
+if [ "$1" = login ] && [ "$2" = status ];then echo 'private status output';exit 0;fi
 if [ "$#" -eq 0 ];then echo 'Ready';read -r line;exit 0;fi
 test "$1" = exec && test "$2" = --json || exit 1
 echo '{"type":"item.completed","item":{"type":"command_execution","status":"completed","command":"go test ./...","aggregated_output":"ok"}}'
