@@ -15,7 +15,12 @@ import (
 	"time"
 )
 
+func validWorkspace(dir string) bool {
+	return dir == "" || (filepath.IsAbs(dir) && len(dir) <= 4096 && !strings.ContainsAny(dir, "\x00\n\r"))
+}
+
 type Session struct {
+	WorkDir                   string `json:",omitempty"`
 	Limits                    Limits
 	Alert                     string `json:"-"`
 	ID, Tool, Profile, Status string
@@ -31,20 +36,22 @@ type machineInfo struct {
 }
 
 type Node struct {
-	Machine      *machineInfo            `json:",omitempty"`
-	Activity     map[string]activityView `json:",omitempty"`
-	TaskTools    []string
-	LimitMode    string
-	Pushover     bool
-	Alerts       map[string]string
-	HistoryError bool
-	Online       bool
-	Name         string
-	Tools        []string
-	Sessions     []*Session
-	Seen         time.Time
+	CanSetWorkDir bool                    `json:",omitempty"`
+	Machine       *machineInfo            `json:",omitempty"`
+	Activity      map[string]activityView `json:",omitempty"`
+	TaskTools     []string
+	LimitMode     string
+	Pushover      bool
+	Alerts        map[string]string
+	HistoryError  bool
+	Online        bool
+	Name          string
+	Tools         []string
+	Sessions      []*Session
+	Seen          time.Time
 }
 type Command struct {
+	WorkDir                                string `json:",omitempty"`
 	Activity                               activitySettings
 	QuietSince                             time.Time
 	Supervisor                             *supervision `json:",omitempty"`
@@ -323,6 +330,10 @@ func hubWithBoard(admin string, keys map[string]string, h *history, b *board) ht
 			w.WriteHeader(http.StatusNoContent)
 			return
 		case "start":
+			if !validWorkspace(c.WorkDir) || (c.WorkDir != "" && !p.CanSetWorkDir) {
+				http.Error(w, "Invalid or unsupported working directory", 400)
+				return
+			}
 			if !c.Limits.validFor(p.LimitMode) {
 				http.Error(w, "Resource limits unavailable or invalid", 409)
 				return

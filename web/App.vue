@@ -10,6 +10,7 @@ import WorkspaceNav, { links } from './WorkspaceNav.vue'
 import Profiles from './Profiles.vue'
 import Clients from './Clients.vue'
 function readPage() {
+  if (location.hash === '#new-session') return 'New session'
   return (
     links.find(([label]) => location.hash === '#' + label.toLowerCase())?.[0] ||
     'Overview'
@@ -23,7 +24,7 @@ window.addEventListener('hashchange', () => {
 watch(page, () => window.scrollTo(0, 0))
 function navigate(label) {
   page.value = label
-  location.hash = label.toLowerCase()
+  location.hash = label.toLowerCase().replace(' ', '-')
 }
 function supervise() {
   navigate('Delegations')
@@ -37,6 +38,7 @@ async function openClient(client, session, launch) {
     profile.value = launch.profile
     id.value = ''
   }
+  if (launch) return navigate('New session')
   navigate('Sessions')
   await nextTick()
   document
@@ -89,19 +91,33 @@ const tools = computed(() =>
 async function inspectTask(task, launch) {
   const destination = nodes.value?.[task.To]
   if (!destination) return
-  navigate('Sessions')
   choose(destination)
-  await nextTick()
   if (launch) {
     runTask.value = task
     tool.value = tools.value[0] || ''
     profile.value = 'default'
     id.value = ''
-    document.querySelector('aside').scrollIntoView()
+    navigate('New session')
   } else {
     id.value = task.SessionID
+    navigate('Sessions')
+    await nextTick()
     document.querySelector('.session-panel').scrollIntoView()
   }
+}
+const workDir = ref('')
+const starting = ref(false)
+const validDir = computed(
+  () =>
+    !workDir.value ||
+    (node.value?.CanSetWorkDir &&
+      workDir.value.startsWith('/') &&
+      !/[\0\r\n]/.test(workDir.value) &&
+      new TextEncoder().encode(workDir.value).length <= 4096),
+)
+function newSession() {
+  if (node.value) choose(node.value)
+  navigate('New session')
 }
 const cpuLimit = ref(''),
   memoryLimit = ref('')
@@ -215,9 +231,16 @@ async function api(command) {
   return res.text()
 }
 function send(Action, Input = '') {
-  if (!online(node.value) || (Action === 'start' && !limitsValid.value)) return
+  if (
+    !online(node.value) ||
+    (Action === 'start' &&
+      (starting.value || !limitsValid.value || !validDir.value))
+  )
+    return
+  if (Action === 'start') starting.value = true
   const command = {
     Action,
+    WorkDir: Action === 'start' ? workDir.value : undefined,
     TaskID: Action === 'start' ? runTask.value?.ID : undefined,
     Limits:
       Action === 'start' && hasLimits.value
@@ -239,13 +262,22 @@ function send(Action, Input = '') {
   }
   const request = queue.then(async () => {
     const result = await api(command)
-    if (Action === 'start' && name.value === command.Node) {
+    if (
+      Action === 'start' &&
+      name.value === command.Node &&
+      page.value === 'New session'
+    ) {
       if (runTask.value?.ID === command.TaskID) runTask.value = null
       id.value = result
+      navigate('Sessions')
       watchNext.value = false
     }
   })
-  queue = request.catch((e) => Notify.create(e.message))
+  queue = request
+    .catch((e) => Notify.create(e.message))
+    .finally(() => {
+      if (Action === 'start') starting.value = false
+    })
   return request
 }
 async function submitChat() {
@@ -285,6 +317,7 @@ async function submitChat() {
 }
 function choose(n) {
   runTask.value = null
+  workDir.value = ''
   cpuLimit.value = memoryLimit.value = ''
   watchNext.value = false
   profile.value = 'default'
@@ -450,7 +483,7 @@ watch(
   <div :class="{ workspace: nodes }">
     <WorkspaceNav
       v-if="nodes"
-      :page="page"
+      :page="page === 'New session' ? 'Sessions' : page"
       :connected="connected"
       :pending="delegations?.pending"
     />
@@ -497,6 +530,7 @@ watch(
       :nodes="nodes"
       :connected="connected"
       @open="openClient"
+      @launch="newSession"
     />
     <main v-if="nodes" v-show="page !== 'Overview'">
       <Profiles
@@ -511,65 +545,90 @@ watch(
         :connected="connected"
         @open="openClient"
       />
-      <aside v-show="inSessions">
-        <template v-if="attention.length">
-          <small>NEEDS ATTENTION</small>
+      <div class="launch" v-if="page === 'New session'">
+        <div class="row justify-between items-center">
+          <h1>{{ runTask ? 'Run delegated task' : 'New session' }}</h1>
           <q-btn
-            v-for="a in attention"
-            :key="a.client + '/' + a.session.ID"
-            outline
+            flat
             no-caps
-            :label="
-              a.client + ' · ' + a.session.Tool + ' / ' + a.session.ID.slice(-4)
-            "
-            @click="
-              inspectTask({ To: a.client, SessionID: a.session.ID }, false)
-            "
+            label="Cancel"
+            @click="navigate(runTask ? 'Delegations' : 'Sessions')"
           />
-        </template>
-        <small>CLIENTS · {{ Object.keys(nodes).length }}</small>
-        <p v-if="!node">Waiting for a client to connect…</p>
-        <q-btn
-          flat
-          no-caps
-          align="left"
-          v-for="n in nodes"
-          :key="n.Name"
-          :class="{ active: n.Name === name }"
-          @click="choose(n)"
-        >
-          <i :class="{ up: online(n) }"></i>{{ n.Name }} ·
-          {{ online(n) ? 'online' : 'offline' }}</q-btn
-        >
-        <template v-if="node">
-          <small>{{ runTask ? 'RUN DELEGATED TASK' : 'NEW SESSION' }}</small>
-          <template v-if="runTask">
-            <b>Destination · {{ runTask.To }}</b>
-            <p style="white-space: pre-wrap; overflow-wrap: anywhere">
-              {{ runTask.Description }}
-            </p>
-            <q-btn
-              flat
-              no-caps
-              label="Back to normal session"
-              @click="runTask = null"
-            />
-          </template>
+        </div>
+        <section>
+          <small>CLIENT AND WORKSPACE</small>
           <q-select
+            label="Client"
             outlined
             dense
-            v-model="tool"
-            label="Harness"
-            :options="tools"
+            :model-value="name"
+            :options="Object.keys(nodes)"
+            :disable="!!runTask"
+            @update:model-value="choose(nodes[$event])"
           />
-          <q-input
-            outlined
-            dense
-            label="Profile"
-            v-model="profile"
-            maxlength="48"
-            hint="Use letters, digits, - or _"
-          />
+          <p v-if="!node">Waiting for a client to connect…</p>
+          <template v-else>
+            <template v-if="runTask">
+              <b>Destination · {{ runTask.To }}</b>
+              <p style="white-space: pre-wrap; overflow-wrap: anywhere">
+                {{ runTask.Description }}
+              </p>
+              <q-btn
+                flat
+                no-caps
+                label="Back to normal session"
+                @click="runTask = null"
+              />
+            </template>
+            <q-select
+              outlined
+              dense
+              v-model="tool"
+              label="Harness"
+              :options="tools"
+            />
+            <q-input
+              outlined
+              dense
+              label="Profile"
+              v-model="profile"
+              maxlength="48"
+              hint="Use letters, digits, - or _"
+            />
+            <div
+              v-if="node.Machine?.Profiles?.[tool]?.length"
+              class="row q-gutter-xs"
+            >
+              <q-btn
+                v-for="p in node.Machine.Profiles[tool]"
+                :key="p"
+                dense
+                flat
+                color="primary"
+                no-caps
+                :label="p"
+                @click="profile = p"
+              />
+            </div>
+            <q-input
+              v-if="node.CanSetWorkDir || workDir"
+              outlined
+              dense
+              label="Working directory"
+              v-model="workDir"
+              placeholder="/path/to/project"
+              hint="Absolute path on the client. Leave blank to use its launch directory."
+              :error="!validDir"
+              error-message="Enter an absolute path supported by this client, up to 4096 bytes."
+            />
+            <p v-else>
+              This client uses its launch directory. Update the client to choose
+              a different path.
+            </p>
+          </template>
+        </section>
+        <section v-if="node">
+          <small>RESOURCES AND ALERTS</small>
           <template v-if="node.LimitMode">
             <small>{{
               node.LimitMode === 'cgroup' ? 'KERNEL LIMITS' : 'STOP THRESHOLDS'
@@ -608,12 +667,25 @@ watch(
             v-model="watchNext"
             label="Pushover on exit"
           />
+          <div class="review">
+            <small>REVIEW</small>
+            <strong
+              >{{ tool || 'No harness available' }} · {{ profile }} on
+              {{ name }}</strong
+            >
+            <div>{{ workDir || 'Client launch directory' }}</div>
+            <div v-if="!online(node)" class="text-negative">
+              Waiting for the client to reconnect.
+            </div>
+          </div>
           <q-btn
+            :loading="starting"
             unelevated
             no-caps
             color="primary"
-            :label="runTask ? 'Run task on ' + runTask.To : '+ Start session'"
+            :label="runTask ? 'Run task on ' + runTask.To : 'Start session'"
             :disable="
+              !validDir ||
               !online(node) ||
               !tools.includes(tool) ||
               (runTask && runTask.To !== name) ||
@@ -622,6 +694,45 @@ watch(
             "
             @click="send('start')"
           />
+        </section>
+      </div>
+      <aside v-show="inSessions">
+        <q-btn
+          no-caps
+          color="primary"
+          label="+ New session"
+          @click="newSession"
+        />
+        <template v-if="attention.length">
+          <small>NEEDS ATTENTION</small>
+          <q-btn
+            v-for="a in attention"
+            :key="a.client + '/' + a.session.ID"
+            outline
+            no-caps
+            :label="
+              a.client + ' · ' + a.session.Tool + ' / ' + a.session.ID.slice(-4)
+            "
+            @click="
+              inspectTask({ To: a.client, SessionID: a.session.ID }, false)
+            "
+          />
+        </template>
+        <small>CLIENTS · {{ Object.keys(nodes).length }}</small>
+        <p v-if="!node">Waiting for a client to connect…</p>
+        <q-btn
+          flat
+          no-caps
+          align="left"
+          v-for="n in nodes"
+          :key="n.Name"
+          :class="{ active: n.Name === name }"
+          @click="choose(n)"
+        >
+          <i :class="{ up: online(n) }"></i>{{ n.Name }} ·
+          {{ online(n) ? 'online' : 'offline' }}</q-btn
+        >
+        <template v-if="node">
           <small>SESSIONS</small>
           <q-btn
             flat
@@ -668,6 +779,9 @@ watch(
           />
         </div>
         <h1 v-else>{{ node ? 'Start a session' : 'No clients connected' }}</h1>
+        <p v-if="job?.WorkDir" style="overflow-wrap: anywhere">
+          Workspace · {{ job.WorkDir }}
+        </p>
         <div v-if="job?.Limits?.Mode" class="text-caption">
           {{ describeLimits(job.Limits) }}
         </div>
@@ -713,7 +827,7 @@ watch(
         <p v-if="!job">
           {{
             node
-              ? 'Choose a harness and profile on the left.'
+              ? 'Choose New session to configure a harness and profile.'
               : 'Launch the Synaxis client on a machine to see its available tools.'
           }}
         </p>
@@ -789,6 +903,38 @@ watch(
   </div>
 </template>
 <style>
+.launch {
+  grid-column: 1/-1;
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 22px;
+}
+.launch > div {
+  grid-column: 1/-1;
+}
+.launch section,
+.launch .review {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  overflow-wrap: anywhere;
+}
+.launch .review {
+  background: var(--hd-c-bg);
+  padding: 18px;
+  gap: 8px;
+  border-radius: 12px;
+}
+.launch .q-btn {
+  max-width: 100%;
+}
+@media (max-width: 820px) {
+  .launch {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .workspace {
   min-height: 100dvh;
   display: flow-root;

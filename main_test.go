@@ -32,8 +32,15 @@ func TestHub(t *testing.T) {
 	}
 	sync(3)
 	call("/api", admin, `{"Node":"lab","Action":"start","Tool":"Shell","Profile":"../home"}`, 400)
+	call("/api", admin, `{"Node":"lab","Action":"start","Tool":"Shell","Profile":"work","WorkDir":"/project"}`, 400)
 	id := call("/api", admin, `{"Node":"lab","Action":"start","Tool":"Shell","Profile":"work"}`, 200)
 	if sync(3)[0].ID != id || sync(3)[0].Seq != 4 || len(sync(4)) != 0 {
 		t.Fatal("delivery")
+	}
+	call("/sync/lab", key, `{"Instance":"one","CanSetWorkDir":true,"Ack":4}`, 200)
+	call("/api", admin, `{"Node":"lab","Action":"start","Tool":"Codex","Profile":"work","WorkDir":"relative"}`, 400)
+	call("/api", admin, `{"Node":"lab","Action":"start","Tool":"Codex","Profile":"work","WorkDir":"/project x"}`, 200)
+	if cs := sync(4); len(cs) != 1 || cs[0].WorkDir != "/project x" {
+		t.Fatal(cs)
 	}
 }

@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue'
 import { fleetSnapshot } from './fleet.js'
 const props = defineProps({ nodes: Object, connected: Boolean })
-defineEmits(['open'])
+defineEmits(['open', 'launch'])
 const fleet = computed(() => fleetSnapshot(props.nodes, props.connected))
 const quietOnly = ref(false)
 const visible = computed(() =>
@@ -12,7 +12,15 @@ const visible = computed(() =>
 <template>
   <div class="fleet">
     <small>WORKSPACE</small>
-    <h1>Overview</h1>
+    <div class="row justify-between items-center">
+      <h1>Overview</h1>
+      <q-btn
+        color="primary"
+        no-caps
+        label="+ New session"
+        @click="$emit('launch')"
+      />
+    </div>
     <p v-if="!connected" role="status">
       Reconnecting… Live metrics are unavailable.
     </p>
@@ -130,7 +138,7 @@ h2 {
 p {
   margin: 20px 0 0;
 }
-button {
+button:not(.q-btn) {
   display: flex;
   align-items: center;
   text-align: left;
@@ -145,14 +153,14 @@ button {
   font-size: 13px;
   cursor: pointer;
 }
-button:first-of-type {
+button:not(.q-btn):first-of-type {
   margin-top: 16px;
 }
-button:hover,
-button:focus-visible {
+button:not(.q-btn):hover,
+button:not(.q-btn):focus-visible {
   background: var(--hd-c-pressed);
 }
-button span:first-child {
+button:not(.q-btn) span:first-child {
   flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
@@ -185,7 +193,7 @@ em {
   .metrics div {
     padding: 14px;
   }
-  button {
+  button:not(.q-btn) {
     gap: 7px;
   }
 }

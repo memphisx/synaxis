@@ -88,7 +88,9 @@ For Codex, Claude Code and Hermes, switch between **Terminal** and **Chat** with
 
 In Chat, Enter sends and Shift+Enter inserts a newline. Multiline sends require bracketed paste support. Each message is limited to 4096 UTF-8 bytes. Each session keeps its draft and up to 30 sent chat turns in page memory until reload or session removal.
 
-Clients use their launch directory as the working directory. Run the client from the project you want the harnesses to work in. It discovers `codex`, `claude` and `hermes` via PATH. Add `-shell` to offer /bin/sh. Harnesses can themselves run commands even with this flag off.
+Choose **New session** from Overview or Sessions to review the client, harness, isolated profile, resource limits and available exit alerts. On updated clients, **Working directory** accepts an existing absolute path on that machine, including spaces. Leave it blank to inherit the client's launch directory. Paths are passed directly to the process without shell expansion. Missing or inaccessible directories fail the launch. The working directory is independent of profile storage and does not restrict filesystem access.
+
+The client discovers `codex`, `claude` and `hermes` via PATH. Add `-shell` to offer /bin/sh. Harnesses can themselves run commands even with this flag off.
 
 ## Multiple machines
 

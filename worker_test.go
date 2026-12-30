@@ -7,6 +7,8 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -16,21 +18,28 @@ import (
 
 func TestTerminal(t *testing.T) {
 	a := agent{root: t.TempDir()}
-	c := Command{Action: "start", Tool: "Shell", Profile: "work", ID: "demo"}
+	project := filepath.Join(t.TempDir(), "my project")
+	if err := os.Mkdir(project, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(project, "marker"), []byte("workspace-selected"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	c := Command{Action: "start", Tool: "Shell", Profile: "work", ID: "demo", WorkDir: project}
 	a.apply(c)
 	if len(a.jobs) != 0 {
 		t.Fatal("shell enabled")
 	}
 	a.tools = []string{"Shell"}
 	a.apply(c)
-	a.apply(Command{ID: c.ID, Action: "input", Input: "echo $HOME; exit\r"})
+	a.apply(Command{ID: c.ID, Action: "input", Input: "echo $HOME; cat marker; exit\r"})
 	for i := 0; i < 100; i++ {
 		time.Sleep(20 * time.Millisecond)
 		a.Lock()
 		p := a.jobs[0]
 		if p.Status != "running" {
 			defer a.Unlock()
-			if p.Status != "exited" || !bytes.Contains(p.Output, []byte(a.root+"/Shell/work")) {
+			if p.WorkDir != project || !bytes.Contains(p.Output, []byte("workspace-selected")) || p.Status != "exited" || !bytes.Contains(p.Output, []byte(a.root+"/Shell/work")) {
 				t.Fatalf("%s %q", p.Status, p.Output)
 			}
 			return
@@ -136,5 +145,13 @@ func TestTaskPromptIsOneArgument(t *testing.T) {
 	}
 	if _, err := taskArgs(Command{Tool: "Shell", TaskID: "task", Input: prompt}); err == nil {
 		t.Fatal("shell allowed")
+	}
+}
+
+func TestMissingWorkingDirectory(t *testing.T) {
+	a := agent{root: t.TempDir(), tools: []string{"Shell"}}
+	a.apply(Command{ID: "missing", Action: "start", Tool: "Shell", Profile: "work", WorkDir: filepath.Join(t.TempDir(), "missing")})
+	if len(a.jobs) != 1 || a.jobs[0].Status != "failed" || !bytes.Contains(a.jobs[0].Output, []byte("Working directory")) {
+		t.Fatal("expected a failed launch with a working directory error")
 	}
 }

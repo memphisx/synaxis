@@ -104,6 +104,18 @@ func (a *agent) apply(c Command) {
 		p.Output = []byte("Requested limits unavailable on this client.")
 		return
 	}
+	if !validWorkspace(c.WorkDir) {
+		p.Output = []byte("Expected an absolute working directory.")
+		return
+	}
+	if c.WorkDir != "" {
+		info, err := os.Stat(c.WorkDir)
+		if err != nil || !info.IsDir() {
+			p.Output = []byte("Working directory missing or inaccessible on this client.")
+			return
+		}
+	}
+	p.WorkDir = c.WorkDir
 	dir := filepath.Join(a.root, c.Tool, c.Profile)
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		p.Output = []byte(err.Error())
@@ -115,6 +127,7 @@ func (a *agent) apply(c Command) {
 		return
 	}
 	cmd := exec.Command(binaries[c.Tool], args...)
+	cmd.Dir = c.WorkDir
 	cmd.Env = profileEnv(dir)
 	var group *os.File
 	if c.Limits.Mode == "cgroup" {
@@ -326,7 +339,7 @@ func worker(name, server, key string, shell bool) {
 			taskTools = append(taskTools, tool)
 		}
 	}
-	rep := Report{Node: Node{Name: name, Tools: a.tools, TaskTools: taskTools, LimitMode: a.mode}, Instance: rand.Text()}
+	rep := Report{Node: Node{CanSetWorkDir: true, Name: name, Tools: a.tools, TaskTools: taskTools, LimitMode: a.mode}, Instance: rand.Text()}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	go a.monitor(ctx)
