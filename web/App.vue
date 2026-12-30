@@ -5,6 +5,7 @@ import { Terminal } from '@xterm/xterm'
 import Settings from './Settings.vue'
 import { preferences, syncAppearance, backgroundAlert } from './preferences.js'
 import SessionHistory from './History.vue'
+import LimitEditor from './LimitEditor.vue'
 import SessionUsage from './SessionUsage.vue'
 import { recordUsage } from './resources.js'
 import SessionChat from './SessionChat.vue'
@@ -272,7 +273,27 @@ async function api(command) {
     )
   return res.text()
 }
-function send(Action, Input = '') {
+function adjust(Field, Value) {
+  send('adjust', '', { Field, Value })
+}
+function fitTerminal() {
+  const container = screen.value
+  const width = container
+    ?.querySelector('.xterm-screen')
+    ?.getBoundingClientRect().width
+  if (!terminal || !width) return
+  const css = getComputedStyle(container)
+  const space =
+    container.clientWidth -
+    parseFloat(css.paddingLeft) -
+    parseFloat(css.paddingRight) -
+    18
+  adjust(
+    'columns',
+    Math.max(24, Math.min(240, Math.floor(space / (width / terminal.cols)))),
+  )
+}
+function send(Action, Input = '', Adjustment) {
   if (
     !online(node.value) ||
     (Action === 'start' &&
@@ -285,6 +306,7 @@ function send(Action, Input = '') {
   if (Action === 'start') starting.value = true
   const command = {
     Action,
+    Adjustment,
     WorkDir: Action === 'start' ? workDir.value : undefined,
     TaskID: Action === 'start' ? runTask.value?.ID : undefined,
     Limits:
@@ -518,7 +540,7 @@ watch(
     if (s && (inSessions.value || terminal)) {
       if (!terminal) {
         terminal = new Terminal({
-          cols: 100,
+          cols: s.Columns >= 24 && s.Columns <= 240 ? s.Columns : 100,
           rows: 30,
           fontSize: 13,
           theme: {
@@ -560,6 +582,8 @@ watch(
           if (!chat.value) terminal?.focus()
         })
       }
+      if (s.Columns >= 24 && s.Columns <= 240 && terminal.cols !== s.Columns)
+        terminal.resize(s.Columns, 30)
       if (offset < s.Offset) {
         terminal.reset()
         offset = s.Offset
@@ -906,6 +930,15 @@ watch(
                   ? job.Status
                   : 'Offline · ' + job.Status + ' at last report'
               }}</strong>
+              <q-btn
+                v-if="!chat && node?.CanAdjust && job?.Status === 'running'"
+                flat
+                dense
+                no-caps
+                label="Fit width"
+                :disable="!online(node)"
+                @click="fitTerminal"
+              />
               <div
                 v-if="job && job.Tool !== 'Shell'"
                 role="group"
@@ -981,6 +1014,21 @@ watch(
 
           <SessionUsage :job="job" :online="online(node)" />
           <div class="session-actions">
+            <p class="text-negative" v-if="job.ControlError">
+              {{ job.ControlError }}
+            </p>
+            <LimitEditor
+              v-if="
+                node.CanAdjust &&
+                job.Status === 'running' &&
+                (node.LimitMode === 'watchdog' || job.Grouped)
+              "
+              :key="name + '/' + id"
+              :mode="node.LimitMode"
+              :limits="job.Limits"
+              :online="online(node)"
+              @adjust="adjust"
+            />
             <Activity
               v-if="job?.Status === 'running'"
               :key="name + '/' + id"
@@ -1294,7 +1342,8 @@ h1 {
   margin-top: 16px;
 }
 .xterm {
-  min-width: 800px;
+  width: max-content;
+  min-width: 100%;
 }
 @media (max-width: 1080px) {
   main {

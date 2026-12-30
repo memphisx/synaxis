@@ -251,7 +251,9 @@ In a running session choose **Monitor activity**. Set a quiet alert, a summary i
 
 ## Per-session resource controls
 
-Choose a client and enter CPU percent or memory in MiB before launch. Leave a field blank to omit that limit. CPU is measured in units of one logical core, so 50% means half a core and 200% means two cores. Limits are fixed for that launch. The dashboard and history show the requested settings.
+Choose a client and enter CPU percent or memory in MiB before launch. Leave a field blank to omit that limit. CPU is measured in units of one logical core, so 50% means half a core and 200% means two cores. On updated clients, **Adjust limits** changes one value at a time while the session runs. Enter zero to remove that limit. A watchdog can be enabled after launch. A Linux kernel-limited session must have started inside its own group to allow live changes. Reducing a memory limit can terminate processes. The dashboard and history reflect the latest reported settings.
+
+**Fit width** resizes the session PTY to the current terminal panel (24–240 columns, 30 rows). This affects every operator attached to that session. Use it again after rotating a phone or switching displays.
 
 **Stop thresholds** are available on macOS and Linux clients with `ps`. The client samples the process group every two seconds, even while disconnected. It forcibly stops the group after three consecutive CPU readings or two consecutive resident-memory readings above the threshold. Three consecutive missing readings also trigger a stop. This is a watchdog. Short spikes, detached processes and separate job-control groups can escape it. CPU averaging depends on the host's `ps` implementation. Forced termination can lose unsaved work.
 

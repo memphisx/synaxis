@@ -97,3 +97,23 @@ func releaseGroup(group *os.File) {
 	}
 	log.Printf("could not remove cgroup %s", path)
 }
+
+func updateGroup(group *os.File, change adjustment) error {
+	if group == nil {
+		return fmt.Errorf("missing session group")
+	}
+	value := "max"
+	switch change.Field {
+	case "cpu":
+		if change.Value > 0 {
+			value = fmt.Sprint(change.Value * 1000)
+		}
+		return writeControl(group.Name(), "cpu.max", value+" 100000")
+	case "memory":
+		if change.Value > 0 {
+			value = fmt.Sprint(int64(change.Value) << 20)
+		}
+		return writeControl(group.Name(), "memory.max", value)
+	}
+	return fmt.Errorf("unsupported controller")
+}

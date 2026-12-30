@@ -32,14 +32,15 @@ func TestTerminal(t *testing.T) {
 	}
 	a.tools = []string{"Shell"}
 	a.apply(c)
-	a.apply(Command{ID: c.ID, Action: "input", Input: "echo $HOME; cat marker; exit\r"})
+	a.apply(Command{ID: c.ID, Action: "adjust", Adjustment: adjustment{Field: "columns", Value: 72}})
+	a.apply(Command{ID: c.ID, Action: "input", Input: "echo $HOME; cat marker; stty size; exit\r"})
 	for i := 0; i < 100; i++ {
 		time.Sleep(20 * time.Millisecond)
 		a.Lock()
 		p := a.jobs[0]
 		if p.Status != "running" {
 			defer a.Unlock()
-			if p.WorkDir != project || !bytes.Contains(p.Output, []byte("workspace-selected")) || p.Status != "exited" || !bytes.Contains(p.Output, []byte(a.root+"/Shell/work")) {
+			if p.Columns != 72 || !bytes.Contains(p.Output, []byte("30 72")) || p.WorkDir != project || !bytes.Contains(p.Output, []byte("workspace-selected")) || p.Status != "exited" || !bytes.Contains(p.Output, []byte(a.root+"/Shell/work")) {
 				t.Fatalf("%s %q", p.Status, p.Output)
 			}
 			return
@@ -172,5 +173,27 @@ func TestOneShotOptions(t *testing.T) {
 		if _, err := taskArgs(bad); err == nil {
 			t.Fatal("invalid options accepted")
 		}
+	}
+}
+
+func TestLiveLimits(t *testing.T) {
+	p := proc{Session: &Session{Status: "running"}, cpuOver: 2, memOver: 1}
+	p.adjust(adjustment{"cpu", 125}, "watchdog")
+	p.adjust(adjustment{"memory", 512}, "watchdog")
+	if p.Limits != (Limits{"watchdog", 125, 512}) || p.cpuOver+p.memOver != 0 {
+		t.Fatal(p.Limits)
+	}
+	p.adjust(adjustment{"cpu", -1}, "watchdog")
+	if p.ControlError == "" || p.Limits.CPUPercent != 125 {
+		t.Fatal("invalid adjustment")
+	}
+	p.adjust(adjustment{"cpu", 0}, "watchdog")
+	p.adjust(adjustment{"memory", 0}, "watchdog")
+	if p.Limits != (Limits{}) || p.ControlError != "" {
+		t.Fatal("limits not removed")
+	}
+	p.adjust(adjustment{"cpu", 80}, "cgroup")
+	if p.ControlError == "" {
+		t.Fatal("ungrouped adjustment accepted")
 	}
 }

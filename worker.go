@@ -70,6 +70,9 @@ func (a *agent) apply(c Command) {
 				default:
 					log.Print("terminal input queue full")
 				}
+			case "adjust":
+				p.adjust(c.Adjustment, a.mode)
+				a.notify()
 			case "stop":
 				p.kill()
 			}
@@ -146,6 +149,8 @@ func (a *agent) apply(c Command) {
 		return
 	}
 	p.group = group
+	p.Grouped = group != nil
+	p.Columns = 100
 	p.tty = tty
 	p.pid = cmd.Process.Pid
 	p.Status = "running"
@@ -340,7 +345,7 @@ func worker(name, server, key string, shell bool) {
 			taskTools = append(taskTools, tool)
 		}
 	}
-	rep := Report{Node: Node{CanRunOnce: true, CanSetWorkDir: true, Name: name, Tools: a.tools, TaskTools: taskTools, LimitMode: a.mode}, Instance: rand.Text()}
+	rep := Report{Node: Node{CanAdjust: true, CanRunOnce: true, CanSetWorkDir: true, Name: name, Tools: a.tools, TaskTools: taskTools, LimitMode: a.mode}, Instance: rand.Text()}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	go a.monitor(ctx)
@@ -495,4 +500,33 @@ func taskArgs(c Command) ([]string, error) {
 		return append(args, "--query", prompt), nil
 	}
 	return append(args, "--", prompt), nil
+}
+
+func (p *proc) adjust(change adjustment, mode string) {
+	p.ControlError = "Adjustment unavailable"
+	if !change.allowed(p.Session, mode) {
+		return
+	}
+	if change.Field == "columns" {
+		if err := setColumns(p.tty, change.Value); err != nil {
+			return
+		}
+		p.Columns = change.Value
+	} else {
+		if mode == "cgroup" && updateGroup(p.group, change) != nil {
+			return
+		}
+		p.Limits.Mode = mode
+		if change.Field == "cpu" {
+			p.Limits.CPUPercent = change.Value
+			p.cpuOver = 0
+		} else {
+			p.Limits.MemoryMiB = change.Value
+			p.memOver = 0
+		}
+		if p.Limits.CPUPercent == 0 && p.Limits.MemoryMiB == 0 {
+			p.Limits = Limits{}
+		}
+	}
+	p.ControlError = ""
 }

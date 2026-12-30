@@ -13,3 +13,5 @@ func attachGroup(string, *exec.Cmd, Limits) (*os.File, error) { return nil, prob
 func releaseGroup(*os.File)                                   {}
 
 func killGroup(*os.File) {}
+
+func updateGroup(*os.File, adjustment) error { return probeGroup("") }

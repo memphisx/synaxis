@@ -16,6 +16,7 @@ static int terminal(int *m,int *s){
 */
 import "C"
 import (
+	"golang.org/x/sys/unix"
 	"os"
 	"os/exec"
 	"syscall"
@@ -47,4 +48,18 @@ func terminal(cmd *exec.Cmd) (*os.File, error) {
 		return nil, err
 	}
 	return master, nil
+}
+
+func setColumns(tty *os.File, columns int) error {
+	raw, err := tty.SyscallConn()
+	if err != nil {
+		return err
+	}
+	var resizeErr error
+	if err := raw.Control(func(fd uintptr) {
+		resizeErr = unix.IoctlSetWinsize(int(fd), unix.TIOCSWINSZ, &unix.Winsize{Col: uint16(columns), Row: 30})
+	}); err != nil {
+		return err
+	}
+	return resizeErr
 }

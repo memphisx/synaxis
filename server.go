@@ -41,6 +41,9 @@ func (r *runOptions) valid(tool string) bool {
 }
 
 type Session struct {
+	Columns                   int         `json:",omitempty"`
+	Grouped                   bool        `json:",omitempty"`
+	ControlError              string      `json:",omitempty"`
 	OneShot                   *runOptions `json:",omitempty"`
 	WorkDir                   string      `json:",omitempty"`
 	Limits                    Limits
@@ -63,6 +66,7 @@ type hostUsage struct {
 	Versions                      map[string]string `json:",omitempty"`
 }
 type Node struct {
+	CanAdjust     bool                    `json:",omitempty"`
 	Host          *hostUsage              `json:",omitempty"`
 	CanRunOnce    bool                    `json:",omitempty"`
 	CanSetWorkDir bool                    `json:",omitempty"`
@@ -80,6 +84,7 @@ type Node struct {
 	Seen          time.Time
 }
 type Command struct {
+	Adjustment                             adjustment
 	OneShot                                *runOptions `json:",omitempty"`
 	WorkDir                                string      `json:",omitempty"`
 	Activity                               activitySettings
@@ -403,6 +408,18 @@ func hubWithBoard(admin string, keys map[string]string, h *history, b *board) ht
 					http.Error(w, "Task or harness unavailable", 409)
 					return
 				}
+			}
+		case "adjust":
+			var target *Session
+			for _, s := range p.Sessions {
+				if s.ID == c.ID {
+					target = s
+					break
+				}
+			}
+			if !p.CanAdjust || !c.Adjustment.allowed(target, p.LimitMode) {
+				http.Error(w, "Invalid adjustment", 409)
+				return
 			}
 		case "input", "stop":
 			if !valid.MatchString(c.ID) {
