@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 const props = defineProps({
   flows: Array,
+  clients: Array,
   description: String,
   node: Object,
   busy: Boolean,
@@ -13,6 +14,7 @@ const tools = computed(
 )
 const tool = ref(tools.value[0])
 const profile = ref('default')
+const others = ref([])
 const at = ref('')
 const runs = ref('1')
 const interval = ref(1440)
@@ -69,6 +71,9 @@ function schedule() {
   emit(
     'schedule',
     {
+      Candidates: others.value.length
+        ? [props.node.Name, ...others.value]
+        : undefined,
       RetryRateLimit: retry.value,
       ReportWorkflow: report.value || undefined,
       MaxCPU: Number(cpu.value),
@@ -139,6 +144,23 @@ function schedule() {
         v-model="profile"
         maxlength="48"
       />
+      <q-select
+        v-if="clients.length > 1 || others.length"
+        outlined
+        dense
+        multiple
+        use-chips
+        label="Additional eligible clients"
+        v-model="others"
+        :max-values="7"
+        :options="clients.filter((c) => c !== node.Name)"
+      />
+      <p v-if="others.length">
+        Any listed machine, including {{ node.Name }}, can receive this prompt.
+        The first available machine with the existing profile runs it in its own
+        workspace. Check that the workspaces are interchangeable. Retries stay
+        on the selected machine.
+      </p>
       <q-input
         v-if="node.CanTimeRuns"
         outlined
@@ -242,7 +264,7 @@ function schedule() {
         are skipped. Provider charges may apply.
       </p>
       <p v-if="valid">
-        {{ node.Name }} · {{ tool }} / {{ profile }} ·
+        {{ [node.Name, ...others].join(' or ') }} · {{ tool }} / {{ profile }} ·
         {{
           date.toLocaleString(undefined, {
             dateStyle: 'medium',

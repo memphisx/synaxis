@@ -100,7 +100,7 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [x] Optional CPU and available memory thresholds for scheduled dispatch.
 - [x] Optional host and per-profile admission budgets on known retained usage.
 - [x] Rank available clients within the same group for operator-confirmed placement of new sessions.
-- [ ] Automatic placement of unattended jobs across clients.
+- [x] Dispatch unattended runs to the first eligible reporting client within an explicit list of up to eight machines.
 
 ### Collaboration
 - [x] Discover participating clients, task harnesses and availability across replicas with MCP list_agents.

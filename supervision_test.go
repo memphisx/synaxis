@@ -401,3 +401,33 @@ func TestFleetSpend(t *testing.T) {
 		t.Fatal("negative budget")
 	}
 }
+
+func TestSchedulePlacement(t *testing.T) {
+	now := time.Now()
+	b, _ := openBoard(t.TempDir(), map[string]string{"lab": "key", "backup": "key2", "outside": "key3"})
+	spec := &scheduledRun{Tool: "Codex", Profile: "work", At: now, Candidates: []string{"lab", "backup"}}
+	b.tasks = []task{{ID: "job", To: "lab", Status: "waiting", Schedule: spec, Description: "review"}}
+	p := &peer{Node: Node{Seen: now, Tools: []string{"Codex"}, TaskTools: []string{"Codex"}, Capacity: &launchPolicy{Limit: 1}}}
+	check := func(name string, want int) {
+		t.Helper()
+		out, err := b.advance(name, p, nil)
+		if err != nil || len(out) != want || want > 0 && out[0].Node != name {
+			t.Fatal(name, out, err)
+		}
+	}
+	check("lab", 0)
+	p.Machine = &machineInfo{Profiles: map[string][]string{"Codex": {"work"}}}
+	check("outside", 0)
+	p.Capacity.Drain = true
+	check("lab", 0)
+	p.Capacity.Drain = false
+	check("backup", 1)
+	check("lab", 0)
+	if b.tasks[0].To != "backup" {
+		t.Fatal("destination not recorded")
+	}
+	b.tasks[0].Previous = []previousAttempt{{SessionID: b.tasks[0].SessionID}}
+	b.tasks[0].Status = "waiting"
+	check("lab", 0)
+	check("backup", 1)
+}

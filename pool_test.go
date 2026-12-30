@@ -300,4 +300,33 @@ func TestSharedReplicas(t *testing.T) {
 		}
 	}
 
+	t.Run("one eligible machine wins a pooled schedule", func(t *testing.T) {
+		now := time.Now().UTC()
+		if err := replicas[0].run(ctx, "", true, false, func(u *unit) error {
+			return u.b.insert(task{ID: "placement", To: "desk", Description: "Review", Status: "waiting", Created: now, Updated: now, Schedule: &scheduledRun{Candidates: []string{"desk", "peer"}, Tool: "Codex", Profile: "work", At: now}})
+		}); err != nil {
+			t.Fatal(err)
+		}
+		var wins atomic.Int32
+		for i, name := range []string{"desk", "peer"} {
+			wg.Go(func() {
+				var commands []Command
+				err := replicas[i].run(ctx, name, true, false, func(u *unit) error {
+					candidate := &peer{Node: Node{Name: name, Seen: now, Tools: []string{"Codex"}, TaskTools: []string{"Codex"}, Capacity: &launchPolicy{Limit: 2}, Machine: &machineInfo{Profiles: map[string][]string{"Codex": {"work"}}}}}
+					var err error
+					commands, err = u.b.advance(name, candidate, nil)
+					return err
+				})
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				wins.Add(int32(len(commands)))
+			})
+		}
+		wg.Wait()
+		if wins.Load() != 1 {
+			t.Fatal("expected one committed placement", wins.Load())
+		}
+	})
 }

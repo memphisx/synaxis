@@ -36,12 +36,13 @@ type taskMessage struct {
 }
 
 type scheduledRun struct {
-	RetryRateLimit  bool   `json:",omitempty"`
-	ReportWorkflow  string `json:",omitempty"`
-	MaxCPU          int    `json:",omitempty"`
-	MinAvailableMiB int    `json:",omitempty"`
-	Priority        int    `json:",omitempty"`
-	MaxDelayMinutes int    `json:",omitempty"`
+	Candidates      []string `json:",omitempty"`
+	RetryRateLimit  bool     `json:",omitempty"`
+	ReportWorkflow  string   `json:",omitempty"`
+	MaxCPU          int      `json:",omitempty"`
+	MinAvailableMiB int      `json:",omitempty"`
+	Priority        int      `json:",omitempty"`
+	MaxDelayMinutes int      `json:",omitempty"`
 	At              time.Time
 	Tool, Profile   string
 	TimeoutMinutes  int
@@ -286,6 +287,19 @@ func (b *board) handle(w http.ResponseWriter, r *http.Request, actor, key string
 		if s == nil || s.RetryRateLimit && s.MaxDelayMinutes <= 5 || s.MaxCPU < 0 || s.MaxCPU > 100 || s.MinAvailableMiB < 0 || s.MinAvailableMiB > 16777216 || s.Priority < -1 || s.Priority > 1 || s.MaxDelayMinutes < 0 || s.MaxDelayMinutes > maxRunMinutes || !s.At.After(now) || b.destinations()[q.To] == "" || !validInstruction(q.Description) || binaries[s.Tool] == "" || s.Tool == "Shell" || !valid.MatchString(s.Profile) || s.TimeoutMinutes < 0 || s.TimeoutMinutes > maxRunMinutes {
 			http.Error(w, "Invalid task or scheduled time", 400)
 			return
+		}
+		if len(s.Candidates) > 0 {
+			targets := b.destinations()
+			if len(s.Candidates) < 2 || len(s.Candidates) > 8 || s.Candidates[0] != q.To {
+				http.Error(w, "Choose two to eight eligible clients including the destination", 400)
+				return
+			}
+			for i, name := range s.Candidates {
+				if targets[name] == "" || slices.Contains(s.Candidates[:i], name) {
+					http.Error(w, "Invalid or duplicate candidate", 400)
+					return
+				}
+			}
 		}
 		if (q.Action == "schedule-series") != (q.Runs > 1) || q.Runs < 0 || q.Runs > 31 || (q.Runs <= 1 && q.IntervalMinutes != 0) || (q.Runs > 1 && (q.IntervalMinutes < 60 || q.IntervalMinutes > 10080 || s.MaxDelayMinutes == 0 || s.MaxDelayMinutes >= q.IntervalMinutes)) {
 			http.Error(w, "Invalid repeat interval, count or dispatch window", 400)

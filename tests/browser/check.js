@@ -515,6 +515,13 @@ try {
   await page.getByRole('option', { name: 'Atlas', exact: true }).click()
   await page.getByLabel('Task description').fill('Scheduled fixture')
   await page.getByText('Schedule runs').click()
+  if (process.env.SYNAXIS_TEST_REPLICAS === '1') {
+    await page
+      .getByRole('combobox', { name: 'Additional eligible clients' })
+      .click()
+    await page.getByRole('option', { name: 'Zephyr', exact: true }).click()
+    await page.keyboard.press('Escape')
+  }
   await page.getByLabel('Local start time').fill('2099-01-02T12:00')
   await page.getByLabel('Maximum delay (minutes)').fill('20')
   await page.getByRole('combobox', { name: 'Queue priority' }).click()
@@ -529,6 +536,11 @@ try {
   await page.getByLabel('Total runs').fill('3')
   await click('Schedule 3 runs')
   await page.getByText(/Run 3 of 3/).waitFor()
+  if (process.env.SYNAXIS_TEST_REPLICAS === '1')
+    await page
+      .getByText(/Eligible machines Atlas, Zephyr/)
+      .first()
+      .waitFor()
   await page
     .getByText(/One rate-limit retry allowed/)
     .first()

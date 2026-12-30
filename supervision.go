@@ -134,6 +134,15 @@ func supervisionOutcome(sessions []*Session, id string) string {
 	return "interrupted"
 }
 
+// The first eligible report wins the board transaction. Retries stay with the
+// client that received the initial prompt and may already have changed files.
+func (t task) scheduledFor(name string) bool {
+	if t.Schedule == nil || len(t.Schedule.Candidates) == 0 || len(t.Previous) > 0 {
+		return t.To == name
+	}
+	return slices.Contains(t.Schedule.Candidates, name)
+}
+
 // Called with the hub lock on each authenticated report. Only the source can
 // trigger a watch, and only a fresh destination report can consume it.
 func (b *board) advance(name string, p *peer, history []record) ([]Command, error) {
@@ -144,7 +153,7 @@ func (b *board) advance(name string, p *peer, history []record) ([]Command, erro
 	// Order only eligible rows. Keep persisted board order unchanged.
 	var order []int
 	for i, t := range b.tasks {
-		if (t.Status == "waiting" && t.To == name && (t.Schedule == nil || !p.Seen.Before(t.Schedule.At))) || (t.Status == "watching" && t.Supervisor != nil && t.Supervisor.Source == name) {
+		if (t.Status == "waiting" && t.scheduledFor(name) && (t.Schedule == nil || !p.Seen.Before(t.Schedule.At))) || (t.Status == "watching" && t.Supervisor != nil && t.Supervisor.Source == name) {
 			order = append(order, i)
 		}
 	}
@@ -197,13 +206,16 @@ func (b *board) advance(name string, p *peer, history []record) ([]Command, erro
 			if w.Notes != "" {
 				t.Description += "\nOperator context: " + w.Notes
 			}
-		case t.Status == "waiting" && t.To == name:
+		case t.Status == "waiting" && t.scheduledFor(name):
 			var tool, profile string
 			var timeout int
 			if schedule != nil {
 				if schedule.MaxDelayMinutes > 0 && p.Seen.After(schedule.At.Add(time.Duration(schedule.MaxDelayMinutes)*time.Minute)) {
 					t.Status = "skipped"
 					break
+				}
+				if len(schedule.Candidates) > 0 && (p.Machine == nil || !slices.Contains(p.Machine.Profiles[schedule.Tool], schedule.Profile)) {
+					continue
 				}
 				if p.Seen.Before(t.RetryAfter) || (schedule.RetryRateLimit && (!p.CanReportIssues || !p.CanRunOnce || schedule.Tool == "Hermes" && !p.HermesStream)) || !schedule.resourcesReady(p) {
 					continue
@@ -228,6 +240,7 @@ func (b *board) advance(name string, p *peer, history []record) ([]Command, erro
 				}
 				input = prompt
 			}
+			t.To = name
 			t.Status = "dispatched"
 			t.RetryAfter = time.Time{}
 			t.SessionID = rand.Text()

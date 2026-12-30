@@ -880,6 +880,7 @@ async function change(Action, ID, SessionID) {
       />
       <q-toggle label="Schedule runs" v-model="scheduling" :disable="busy" />
       <ScheduleRun
+        :clients="clients"
         :flows="workflows"
         :description="description"
         v-if="scheduling"
@@ -998,6 +999,10 @@ async function change(Action, ID, SessionID) {
             >
           </p>
           <p v-if="task.Schedule">
+            <span v-if="task.Schedule.Candidates?.length">
+              · Eligible machines
+              {{ task.Schedule.Candidates.join(', ') }}</span
+            >
             <span v-if="task.Schedule.ReportWorkflow"
               >Workflow digest ·
               {{
