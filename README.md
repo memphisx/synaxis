@@ -566,6 +566,8 @@ Owners can use **Extend workflow** in Factory to add a final stage to an active 
 
 For tasks after stage one, enable **Skip unless a dependency publishes a commit** (YAML `requireCommit: true`). All dependencies must complete and at least one must publish a Git handoff. Skipping propagates to dependent tasks. Independent branches continue.
 
+**Repeat plan once** expands a draft of up to six tasks into two editable passes. Each starting task in the second pass waits for every task in the first pass. Within the second pass, custom dependencies point to the corresponding copies. All approvals remain in effect.
+
 ### Forking chat
 
 In a finished structured Chat, clear search and choose **Fork here** under a reply. Review the retained prompts and answers, remove private information and add the next request. **Prepare new session** opens the launch form without sending anything. The fork uses a new conversation and initially points to the same workspace. Change the directory for filesystem isolation. Tool events and later turns are excluded. The draft must fit in 4096 UTF-8 bytes.

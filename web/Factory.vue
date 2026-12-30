@@ -1,4 +1,5 @@
 <script setup>
+import { repeatPlan } from './repeatPlan.js'
 import PlanMap from './PlanMap.vue'
 import { ref, computed, watch } from 'vue'
 import { exportFile, Notify } from 'quasar'
@@ -505,6 +506,13 @@ const valid = computed(
         @click="
           stages.push({ To: clients[0], Description: '', parallel: false })
         "
+      />
+      <q-btn
+        flat
+        no-caps
+        label="Repeat plan once"
+        :disable="busy || stages.length > 6 || !valid"
+        @click="stages = repeatPlan(stages)"
       />
       <q-btn
         color="primary"

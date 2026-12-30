@@ -425,6 +425,12 @@ try {
   await page.getByRole('option', { name: /Task 1 · Atlas/ }).click()
   await page.keyboard.press('Escape')
   await map.getByText('After tasks 1').waitFor()
+  await page
+    .getByRole('checkbox', {
+      name: 'Skip unless a dependency publishes a commit',
+    })
+    .first()
+    .click()
   await click('Create workflow')
   await page.locator('.task-list article').nth(2).waitFor()
   const yaml = page.waitForEvent('download')
@@ -433,6 +439,7 @@ try {
   const planText = await readFile(planPath, 'utf8')
   assert.match(planText, /version: 1/)
   assert.match(planText, /needs:/)
+  assert.match(planText, /requireCommit: true/)
   assert(!planText.includes('SessionID'))
   await page.locator('input[type=file]').setInputFiles(planPath)
   await page.getByLabel('Workflow name').waitFor()
@@ -440,6 +447,8 @@ try {
     await page.getByLabel('Workflow name').inputValue(),
     'Review component',
   )
+  await click('Repeat plan once')
+  assert.equal(await page.locator('.editor .step').count(), 6)
   await click('Clear custom dependencies')
   await page.getByRole('button', { name: 'Move down' }).first().click()
   assert.match(
