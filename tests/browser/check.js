@@ -172,7 +172,9 @@ try {
   await page.getByText('Permission requested · Bash').waitFor()
   await click('Allow once')
   await nav('Approvals')
-  await page.getByRole('heading',{name:'Permission requested · Edit'}).waitFor()
+  await page
+    .getByRole('heading', { name: 'Permission requested · Edit' })
+    .waitFor()
   await click('Deny')
   await nav('Sessions')
   await page.getByText('Decisions received', { exact: true }).waitFor()
@@ -234,6 +236,30 @@ try {
     .waitFor()
   await click('Pinned')
   assert.equal(await page.locator('.history > details > summary').count(), 1)
+  for (const label of [
+    'Projects',
+    'Approvals',
+    'Factory',
+    'Analytics',
+    'Profiles',
+    'Settings',
+    'Supervision',
+    'History',
+  ]) {
+    await page.locator('.more').click()
+    await nav(label)
+    await page
+      .locator('.crumb strong')
+      .getByText(label, { exact: true })
+      .waitFor()
+    await page.evaluate(
+      () => new Promise((resolve) => requestAnimationFrame(() => resolve())),
+    )
+    assert(
+      await page.evaluate(() => document.documentElement.scrollWidth <= 375),
+      label + ' overflows mobile width',
+    )
+  }
   const paths = await page.evaluate(async () => {
     await navigator.serviceWorker.ready
     const name = (await caches.keys()).find((k) =>
