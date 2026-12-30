@@ -134,9 +134,13 @@ Open http://127.0.0.1:8080 and enter the operator key. Use the sidebar on deskto
 
 Overview shows running sessions across online clients and two-minute usage charts for the fleet. Quiet alerts appear first. Session memory sums the reported resident memory of those running sessions. Choose a session to inspect it, or choose a client to open its launch controls. Select a tool, name a profile and start a session. Click the terminal to type. Stop forcibly terminates the process group. Prefer exiting normally to save work. Ctrl-C stops the foreground client. Run `kill "$server_pid"` to stop the server.
 
+Expand **Dashboard layout** on Overview to save up to 20 named views in this browser. Choose metrics, usage chart, client list, compact rows and the Quiet only filter. Selecting a saved layout makes it the default for the next visit.
+
 Use **Search** or Ctrl+K (⌘K on macOS) to jump to a page, client, project, workflow or reported session. Combine a client name with a harness, title or tag. Arrow keys select a match, Enter opens it and Escape closes search. Ctrl+K stays with the terminal when it has focus. On supported browsers, **Fullscreen** expands the session and keeps Chat and Terminal switching available.
 
 On **Sessions**, select a client and switch between its sessions using the horizontal tabs. The details panel shows CPU and resident memory with independent scales and peak values. Charts keep the last two minutes of reports in browser memory, grouped into two-second intervals. Offline and completed sessions retain their last samples until reload or session removal. On phones the panel appears below the conversation or terminal.
+
+Choose **Split view** to watch a second session from any reporting client beside your active session. The monitor displays read-only terminal output and stacks below your session on narrow screens. All input stays with the main session. Leaving Sessions clears the monitor selection.
 
 For Codex, Claude Code and Hermes, switch between **Terminal** and **Chat** without restarting the session. Terminal is the default. The browser remembers the view preference. Chat shows recent rendered terminal output, so redraws or echoed prompts can repeat text. Use Terminal for interactive menus and sensitive input. Shell sessions always use Terminal.
 

@@ -10,6 +10,7 @@ import { preferences, syncAppearance, backgroundAlert } from './preferences.js'
 import Analytics from './Analytics.vue'
 import SessionHistory from './History.vue'
 import LimitEditor from './LimitEditor.vue'
+import SessionMonitor from './SessionMonitor.vue'
 import SessionUsage from './SessionUsage.vue'
 import { recordUsage } from './resources.js'
 import PermissionCard from './PermissionCard.vue'
@@ -414,6 +415,7 @@ async function api(command) {
 function adjust(Field, Value) {
   send('adjust', '', { Field, Value })
 }
+const split = ref(false)
 const sessionWork = ref()
 const fullscreenAvailable = !!document.fullscreenEnabled
 const fullscreen = ref(false)
@@ -1204,6 +1206,7 @@ watch(
         </div>
         <section
           class="session-work"
+          :class="{ split: split && job }"
           ref="sessionWork"
           @fullscreenchange="syncFullscreen"
         >
@@ -1233,6 +1236,15 @@ watch(
                 no-caps
                 :label="fullscreen ? 'Exit fullscreen' : 'Fullscreen'"
                 @click="toggleFullscreen"
+              />
+              <q-btn
+                v-if="job"
+                dense
+                flat
+                no-caps
+                :aria-pressed="split"
+                :label="split ? 'Close split' : 'Split view'"
+                @click="split = !split"
               />
               <strong v-if="job">{{
                 online(node)
@@ -1305,6 +1317,13 @@ watch(
               }}
             </p>
           </div>
+          <SessionMonitor
+            v-if="split && job && inSessions"
+            :nodes="nodes"
+            :connected="connected"
+            :client="name"
+            :session="job.ID"
+          />
         </section>
         <section class="details" v-if="job">
           <h2>Session details</h2>
@@ -1486,6 +1505,22 @@ watch(
 .session-work {
   padding: 0;
   overflow: hidden;
+}
+.session-work.split {
+  display: grid;
+  grid-column: 1/-1;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.session-work.split .session-tabs {
+  grid-column: 1/-1;
+}
+.session-work.split + .details {
+  grid-column: 1/-1;
+}
+@media (max-width: 960px) {
+  .session-work.split {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .session-work:fullscreen {
   overflow: auto;

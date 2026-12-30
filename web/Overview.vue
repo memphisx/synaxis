@@ -1,5 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue'
+import { Notify } from 'quasar'
+import { defaultLayout, readLayouts } from './dashboard.js'
 import SessionUsage from './SessionUsage.vue'
 import { fleetSnapshot } from './fleet.js'
 const props = defineProps({
@@ -10,13 +12,59 @@ const props = defineProps({
 })
 defineEmits(['open', 'launch', 'inbox'])
 const fleet = computed(() => fleetSnapshot(props.nodes, props.connected))
-const quietOnly = ref(false)
+const storage = 'synaxis.dashboards'
+let saved
+try {
+  saved = localStorage.getItem(storage)
+} catch {}
+const initial = readLayouts(saved)
+const views = ref(initial.views)
+const active = ref(initial.active)
+const title = ref(initial.active)
+const layout = ref({ ...defaultLayout })
+function apply(name) {
+  const view = views.value.find((v) => v.name === name) || defaultLayout
+  for (const k of Object.keys(defaultLayout)) layout.value[k] = view[k]
+  active.value = title.value = name
+}
+apply(initial.active)
+function store(list, name) {
+  try {
+    localStorage.setItem(storage, JSON.stringify({ views: list, active: name }))
+  } catch {
+    Notify.create('Browser storage unavailable. Changes were not saved.')
+    return
+  }
+  views.value = list
+  apply(name)
+}
+const existing = computed(() =>
+  views.value.some((v) => v.name === title.value.trim()),
+)
+function save() {
+  const name = title.value.trim()
+  if (
+    !name ||
+    name.length > 48 ||
+    (!existing.value && views.value.length >= 20)
+  )
+    return
+  store(
+    [...views.value.filter((v) => v.name !== name), { name, ...layout.value }],
+    name,
+  )
+}
+const changed = computed(() => {
+  const original =
+    views.value.find((v) => v.name === active.value) || defaultLayout
+  return Object.keys(defaultLayout).some((k) => layout.value[k] !== original[k])
+})
 const visible = computed(() =>
-  fleet.value.sessions.filter((s) => !quietOnly.value || s.quiet),
+  fleet.value.sessions.filter((s) => !layout.value.quiet || s.quiet),
 )
 </script>
 <template>
-  <div class="fleet">
+  <div class="fleet" :class="{ compact: layout.compact }">
     <small>WORKSPACE</small>
     <div class="row justify-between items-center">
       <h1>Overview</h1>
@@ -30,7 +78,71 @@ const visible = computed(() =>
     <p v-if="!connected" role="status">
       Reconnecting… Live metrics are unavailable.
     </p>
-    <div class="metrics">
+    <details class="layouts">
+      <summary>
+        Dashboard layout · {{ active || 'Default'
+        }}{{ changed ? ' (modified)' : '' }}
+      </summary>
+      <div class="row items-center q-gutter-sm">
+        <q-btn no-caps flat label="Default layout" @click="store(views, '')" />
+        <q-btn
+          v-for="view in views"
+          :key="view.name"
+          outline
+          no-caps
+          :aria-pressed="active === view.name"
+          :label="view.name"
+          @click="store(views, view.name)"
+        />
+      </div>
+      <div class="row items-center q-gutter-md">
+        <q-toggle
+          v-for="[key, label] in [
+            ['metrics', 'Metrics'],
+            ['chart', 'Usage chart'],
+            ['clients', 'Client list'],
+            ['compact', 'Compact rows'],
+          ]"
+          :key="key"
+          v-model="layout[key]"
+          :label="label"
+          dense
+        />
+      </div>
+      <div class="row items-center q-gutter-sm">
+        <q-input
+          outlined
+          dense
+          label="Layout name"
+          maxlength="48"
+          v-model="title"
+        />
+        <q-btn
+          no-caps
+          color="primary"
+          :disable="!title.trim() || (!existing && views.length >= 20)"
+          :label="existing ? 'Update layout' : 'Save layout'"
+          @click="save"
+        />
+        <q-btn
+          v-if="active"
+          no-caps
+          flat
+          label="Delete selected layout"
+          @click="
+            store(
+              views.filter((v) => v.name !== active),
+              '',
+            )
+          "
+        />
+      </div>
+      <p>
+        Save up to 20 layouts on this browser. Each includes the Quiet only
+        filter.
+      </p>
+    </details>
+    <div v-if="layout.metrics" class="metrics">
       <div
         v-for="[label, value] in [
           ['Live sessions', fleet.sessions.length],
@@ -48,7 +160,7 @@ const visible = computed(() =>
       <section>
         <div class="row items-center justify-between">
           <h2>Live sessions</h2>
-          <q-toggle label="Quiet only" v-model="quietOnly" dense />
+          <q-toggle label="Quiet only" v-model="layout.quiet" dense />
         </div>
         <p v-if="!visible.length">
           {{
@@ -88,7 +200,9 @@ const visible = computed(() =>
             @click="$emit('inbox')"
           />
         </div>
-        <template v-if="connected && fleet.online && samples.length">
+        <template
+          v-if="layout.chart && connected && fleet.online && samples.length"
+        >
           <h2 class="q-mt-md">Fleet usage</h2>
           <SessionUsage
             class="fleet-chart"
@@ -96,35 +210,57 @@ const visible = computed(() =>
             :online="connected"
           />
         </template>
-        <h2>Clients</h2>
-        <p v-if="!fleet.clients.length">
-          Waiting for the first client to connect…
-        </p>
-        <button
-          v-for="client in fleet.clients"
-          :key="client.name"
-          @click="$emit('open', client.name)"
-        >
-          <span
-            ><b><i :class="{ up: client.online }"></i>{{ client.name }}</b
-            >{{ client.tools.join(' · ') }}</span
+        <template v-if="layout.clients"
+          ><h2>Clients</h2>
+          <p v-if="!fleet.clients.length">
+            Waiting for the first client to connect…
+          </p>
+          <button
+            v-for="client in fleet.clients"
+            :key="client.name"
+            @click="$emit('open', client.name)"
           >
-          <span
-            >{{
-              !connected
-                ? 'Unknown'
-                : client.online
-                  ? client.live.length + ' live'
-                  : 'Offline'
-            }}
-            ›</span
-          >
-        </button>
+            <span
+              ><b><i :class="{ up: client.online }"></i>{{ client.name }}</b
+              >{{ client.tools.join(' · ') }}</span
+            >
+            <span
+              >{{
+                !connected
+                  ? 'Unknown'
+                  : client.online
+                    ? client.live.length + ' live'
+                    : 'Offline'
+              }}
+              ›</span
+            >
+          </button>
+        </template>
       </section>
     </div>
   </div>
 </template>
 <style scoped>
+.layouts {
+  margin: 0 0 18px;
+  overflow-wrap: anywhere;
+}
+.layouts summary {
+  cursor: pointer;
+  color: var(--hd-c-link);
+}
+.layouts .row {
+  padding-top: 14px;
+}
+.layouts .q-btn {
+  max-width: 100%;
+}
+.compact .panels button:not(.q-btn) {
+  padding-block: 6px;
+}
+.compact .metrics div {
+  padding: 10px;
+}
 .fleet-chart {
   margin-block: 10px 24px;
 }
