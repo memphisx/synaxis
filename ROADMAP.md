@@ -29,6 +29,7 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [ ] Detect CLI capabilities and supported models and effort settings.
 - [x] Search retained chat, export matching messages, copy messages and code, reuse drafts and edit prompts as new runs.
 - [ ] Live answers across all providers, reasoning summaries where exposed, file cards, diffs, retry, attachments and context usage.
+- [x] Central review of MCP questions, multiple-choice answers, proposals, results and operator decisions.
 - [ ] Provider approval cards for commands, file changes, choices and text questions. Add history, notifications and policies. Preserve interactive fallback.
 
 ### Profiles and workspaces

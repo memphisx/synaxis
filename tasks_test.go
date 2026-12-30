@@ -223,6 +223,23 @@ func TestOperatorQuestion(t *testing.T) {
 	if strings.Contains(call("beta", list, 200), item.ID) || !strings.Contains(call("alpha", list, 200), reply.Result) {
 		t.Fatal("unexpected answer visibility")
 	}
+	if len(b.tasks[0].Decisions) != 1 || b.tasks[0].Decisions[0].Action != "answer" {
+		t.Fatal("decision not persisted")
+	}
+	q.Choices = []string{"A", "A"}
+	call("alpha", q, 400)
+	q.Choices = []string{"A", "B"}
+	var choice task
+	if err := json.Unmarshal([]byte(call("alpha", q, 200)), &choice); err != nil {
+		t.Fatal(err)
+	}
+	q.Choices = []string{"A", "C"}
+	if strings.Contains(call("alpha", q, 200), choice.ID) {
+		t.Fatal("different choices merged")
+	}
+	call("", taskRequest{Action: "answer", ID: choice.ID, Result: "C"}, 409)
+	call("", taskRequest{Action: "answer", ID: choice.ID, Result: "B"}, 200)
+	q.Choices = nil
 	q.Description = "Another decision"
 	json.Unmarshal([]byte(call("alpha", q, 200)), &item)
 	call("", taskRequest{Action: "reject", ID: item.ID}, 200)

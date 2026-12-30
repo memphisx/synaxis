@@ -14,7 +14,13 @@ import (
 	"time"
 )
 
+type decision struct {
+	Action string
+	At     time.Time
+}
 type task struct {
+	Choices                                   []string      `json:",omitempty"`
+	Decisions                                 []decision    `json:",omitempty"`
 	Workflow                                  *factoryStage `json:",omitempty"`
 	Supervisor                                *supervision  `json:",omitempty"`
 	SessionID                                 string
@@ -22,6 +28,7 @@ type task struct {
 	Created, Updated                          time.Time
 }
 type taskRequest struct {
+	Choices                                                  []string     `json:",omitempty"`
 	Stages                                                   []stageInput `json:",omitempty"`
 	Action, ID, To, Description, Result, Revision, SessionID string
 }
@@ -60,6 +67,18 @@ func (b *board) register(mux *http.ServeMux, admin string) {
 		name := r.PathValue("client")
 		b.handle(w, r, name, b.keys[name])
 	})
+}
+
+func validChoices(choices []string) bool {
+	if len(choices) == 1 || len(choices) > 8 {
+		return false
+	}
+	for i, option := range choices {
+		if option == "" || len(option) > 160 || strings.TrimSpace(option) != option || strings.ContainsAny(option, "\r\n\x00") || slices.Contains(choices[:i], option) {
+			return false
+		}
+	}
+	return true
 }
 
 func (b *board) handle(w http.ResponseWriter, r *http.Request, actor, key string) {
@@ -122,12 +141,12 @@ func (b *board) handle(w http.ResponseWriter, r *http.Request, actor, key string
 		}
 		status := "pending"
 		if q.Action == "ask" {
-			if actor == "" || q.To != "" {
+			if actor == "" || q.To != "" || !validChoices(q.Choices) {
 				w.WriteHeader(400)
 				return
 			}
 			for _, t := range rows {
-				if t.Status == "question" && t.From == actor && t.Description == q.Description {
+				if t.Status == "question" && t.From == actor && t.Description == q.Description && slices.Equal(t.Choices, q.Choices) {
 					json.NewEncoder(w).Encode(t)
 					return
 				}
@@ -143,6 +162,9 @@ func (b *board) handle(w http.ResponseWriter, r *http.Request, actor, key string
 			}
 		}
 		updated = task{ID: rand.Text(), From: actor, To: q.To, Description: q.Description, Status: status, Created: now, Updated: now}
+		if q.Action == "ask" {
+			updated.Choices = q.Choices
+		}
 		if err := b.insert(updated); err != nil {
 			http.Error(w, err.Error(), 409)
 			return
@@ -166,7 +188,7 @@ func (b *board) handle(w http.ResponseWriter, r *http.Request, actor, key string
 				t.Description = q.Description
 			}
 			t.Status = "ready"
-		case actor == "" && q.Action == "answer" && t.Status == "question" && len(q.Result) <= 8192 && strings.TrimSpace(q.Result) != "":
+		case actor == "" && q.Action == "answer" && t.Status == "question" && (len(t.Choices) == 0 || slices.Contains(t.Choices, q.Result)) && len(q.Result) <= 8192 && strings.TrimSpace(q.Result) != "":
 			t.Status = "completed"
 			t.Result = q.Result
 		case actor == "" && q.Action == "reject" && (t.Status == "pending" || t.Status == "question"):
@@ -187,6 +209,9 @@ func (b *board) handle(w http.ResponseWriter, r *http.Request, actor, key string
 		default:
 			w.WriteHeader(409)
 			return
+		}
+		if actor == "" && slices.Contains([]string{"approve", "reject", "answer", "publish"}, q.Action) {
+			t.Decisions = append(slices.Clone(t.Decisions), decision{Action: q.Action, At: now})
 		}
 		t.Updated = now
 		updated = *t

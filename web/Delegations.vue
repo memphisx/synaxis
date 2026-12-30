@@ -46,6 +46,9 @@ const pending = computed(
 const filter = ref('All'),
   search = ref(''),
   unread = ref(false)
+const approvals = computed(() => props.page === 'Approvals')
+const decided = ref(false)
+const actionable = (t) => ['question', 'pending', 'review'].includes(t.Status)
 const isInbox = computed(() => props.page === 'Inbox')
 const supervision = computed(() => props.page === 'Supervision')
 const factory = ref()
@@ -114,9 +117,13 @@ const items = computed(() =>
     ? inbox.value
     : tasks.value
         .filter((t) =>
-          props.page === 'Factory'
-            ? t.Workflow && t.Workflow.ID === flow.value?.ID
-            : !t.Workflow && Boolean(t.Supervisor) === supervision.value,
+          approvals.value
+            ? decided.value
+              ? t.Decisions?.length
+              : actionable(t)
+            : props.page === 'Factory'
+              ? t.Workflow && t.Workflow.ID === flow.value?.ID
+              : !t.Workflow && Boolean(t.Supervisor) === supervision.value,
         )
         .map((task) => ({
           key: task.ID,
@@ -148,6 +155,7 @@ const visible = computed(() =>
       t?.From,
       t?.Description,
       t?.Result,
+      t?.Choices?.join(' '),
       t?.Supervisor?.Source,
       t?.Workflow?.Name,
       t?.ID,
@@ -160,6 +168,7 @@ const visible = computed(() =>
 watch(
   () => props.page,
   () => {
+    decided.value = false
     filter.value = 'All'
     search.value = ''
     unread.value = false
@@ -419,6 +428,13 @@ async function change(Action, ID, SessionID) {
         @click="mark(visible.map((i) => i.key))"
       />
     </div>
+    <template v-if="approvals">
+      <p>
+        Review agent questions, delegation requests and results. Replies go to
+        the requesting agent. Never include credentials.
+      </p>
+      <q-toggle v-model="decided" label="Decision history" />
+    </template>
     <Factory
       v-if="page === 'Factory'"
       ref="factory"
@@ -578,7 +594,15 @@ async function change(Action, ID, SessionID) {
     </p>
     <div class="task-list">
       <p v-if="!visible.length && !error" class="empty">
-        {{ isInbox ? 'No matching messages.' : 'No matching tasks.' }}
+        {{
+          approvals
+            ? decided
+              ? 'No matching decisions.'
+              : 'No matching requests.'
+            : isInbox
+              ? 'No matching messages.'
+              : 'No matching tasks.'
+        }}
       </p>
       <article
         v-for="item in visible"
@@ -651,154 +675,175 @@ async function change(Action, ID, SessionID) {
             @click="followUp(task)"
           />
           <p v-if="task.Result"><b>Result</b> {{ task.Result }}</p>
-          <template v-if="task.Status === 'question'">
-            <q-input
-              outlined
-              dense
-              autogrow
-              maxlength="8192"
-              :label="'Reply to ' + task.From"
-              v-model="results[task.ID]"
-            />
+          <div v-if="approvals && decided">
+            <p v-for="entry in task.Decisions" :key="entry.At">
+              <b>Operator decision</b> · {{ entry.Action }} ·
+              {{ new Date(entry.At).toLocaleString() }}
+            </p>
+          </div>
+          <template v-else>
+            <template v-if="task.Status === 'question'">
+              <q-select
+                v-if="task.Choices?.length"
+                dense
+                outlined
+                :label="'Answer for ' + task.From"
+                :options="task.Choices"
+                v-model="results[task.ID]"
+              />
+              <q-input
+                v-else
+                outlined
+                dense
+                autogrow
+                maxlength="8192"
+                :label="'Reply to ' + task.From"
+                v-model="results[task.ID]"
+              />
+              <q-btn
+                no-caps
+                color="primary"
+                label="Send reply"
+                :disable="busy || !connected || !results[task.ID]?.trim()"
+                @click="change('answer', task.ID)"
+              />
+              <q-btn
+                no-caps
+                flat
+                label="Decline"
+                :disable="busy || !connected"
+                @click="change('reject', task.ID)"
+              />
+            </template>
+            <template v-if="task.Status === 'pending'">
+              <template v-if="task.Workflow">
+                <p>
+                  Check the instructions before sharing with {{ task.To }}.
+                  Rejecting this step also rejects blocked downstream work.
+                </p>
+                <details v-for="previous in preceding(task)" :key="previous.ID">
+                  <summary>
+                    Review prior result · {{ previous.To }} /
+                    {{ previous.ID.slice(-6) }}
+                  </summary>
+                  <p>{{ previous.Result }}</p>
+                  <q-btn
+                    flat
+                    no-caps
+                    label="Add to draft"
+                    @click="includeResult(task, previous)"
+                  />
+                </details>
+                <q-input
+                  outlined
+                  dense
+                  autogrow
+                  :error="tooLong(task)"
+                  error-message="Use at most 4096 bytes."
+                  maxlength="4096"
+                  label="Instructions to approve"
+                  :model-value="instructions[task.ID] ?? task.Description"
+                  @update:model-value="
+                    (value) => (instructions[task.ID] = value)
+                  "
+                />
+              </template>
+              <q-btn
+                color="primary"
+                no-caps
+                :disable="
+                  busy ||
+                  !connected ||
+                  tooLong(task) ||
+                  !(instructions[task.ID] ?? task.Description).trim()
+                "
+                label="Approve"
+                @click="change('approve', task.ID)"
+              />
+              <q-btn
+                flat
+                no-caps
+                :disable="busy || !connected"
+                label="Reject"
+                @click="change('reject', task.ID)"
+              />
+            </template>
             <q-btn
+              v-if="task.Status === 'ready'"
               no-caps
               color="primary"
-              label="Send reply"
-              :disable="busy || !connected || !results[task.ID]?.trim()"
-              @click="change('answer', task.ID)"
+              label="Configure run"
+              :disable="
+                busy ||
+                !connected ||
+                !nodes[task.To]?.Online ||
+                !nodes[task.To]?.TaskTools?.length
+              "
+              @click="emit('inspect', task, true)"
             />
             <q-btn
+              v-if="
+                task.SessionID &&
+                nodes[task.To]?.Sessions?.some((s) => s.ID === task.SessionID)
+              "
               no-caps
               flat
-              label="Decline"
-              :disable="busy || !connected"
-              @click="change('reject', task.ID)"
+              label="View session"
+              @click="emit('inspect', task, false)"
             />
-          </template>
-          <template v-if="task.Status === 'pending'">
-            <template v-if="task.Workflow">
-              <p>
-                Check the instructions before sharing with {{ task.To }}.
-                Rejecting this step also rejects blocked downstream work.
-              </p>
-              <details v-for="previous in preceding(task)" :key="previous.ID">
-                <summary>
-                  Review prior result · {{ previous.To }} /
-                  {{ previous.ID.slice(-6) }}
-                </summary>
-                <p>{{ previous.Result }}</p>
-                <q-btn
-                  flat
-                  no-caps
-                  label="Add to draft"
-                  @click="includeResult(task, previous)"
-                />
-              </details>
+            <template v-if="task.Status === 'review'">
               <q-input
                 outlined
                 dense
                 autogrow
-                :error="tooLong(task)"
-                error-message="Use at most 4096 bytes."
-                maxlength="4096"
-                label="Instructions to approve"
-                :model-value="instructions[task.ID] ?? task.Description"
-                @update:model-value="(value) => (instructions[task.ID] = value)"
+                :label="
+                  task.Supervisor
+                    ? 'Private review summary'
+                    : 'Summary to share with requester'
+                "
+                v-model="results[task.SessionID]"
+                maxlength="8192"
+              />
+              <q-btn
+                color="primary"
+                no-caps
+                :label="task.Supervisor ? 'Save review' : 'Publish result'"
+                :disable="
+                  busy || !connected || !results[task.SessionID]?.trim()
+                "
+                @click="change('publish', task.ID, task.SessionID)"
               />
             </template>
             <q-btn
-              color="primary"
-              no-caps
-              :disable="
-                busy ||
-                !connected ||
-                tooLong(task) ||
-                !(instructions[task.ID] ?? task.Description).trim()
+              v-if="
+                !task.Supervisor &&
+                ['failed', 'interrupted', 'review'].includes(task.Status)
               "
-              label="Approve"
-              @click="change('approve', task.ID)"
+              flat
+              no-caps
+              label="Return to inbox"
+              :disable="busy || !connected"
+              @click="change('reopen', task.ID)"
             />
             <q-btn
+              v-if="
+                [
+                  'watching',
+                  'waiting',
+                  'ready',
+                  'claimed',
+                  'review',
+                  'failed',
+                  'interrupted',
+                ].includes(task.Status)
+              "
               flat
               no-caps
               :disable="busy || !connected"
-              label="Reject"
-              @click="change('reject', task.ID)"
+              :label="task.Supervisor ? 'Cancel supervision' : 'Cancel task'"
+              @click="change('cancel', task.ID)"
             />
           </template>
-          <q-btn
-            v-if="task.Status === 'ready'"
-            no-caps
-            color="primary"
-            label="Configure run"
-            :disable="
-              busy ||
-              !connected ||
-              !nodes[task.To]?.Online ||
-              !nodes[task.To]?.TaskTools?.length
-            "
-            @click="emit('inspect', task, true)"
-          />
-          <q-btn
-            v-if="
-              task.SessionID &&
-              nodes[task.To]?.Sessions?.some((s) => s.ID === task.SessionID)
-            "
-            no-caps
-            flat
-            label="View session"
-            @click="emit('inspect', task, false)"
-          />
-          <template v-if="task.Status === 'review'">
-            <q-input
-              outlined
-              dense
-              autogrow
-              :label="
-                task.Supervisor
-                  ? 'Private review summary'
-                  : 'Summary to share with requester'
-              "
-              v-model="results[task.SessionID]"
-              maxlength="8192"
-            />
-            <q-btn
-              color="primary"
-              no-caps
-              :label="task.Supervisor ? 'Save review' : 'Publish result'"
-              :disable="busy || !connected || !results[task.SessionID]?.trim()"
-              @click="change('publish', task.ID, task.SessionID)"
-            />
-          </template>
-          <q-btn
-            v-if="
-              !task.Supervisor &&
-              ['failed', 'interrupted', 'review'].includes(task.Status)
-            "
-            flat
-            no-caps
-            label="Return to inbox"
-            :disable="busy || !connected"
-            @click="change('reopen', task.ID)"
-          />
-          <q-btn
-            v-if="
-              [
-                'watching',
-                'waiting',
-                'ready',
-                'claimed',
-                'review',
-                'failed',
-                'interrupted',
-              ].includes(task.Status)
-            "
-            flat
-            no-caps
-            :disable="busy || !connected"
-            :label="task.Supervisor ? 'Cancel supervision' : 'Cancel task'"
-            @click="change('cancel', task.ID)"
-          />
         </template>
       </article>
     </div>

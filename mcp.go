@@ -40,7 +40,8 @@ func (b taskBridge) post(ctx context.Context, q taskRequest, result any) error {
 }
 
 type question struct {
-	Question string `json:"question" jsonschema:"One specific decision or clarification for the operator (up to 4096 bytes). Do not include credentials."`
+	Choices  []string `json:"choices,omitempty" jsonschema:"Optional list of 2 to 8 distinct answers (up to 160 bytes each). Omit for free text."`
+	Question string   `json:"question" jsonschema:"One specific decision or clarification for the operator (up to 4096 bytes). Do not include credentials."`
 }
 type proposal struct {
 	To          string `json:"to" jsonschema:"Destination client name"`
@@ -85,7 +86,7 @@ func (b taskBridge) server() *mcp.Server {
 		return nil, task{}, fmt.Errorf("task not found")
 	})
 	mcp.AddTool(s, &mcp.Tool{Name: "ask_operator", Description: "Ask the operator a question in Synaxis. This returns a request ID immediately. Use get_task later to retrieve the reply or rejection. Never request credentials."}, func(ctx context.Context, _ *mcp.CallToolRequest, in question) (*mcp.CallToolResult, task, error) {
-		return b.change(ctx, taskRequest{Action: "ask", Description: in.Question})
+		return b.change(ctx, taskRequest{Action: "ask", Description: in.Question, Choices: in.Choices})
 	})
 	mcp.AddTool(s, &mcp.Tool{Name: "propose_task", Description: "Request work from another client. Requires operator approval. Never include secrets."}, func(ctx context.Context, _ *mcp.CallToolRequest, in proposal) (*mcp.CallToolResult, task, error) {
 		return b.change(ctx, taskRequest{Action: "propose", To: in.To, Description: in.Description})

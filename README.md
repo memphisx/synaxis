@@ -207,7 +207,7 @@ Use the lab name and its own key on lab. Store keys in private configuration out
 
 ### Ask the operator for a decision
 
-A configured agent can call `ask_operator` with a `question` (up to 4096 bytes). The call returns an ID immediately. The operator opens **Delegations**, then replies or declines. The agent calls `get_task` with that ID to check the status. A completed request contains the reply in `Result`. A declined request has status `rejected`. Identical open questions from one client share an ID.
+A configured agent can call `ask_operator` with a `question` (up to 4096 bytes). The call returns an ID immediately. An optional `choices` array supplies two to eight distinct answers of up to 160 bytes each. The operator opens **Approvals** to select an answer, reply to an open question or decline. This page also shows delegation requests and results awaiting review. **Decision history** records operator actions and times for retained tasks from this release onward. These decisions are separate from native permission prompts in a CLI terminal. The agent calls `get_task` with that ID to check the status. A completed request contains the reply in `Result`. A declined request has status `rejected`. Identical open questions from one client share an ID.
 
 Questions and replies are stored on the task board. Only the operator and the requesting client identity can read them. Sessions sharing that identity can see each other's questions. Keep credentials out of both fields. Replies do not type into a terminal, approve CLI prompts or automatically resume an agent.
 

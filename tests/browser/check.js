@@ -48,6 +48,13 @@ try {
   await click('Terminal')
   await page.locator('.xterm').waitFor()
   const nav = (name) => page.getByRole('link', { name, exact: true }).click()
+  await nav('Approvals')
+  await page.getByLabel('Answer for Atlas').click()
+  await page.getByRole('option', { name: 'Debug' }).click()
+  await click('Send reply')
+  await page.getByText('No matching requests.').waitFor()
+  await page.getByText('Decision history').click()
+  await page.getByText('Operator decision').waitFor()
   await nav('Clients')
   await page.getByText(/Codex 1.2.3/).waitFor()
   await page

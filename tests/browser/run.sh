@@ -63,4 +63,5 @@ for _ in {1..40};do
 done
 HOME="$tmp" PATH="$tmp:/bin:/usr/bin" SYNAXIS_KEY=test-only-client-123456789 "$tmp/native" -client Atlas -server http://127.0.0.1:29319 &
 client=$!
+curl -fsS -H "Authorization: Bearer ${SYNAXIS_MCP_KEYS#*=}" -d '{"Action":"ask","Description":"Which build?","Choices":["Debug","Release"]}' http://127.0.0.1:29319/tasks/Atlas >/dev/null
 node tests/browser/check.js

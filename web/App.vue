@@ -1147,7 +1147,13 @@ watch(
       </div>
       <Delegations
         v-show="
-          ['Delegations', 'Inbox', 'Supervision', 'Factory'].includes(page)
+          [
+            'Delegations',
+            'Inbox',
+            'Supervision',
+            'Factory',
+            'Approvals',
+          ].includes(page)
         "
         :page="page"
         :api="api"

@@ -4,6 +4,7 @@ export const links = [
   ['Clients', 'monitor', '#1789ba'],
   ['Sessions', 'terminal', '#627988'],
   ['Inbox', 'mail', '#e57921'],
+  ['Approvals', 'security', '#b17821'],
   ['Delegations', 'sharing', '#009e9f'],
   ['Factory', 'package', '#7358d3'],
   ['Supervision', 'security', '#7153c8'],
