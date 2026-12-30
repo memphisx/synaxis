@@ -287,6 +287,46 @@ async function prepareRole(role, project) {
   })
   await usePreset({ role, project })
 }
+const canRetry = computed(() => {
+  const session = job.value
+  return (
+    online(node.value) &&
+    !!session?.OneShot &&
+    session.Status !== 'running' &&
+    !starting.value &&
+    !conversation.value?.pending &&
+    node.value.Machine?.Profiles?.[session.Tool]?.includes(session.Profile) &&
+    node.value.TaskTools?.includes(session.Tool) &&
+    (!session.OneShot.Review || node.value.CanReview)
+  )
+})
+async function retryPrompt() {
+  if (!canRetry.value) return
+  const { ID, Tool, Profile, WorkDir, OneShot, Limits } = job.value
+  const client = name.value
+  const Input = prompts.value.get(JSON.stringify([client, ID]))
+  if (!Input) return
+  starting.value = true
+  try {
+    const next = await api({
+      Action: 'start',
+      Node: client,
+      Tool,
+      Profile,
+      WorkDir,
+      OneShot,
+      Limits,
+      Input,
+    })
+    rememberPrompt(client, next, Input)
+    if (name.value === client && id.value === ID && inSessions.value)
+      id.value = next
+  } catch (e) {
+    Notify.create(e.message)
+  } finally {
+    starting.value = false
+  }
+}
 async function preparePrompt(text) {
   const s = job.value
   if (!s || !online(node.value))
@@ -1434,6 +1474,10 @@ watch(
               :active="inSessions"
               :thread="thread"
               :can-continue="!!job.CanContinue"
+              :retry-label="
+                canRetry ? [name, job.Tool, job.Profile].join(' · ') : ''
+              "
+              @retry="retryPrompt"
               :finished="job.Status !== 'running'"
               :output="rendered"
               :turns="conversation.turns"

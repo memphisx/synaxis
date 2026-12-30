@@ -14,6 +14,7 @@ const props = defineProps({
   hermesStream: Boolean,
   thread: Array,
   canContinue: Boolean,
+  retryLabel: String,
   finished: Boolean,
   tool: String,
   output: String,
@@ -21,7 +22,16 @@ const props = defineProps({
   disabled: Boolean,
 })
 const draft = defineModel()
-const emit = defineEmits(['send', 'restart'])
+const emit = defineEmits(['send', 'restart', 'retry'])
+const confirmRetry = ref(false)
+function retry() {
+  confirmRetry.value = false
+  emit('retry')
+}
+watch(
+  () => props.active,
+  () => (confirmRetry.value = false),
+)
 const feed = ref()
 const following = ref(true)
 
@@ -115,6 +125,32 @@ function enter(event) {
         :label="query.trim() ? 'Export matches' : 'Export chat'"
         @click="download"
       />
+    </div>
+    <div v-if="retryLabel && thread.at(-1)?.prompt" class="q-mt-sm">
+      <q-btn
+        v-if="!confirmRetry"
+        dense
+        flat
+        no-caps
+        label="Retry last prompt"
+        @click="confirmRetry = true"
+      />
+      <div v-else class="retry-box" role="group" aria-label="Confirm retry">
+        <b>{{ retryLabel }}</b>
+        <p>
+          Start a separate session with only the last prompt and the same
+          workspace, model and limits. Earlier messages and exit watches stay
+          with the original session. This can repeat changes and incur charges.
+        </p>
+        <pre>{{ thread.at(-1).prompt }}</pre>
+        <q-btn
+          flat
+          no-caps
+          label="Cancel retry"
+          @click="confirmRetry = false"
+        />
+        <q-btn color="primary" no-caps label="Run again" @click="retry" />
+      </div>
     </div>
     <div
       class="feed"
@@ -239,6 +275,16 @@ function enter(event) {
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+}
+.retry-box {
+  background: var(--hd-c-pressed);
+  border-radius: 12px;
+  padding: 14px;
+  overflow-wrap: anywhere;
+}
+.retry-box pre {
+  max-height: 150px;
+  overflow: auto;
 }
 .chat-tools {
   padding-bottom: 10px;

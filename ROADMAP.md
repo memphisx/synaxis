@@ -46,7 +46,8 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [x] Search retained chat, export matching messages, copy messages and code, reuse drafts and edit prompts as new runs.
 - [x] Preview and insert small local UTF-8 files in structured prompts and follow-ups.
 - [x] Stream Claude text when supported, show Claude edit and write proposals and render Codex file events and provided diffs.
-- [ ] Codex partial answers where exposed, provider-supplied summaries, retry, native provider attachments and context usage.
+- [x] Confirm and rerun the last available structured prompt as an independent session.
+- [ ] Codex partial answers where exposed, provider-supplied summaries, native provider attachments and context usage.
 - [x] Central review of MCP questions, multiple-choice answers, proposals, results and operator decisions.
 - [x] Opt-in Claude Code permission cards, single-use decisions, notification and limited decision history, verified with a fixture.
 - [ ] Validate live provider hooks, add Codex and Hermes permission integrations where supported, provider questions and scoped policies. Preserve interactive fallback.
