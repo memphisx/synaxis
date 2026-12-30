@@ -6,14 +6,34 @@ import SessionChat from './SessionChat.vue'
 import Overview from './Overview.vue'
 import Activity from './Activity.vue'
 import Delegations from './Delegations.vue'
-const overview = ref(true)
+import WorkspaceNav, { links } from './WorkspaceNav.vue'
+import Clients from './Clients.vue'
+function readPage() {
+  return (
+    links.find(([label]) => location.hash === '#' + label.toLowerCase())?.[0] || 'Overview'
+  )
+}
+const page = ref(readPage())
+const inSessions = computed(() => page.value === 'Sessions')
+window.addEventListener('hashchange', () => {
+  page.value = readPage()
+})
+watch(page, () => window.scrollTo(0, 0))
+function navigate(label) {
+  page.value = label
+  location.hash = label.toLowerCase()
+}
+function supervise() {
+  navigate('Delegations')
+  delegations.value.configure(name.value, job.value.ID)
+}
 async function openFromOverview(client, session) {
   choose(nodes.value[client])
   if (session) id.value = session
-  overview.value = false
+  navigate('Sessions')
   await nextTick()
   document
-    .querySelector(session ? 'main > section' : 'main > aside')
+    .querySelector(session ? '.session-panel' : 'main > aside')
     .scrollIntoView({ block: 'nearest' })
 }
 const key = ref(''),
@@ -59,10 +79,12 @@ const tools = computed(() =>
     ? (node.value?.TaskTools || []).filter((t) => t !== 'Shell')
     : node.value?.Tools || [],
 )
-function inspectTask(task, launch) {
+async function inspectTask(task, launch) {
   const destination = nodes.value?.[task.To]
   if (!destination) return
+  navigate('Sessions')
   choose(destination)
+  await nextTick()
   if (launch) {
     runTask.value = task
     tool.value = tools.value[0] || ''
@@ -71,7 +93,7 @@ function inspectTask(task, launch) {
     document.querySelector('aside').scrollIntoView()
   } else {
     id.value = task.SessionID
-    document.querySelector('main > section').scrollIntoView()
+    document.querySelector('.session-panel').scrollIntoView()
   }
 }
 const cpuLimit = ref(''),
@@ -110,7 +132,7 @@ const attention = computed(() =>
         .map((s) => ({ client: n.Name, session: s })),
     ),
 )
-const expanded = ref(false),
+const expanded = computed(() => page.value === 'History'),
   history = ref({}),
   query = ref(''),
   historyError = ref('')
@@ -341,7 +363,7 @@ function connect() {
 }
 
 watch(
-  [job, name, id, overview],
+  [job, name, id, inSessions],
   () => {
     const s = job.value
     const sessionKey = s ? JSON.stringify([name.value, s.ID]) : ''
@@ -357,7 +379,7 @@ watch(
       terminal = null
       selected = sessionKey
     }
-    if (s && (!overview.value || terminal)) {
+    if (s && (inSessions.value || terminal)) {
       if (!terminal) {
         terminal = new Terminal({
           cols: 100,
@@ -417,276 +439,274 @@ watch(
 )
 </script>
 <template>
-  <header>
-    <b><span>⠿</span> Synaxis</b>
-    <nav v-if="nodes" aria-label="Workspace">
-      <q-btn
-        flat
-        no-caps
-        label="Overview"
-        :color="overview ? 'primary' : undefined"
-        :aria-pressed="overview"
-        @click="overview = true"
-      />
-      <q-btn
-        flat
-        no-caps
-        label="Sessions"
-        :color="!overview ? 'primary' : undefined"
-        :aria-pressed="!overview"
-        @click="overview = false"
-      />
-    </nav>
-    <span v-else>Control plane</span>
-    <q-btn v-if="nodes" flat no-caps label="Disconnect" @click="reload()" />
-  </header>
-  <form v-if="!nodes" @submit.prevent="connect">
-    <small>OPERATOR ACCESS</small>
-    <h1>Connect to Synaxis</h1>
-    <q-input
-      outlined
-      type="password"
-      v-model="key"
-      label="Operator key"
-      class="q-mb-md"
+  <div :class="{ workspace: nodes }">
+    <WorkspaceNav
+      v-if="nodes"
+      :page="page"
+      :connected="connected"
+      :pending="delegations?.pending"
     />
-    <q-btn
-      color="primary"
-      unelevated
-      no-caps
-      type="submit"
-      label="Connect"
-      class="full-width"
-    />
-  </form>
-  <p v-if="error" class="text-negative text-center">{{ error }}</p>
-  <p
-    class="text-negative text-center"
-    v-if="Object.values(nodes || {}).some((n) => n.HistoryError)"
-  >
-    Session history could not be saved. Check the server storage.
-  </p>
-  <Overview
-    v-if="nodes && overview"
-    :nodes="nodes"
-    :connected="connected"
-    @open="openFromOverview"
-  />
-  <main v-if="nodes" v-show="!overview">
-    <aside>
-      <template v-if="attention.length">
-        <small>NEEDS ATTENTION</small>
-        <q-btn
-          v-for="a in attention"
-          :key="a.client + '/' + a.session.ID"
-          outline
-          no-caps
-          :label="
-            a.client + ' · ' + a.session.Tool + ' / ' + a.session.ID.slice(-4)
-          "
-          @click="inspectTask({ To: a.client, SessionID: a.session.ID }, false)"
-        />
-      </template>
-      <small>CLIENTS · {{ Object.keys(nodes).length }}</small>
-      <p v-if="!node">Waiting for a client to connect…</p>
-      <q-btn
-        flat
-        no-caps
-        align="left"
-        v-for="n in nodes"
-        :key="n.Name"
-        :class="{ active: n.Name === name }"
-        @click="choose(n)"
-      >
-        <i :class="{ up: online(n) }"></i>{{ n.Name }} ·
-        {{ online(n) ? 'online' : 'offline' }}</q-btn
-      >
-      <template v-if="node">
-        <small>{{ runTask ? 'RUN DELEGATED TASK' : 'NEW SESSION' }}</small>
-        <template v-if="runTask">
-          <b>Destination · {{ runTask.To }}</b>
-          <p style="white-space: pre-wrap; overflow-wrap: anywhere">
-            {{ runTask.Description }}
-          </p>
-          <q-btn
-            flat
-            no-caps
-            label="Back to normal session"
-            @click="runTask = null"
-          />
-        </template>
-        <q-select
-          outlined
-          dense
-          v-model="tool"
-          label="Harness"
-          :options="tools"
-        />
-        <q-input outlined dense label="Profile" v-model="profile" />
-        <template v-if="node.LimitMode">
-          <small>{{
-            node.LimitMode === 'cgroup' ? 'KERNEL LIMITS' : 'STOP THRESHOLDS'
-          }}</small>
-          <q-input
-            outlined
-            dense
-            v-model="cpuLimit"
-            inputmode="numeric"
-            label="CPU (%)"
-          />
-          <q-input
-            outlined
-            dense
-            v-model="memoryLimit"
-            inputmode="numeric"
-            label="Memory (MiB)"
-          />
-          <div class="text-caption">
-            Blank means unrestricted. 100% CPU is one core.
-            {{
-              node.LimitMode === 'watchdog'
-                ? 'The client stops the process group after 3 high CPU samples or 2 high memory samples, taken every 2 seconds.'
-                : 'Linux throttles CPU. Exceeding the memory limit can kill processes.'
-            }}
-          </div>
-          <div v-if="!limitsValid" class="text-negative">
-            Use whole numbers from 1 to 102400% or 16777216 MiB.
-          </div>
-        </template>
-        <div v-else class="text-caption">
-          Resource limits unavailable on this client.
+    <header>
+      <template v-if="nodes">
+        <div class="crumb">
+          Workspace <span> / </span> <strong>{{ page }}</strong>
         </div>
-        <q-toggle
-          v-if="node.Pushover"
-          v-model="watchNext"
-          label="Pushover on exit"
-        />
-        <q-btn
-          unelevated
-          no-caps
-          color="primary"
-          :label="runTask ? 'Run task on ' + runTask.To : '+ Start session'"
-          :disable="
-            !online(node) ||
-            !tools.includes(tool) ||
-            (runTask && runTask.To !== name) ||
-            !profile ||
-            !limitsValid
-          "
-          @click="send('start')"
-        />
-        <small>SESSIONS</small>
+        <span v-if="!connected" role="status">Reconnecting…</span>
+        <q-btn flat no-caps label="Disconnect" @click="reload()" />
+      </template>
+      <template v-else
+        ><b><span>⠿</span> Synaxis</b> Control plane</template
+      >
+    </header>
+    <form v-if="!nodes" @submit.prevent="connect">
+      <small>OPERATOR ACCESS</small>
+      <h1>Connect to Synaxis</h1>
+      <q-input
+        outlined
+        type="password"
+        v-model="key"
+        label="Operator key"
+        class="q-mb-md"
+      />
+      <q-btn
+        color="primary"
+        unelevated
+        no-caps
+        type="submit"
+        label="Connect"
+        class="full-width"
+      />
+    </form>
+    <p v-if="error" class="text-negative text-center">{{ error }}</p>
+    <p
+      class="text-negative text-center"
+      v-if="Object.values(nodes || {}).some((n) => n.HistoryError)"
+    >
+      Session history could not be saved. Check the server storage.
+    </p>
+    <Overview
+      v-if="nodes && page === 'Overview'"
+      :nodes="nodes"
+      :connected="connected"
+      @open="openFromOverview"
+    />
+    <main v-if="nodes" v-show="page !== 'Overview'">
+      <Clients
+        v-if="page === 'Clients'"
+        :nodes="nodes"
+        :connected="connected"
+        @open="openFromOverview"
+      />
+      <aside v-show="inSessions">
+        <template v-if="attention.length">
+          <small>NEEDS ATTENTION</small>
+          <q-btn
+            v-for="a in attention"
+            :key="a.client + '/' + a.session.ID"
+            outline
+            no-caps
+            :label="
+              a.client + ' · ' + a.session.Tool + ' / ' + a.session.ID.slice(-4)
+            "
+            @click="
+              inspectTask({ To: a.client, SessionID: a.session.ID }, false)
+            "
+          />
+        </template>
+        <small>CLIENTS · {{ Object.keys(nodes).length }}</small>
+        <p v-if="!node">Waiting for a client to connect…</p>
         <q-btn
           flat
           no-caps
           align="left"
-          v-for="s in node.Sessions"
-          :key="s.ID"
-          :class="{ active: id === s.ID }"
-          @click="id = s.ID"
-          ><i :class="{ up: s.Status === 'running' }"></i>{{ s.Tool }} /
-          {{ s.Profile }} · {{ s.ID.slice(-4) }}</q-btn
+          v-for="n in nodes"
+          :key="n.Name"
+          :class="{ active: n.Name === name }"
+          @click="choose(n)"
         >
-      </template>
-    </aside>
-    <section>
-      <div v-if="job" class="row items-center q-gutter-sm">
-        <h1 class="col">{{ job.Tool }} · {{ job.Profile }}</h1>
-        {{ job.Status }} · {{ job.CPU.toFixed(1) }}% CPU ·
-        {{ Math.round(job.RSS / 1024) }} MiB
-        <q-toggle
-          v-if="node.Pushover && job.Status === 'running'"
-          :model-value="alertState === 'watching'"
-          label="Pushover on exit"
-          :disable="!online(node)"
-          @update:model-value="send('watch')"
+          <i :class="{ up: online(n) }"></i>{{ n.Name }} ·
+          {{ online(n) ? 'online' : 'offline' }}</q-btn
+        >
+        <template v-if="node">
+          <small>{{ runTask ? 'RUN DELEGATED TASK' : 'NEW SESSION' }}</small>
+          <template v-if="runTask">
+            <b>Destination · {{ runTask.To }}</b>
+            <p style="white-space: pre-wrap; overflow-wrap: anywhere">
+              {{ runTask.Description }}
+            </p>
+            <q-btn
+              flat
+              no-caps
+              label="Back to normal session"
+              @click="runTask = null"
+            />
+          </template>
+          <q-select
+            outlined
+            dense
+            v-model="tool"
+            label="Harness"
+            :options="tools"
+          />
+          <q-input outlined dense label="Profile" v-model="profile" />
+          <template v-if="node.LimitMode">
+            <small>{{
+              node.LimitMode === 'cgroup' ? 'KERNEL LIMITS' : 'STOP THRESHOLDS'
+            }}</small>
+            <q-input
+              outlined
+              dense
+              v-model="cpuLimit"
+              inputmode="numeric"
+              label="CPU (%)"
+            />
+            <q-input
+              outlined
+              dense
+              v-model="memoryLimit"
+              inputmode="numeric"
+              label="Memory (MiB)"
+            />
+            <div class="text-caption">
+              Blank means unrestricted. 100% CPU is one core.
+              {{
+                node.LimitMode === 'watchdog'
+                  ? 'The client stops the process group after 3 high CPU samples or 2 high memory samples, taken every 2 seconds.'
+                  : 'Linux throttles CPU. Exceeding the memory limit can kill processes.'
+              }}
+            </div>
+            <div v-if="!limitsValid" class="text-negative">
+              Use whole numbers from 1 to 102400% or 16777216 MiB.
+            </div>
+          </template>
+          <div v-else class="text-caption">
+            Resource limits unavailable on this client.
+          </div>
+          <q-toggle
+            v-if="node.Pushover"
+            v-model="watchNext"
+            label="Pushover on exit"
+          />
+          <q-btn
+            unelevated
+            no-caps
+            color="primary"
+            :label="runTask ? 'Run task on ' + runTask.To : '+ Start session'"
+            :disable="
+              !online(node) ||
+              !tools.includes(tool) ||
+              (runTask && runTask.To !== name) ||
+              !profile ||
+              !limitsValid
+            "
+            @click="send('start')"
+          />
+          <small>SESSIONS</small>
+          <q-btn
+            flat
+            no-caps
+            align="left"
+            v-for="s in node.Sessions"
+            :key="s.ID"
+            :class="{ active: id === s.ID }"
+            @click="id = s.ID"
+            ><i :class="{ up: s.Status === 'running' }"></i>{{ s.Tool }} /
+            {{ s.Profile }} · {{ s.ID.slice(-4) }}</q-btn
+          >
+        </template>
+      </aside>
+      <section class="session-panel" v-show="inSessions">
+        <div v-if="job" class="row items-center q-gutter-sm">
+          <h1 class="col">{{ job.Tool }} · {{ job.Profile }}</h1>
+          {{ job.Status }} · {{ job.CPU.toFixed(1) }}% CPU ·
+          {{ Math.round(job.RSS / 1024) }} MiB
+          <q-toggle
+            v-if="node.Pushover && job.Status === 'running'"
+            :model-value="alertState === 'watching'"
+            label="Pushover on exit"
+            :disable="!online(node)"
+            @update:model-value="send('watch')"
+          />
+          <span v-else-if="alertState">Pushover · {{ alertState }}</span>
+          <q-btn
+            v-if="job.Status === 'running'"
+            flat
+            no-caps
+            label="Supervise"
+            :disable="!online(node)"
+            @click="supervise()"
+          />
+          <q-btn
+            outline
+            no-caps
+            color="negative"
+            label="Stop"
+            :disable="!online(node)"
+            v-if="job.Status === 'running'"
+            @click="send('stop')"
+          />
+        </div>
+        <h1 v-else>{{ node ? 'Start a session' : 'No clients connected' }}</h1>
+        <div v-if="job?.Limits?.Mode" class="text-caption">
+          {{ describeLimits(job.Limits) }}
+        </div>
+        <Activity
+          v-if="job?.Status === 'running'"
+          :key="name + '/' + id"
+          :online="online(node)"
+          :state="node.Activity?.[id]"
+          :update="(command) => api({ ...command, Node: name, ID: id })"
         />
-        <span v-else-if="alertState">Pushover · {{ alertState }}</span>
-        <q-btn
-          v-if="job.Status === 'running'"
-          flat
-          no-caps
-          label="Supervise"
-          :disable="!online(node)"
-          @click="delegations.configure(name, job.ID)"
+        <div
+          v-if="job && job.Tool !== 'Shell'"
+          role="group"
+          aria-label="Session view"
+          class="row q-mt-md q-gutter-xs"
+        >
+          <q-btn
+            v-for="mode in ['Terminal', 'Chat']"
+            :key="mode"
+            no-caps
+            dense
+            padding="6px 18px"
+            :flat="view !== mode"
+            color="primary"
+            :aria-pressed="view === mode"
+            :label="mode"
+            @click="switchView(mode)"
+          />
+        </div>
+        <div class="console" ref="screen" v-show="job && !chat"></div>
+        <SessionChat
+          v-if="chat && conversation"
+          :key="JSON.stringify([name, id])"
+          :tool="job.Tool"
+          :output="rendered"
+          :turns="conversation.turns"
+          :disabled="
+            !online(node) || job.Status !== 'running' || conversation.pending
+          "
+          v-model="conversation.draft"
+          @send="submitChat"
         />
-        <q-btn
-          outline
-          no-caps
-          color="negative"
-          label="Stop"
-          :disable="!online(node)"
-          v-if="job.Status === 'running'"
-          @click="send('stop')"
-        />
-      </div>
-      <h1 v-else>{{ node ? 'Start a session' : 'No clients connected' }}</h1>
-      <div v-if="job?.Limits?.Mode" class="text-caption">
-        {{ describeLimits(job.Limits) }}
-      </div>
-      <Activity
-        v-if="job?.Status === 'running'"
-        :key="name + '/' + id"
-        :online="online(node)"
-        :state="node.Activity?.[id]"
-        :update="(command) => api({ ...command, Node: name, ID: id })"
+        <p v-if="!job">
+          {{
+            node
+              ? 'Choose a harness and profile on the left.'
+              : 'Launch the Synaxis client on a machine to see its available tools.'
+          }}
+        </p>
+      </section>
+      <Delegations
+        v-show="page === 'Delegations'"
+        ref="delegations"
+        :operator-key="key"
+        :connected="connected"
+        :nodes="nodes"
+        @inspect="inspectTask"
       />
-      <div
-        v-if="job && job.Tool !== 'Shell'"
-        role="group"
-        aria-label="Session view"
-        class="row q-mt-md q-gutter-xs"
-      >
-        <q-btn
-          v-for="mode in ['Terminal', 'Chat']"
-          :key="mode"
-          no-caps
-          dense
-          padding="6px 18px"
-          :flat="view !== mode"
-          color="primary"
-          :aria-pressed="view === mode"
-          :label="mode"
-          @click="switchView(mode)"
-        />
-      </div>
-      <div class="console" ref="screen" v-show="job && !chat"></div>
-      <SessionChat
-        v-if="chat && conversation"
-        :key="JSON.stringify([name, id])"
-        :tool="job.Tool"
-        :output="rendered"
-        :turns="conversation.turns"
-        :disabled="
-          !online(node) || job.Status !== 'running' || conversation.pending
-        "
-        v-model="conversation.draft"
-        @send="submitChat"
-      />
-      <p v-if="!job">
-        {{
-          node
-            ? 'Choose a harness and profile on the left.'
-            : 'Launch the Synaxis client on a machine to see its available tools.'
-        }}
-      </p>
-    </section>
-    <Delegations
-      ref="delegations"
-      :operator-key="key"
-      :connected="connected"
-      :nodes="nodes"
-      @inspect="inspectTask"
-    />
-    <section class="history">
-      <q-btn
-        flat
-        no-caps
-        :aria-expanded="expanded"
-        :label="expanded ? 'Hide session history' : 'Show session history'"
-        @click="expanded = !expanded"
-      />
-      <template v-if="expanded">
+      <section v-if="expanded" class="history">
+        <h1>Session history</h1>
         <q-input
           outlined
           dense
@@ -743,11 +763,38 @@ watch(
             </tbody>
           </table>
         </div>
-      </template>
-    </section>
-  </main>
+      </section>
+    </main>
+  </div>
 </template>
 <style>
+.workspace {
+  min-height: 100dvh;
+  display: flow-root;
+  background: color-mix(in srgb, var(--hd-c-surface) 60%, var(--hd-c-bg));
+  --rail: 218px;
+  margin-left: var(--rail);
+}
+.crumb span {
+  margin: 0 10px;
+}
+@media (max-width: 960px) {
+  .workspace {
+    margin-left: 0;
+    padding-bottom: calc(86px + env(safe-area-inset-bottom));
+  }
+  html {
+    scroll-padding-bottom: calc(86px + env(safe-area-inset-bottom));
+  }
+  .workspace header {
+    padding: 10px 4%;
+    font-size: 13px;
+    flex-wrap: wrap;
+  }
+  .crumb span {
+    margin: 0 3px;
+  }
+}
 body {
   background: var(--hd-c-bg);
   color: var(--hd-c-fg);
@@ -864,7 +911,7 @@ h1 {
   top: 0;
   background: var(--hd-c-surface);
 }
-@media (max-width: 820px) {
+@media (max-width: 1080px) {
   main {
     grid-template-columns: minmax(0, 1fr);
   }

@@ -12,7 +12,6 @@ const tasks = ref([]),
   clients = ref([]),
   to = ref(''),
   description = ref(''),
-  open = ref(false),
   error = ref(''),
   busy = ref(false)
 const oversized = computed(
@@ -63,7 +62,7 @@ const existing = computed(() =>
 )
 async function configure(name, id) {
   source.value = { name, id }
-  open.value = true
+
   await refresh()
   destination.value = candidates.value[0] || ''
   harness.value = available.value[0] || ''
@@ -73,7 +72,7 @@ async function configure(name, id) {
   await nextTick()
   panel.value?.scrollIntoView()
 }
-defineExpose({ configure })
+defineExpose({ configure, pending })
 async function supervise() {
   busy.value = true
   try {
@@ -215,268 +214,258 @@ async function change(Action, ID, SessionID) {
 }
 </script>
 <template>
-  <section
-    ref="panel"
-    v-if="source || clients.length || tasks.length || error"
-    class="delegations"
-  >
-    <q-btn
-      flat
-      no-caps
-      :aria-expanded="open"
-      :label="'Delegations · ' + pending + ' awaiting review'"
-      @click="open = !open"
-    />
+  <section ref="panel" class="delegations">
+    <h1>Delegations · {{ pending }} awaiting review</h1>
+    <p v-if="!source && !clients.length && !tasks.length && !error">
+      No delegation clients or tasks available.
+    </p>
     <p v-if="error" class="text-negative">{{ error }}</p>
-    <template v-if="open">
-      <div v-if="source" class="supervisor">
-        <h2>Supervise {{ source.name }} · {{ source.id.slice(-8) }}</h2>
-        <p v-if="existing">
-          Supervisor on {{ existing.To }} · {{ existing.Status }}
-        </p>
-        <p v-else-if="!running">
-          The source session is no longer online and running.
-        </p>
-        <p v-else-if="!candidates.length">
-          Connect a different MCP-enabled client with a supported harness to run
-          a supervisor.
-        </p>
-        <template v-else>
-          <div class="assign">
-            <q-select
-              outlined
-              dense
-              v-model="destination"
-              label="Supervisor client"
-              :options="candidates"
-            />
-            <q-select
-              outlined
-              dense
-              v-model="harness"
-              label="Supervisor harness"
-              :options="available"
-            />
-            <q-input
-              outlined
-              dense
-              v-model="profile"
-              label="Supervisor profile"
-            />
-          </div>
+
+    <div v-if="source" class="supervisor">
+      <h2>Supervise {{ source.name }} · {{ source.id.slice(-8) }}</h2>
+      <p v-if="existing">
+        Supervisor on {{ existing.To }} · {{ existing.Status }}
+      </p>
+      <p v-else-if="!running">
+        The source session is no longer online and running.
+      </p>
+      <p v-else-if="!candidates.length">
+        Connect a different MCP-enabled client with a supported harness to run a
+        supervisor.
+      </p>
+      <template v-else>
+        <div class="assign">
+          <q-select
+            outlined
+            dense
+            v-model="destination"
+            label="Supervisor client"
+            :options="candidates"
+          />
+          <q-select
+            outlined
+            dense
+            v-model="harness"
+            label="Supervisor harness"
+            :options="available"
+          />
           <q-input
             outlined
             dense
-            label="Optional context for the supervisor"
-            v-model="notes"
-            maxlength="2048"
-            autogrow
+            v-model="profile"
+            label="Supervisor profile"
           />
-          <q-toggle
-            v-model="failuresOnly"
-            label="Only on failure or interruption"
-          />
-          <p>
-            Start one run on {{ destination }}
-            {{ failuresOnly ? 'after an abnormal stop' : 'after any stop' }}. It
-            receives the source name, session ID, outcome and these notes. No
-            transcript is shared. The selected profile can use tools and incur
-            provider charges.
-          </p>
-          <q-btn
-            color="primary"
-            no-caps
-            label="Schedule supervisor"
-            :disable="
-              busy ||
-              !connected ||
-              !candidates.includes(destination) ||
-              !available.includes(harness) ||
-              !profile
-            "
-            @click="supervise"
-          />
-        </template>
-        <q-btn flat no-caps label="Close setup" @click="source = null" />
-      </div>
-      <form
-        class="assign"
-        v-if="clients.length"
-        @submit.prevent="change('propose')"
-      >
-        <q-select
-          outlined
-          dense
-          label="Destination"
-          v-model="to"
-          :options="clients"
-        />
+        </div>
         <q-input
           outlined
           dense
-          label="Task description"
-          :error="oversized"
-          error-message="Limit the task to 4096 bytes."
-          hide-bottom-space
-          v-model="description"
+          label="Optional context for the supervisor"
+          v-model="notes"
+          maxlength="2048"
           autogrow
-          maxlength="4096"
         />
+        <q-toggle
+          v-model="failuresOnly"
+          label="Only on failure or interruption"
+        />
+        <p>
+          Start one run on {{ destination }}
+          {{ failuresOnly ? 'after an abnormal stop' : 'after any stop' }}. It
+          receives the source name, session ID, outcome and these notes. No
+          transcript is shared. The selected profile can use tools and incur
+          provider charges.
+        </p>
         <q-btn
-          type="submit"
-          no-caps
           color="primary"
-          label="Assign task"
+          no-caps
+          label="Schedule supervisor"
           :disable="
-            busy || !connected || !to || !description.trim() || oversized
+            busy ||
+            !connected ||
+            !candidates.includes(destination) ||
+            !available.includes(harness) ||
+            !profile
           "
+          @click="supervise"
         />
-      </form>
-      <p>
-        Approved tasks appear in the destination’s MCP inbox. Cancelling a task
-        does not stop running processes.
-      </p>
-      <div class="task-list">
-        <article v-for="task in tasks" :key="task.ID">
-          <b v-if="task.Supervisor"
-            >Supervisor · {{ task.Supervisor.Source }} /
-            {{ task.Supervisor.Session.slice(-8) }} → {{ task.To }} ·
-            {{ task.Supervisor.Tool }} / {{ task.Supervisor.Profile }}</b
-          >
-          <b v-else
-            >{{ task.From || 'Operator' }} → {{ task.To || 'Operator' }}</b
-          >
-          · {{ task.Status }} · {{ new Date(task.Updated).toLocaleString() }}
-          <p v-if="task.Supervisor && task.Status === 'watching'">
-            {{
-              task.Supervisor.FailuresOnly ? 'Abnormal stops only' : 'Any stop'
-            }}
-          </p>
-          <p>{{ task.Description }}</p>
-          <q-btn
-            v-if="task.Supervisor && task.Status === 'completed'"
-            flat
-            no-caps
-            label="Draft follow-up"
-            @click="followUp(task)"
+      </template>
+      <q-btn flat no-caps label="Close setup" @click="source = null" />
+    </div>
+    <form
+      class="assign"
+      v-if="clients.length"
+      @submit.prevent="change('propose')"
+    >
+      <q-select
+        outlined
+        dense
+        label="Destination"
+        v-model="to"
+        :options="clients"
+      />
+      <q-input
+        outlined
+        dense
+        label="Task description"
+        :error="oversized"
+        error-message="Limit the task to 4096 bytes."
+        hide-bottom-space
+        v-model="description"
+        autogrow
+        maxlength="4096"
+      />
+      <q-btn
+        type="submit"
+        no-caps
+        color="primary"
+        label="Assign task"
+        :disable="busy || !connected || !to || !description.trim() || oversized"
+      />
+    </form>
+    <p>
+      Approved tasks appear in the destination’s MCP inbox. Cancelling a task
+      does not stop running processes.
+    </p>
+    <div class="task-list">
+      <article v-for="task in tasks" :key="task.ID">
+        <b v-if="task.Supervisor"
+          >Supervisor · {{ task.Supervisor.Source }} /
+          {{ task.Supervisor.Session.slice(-8) }} → {{ task.To }} ·
+          {{ task.Supervisor.Tool }} / {{ task.Supervisor.Profile }}</b
+        >
+        <b v-else
+          >{{ task.From || 'Operator' }} → {{ task.To || 'Operator' }}</b
+        >
+        · {{ task.Status }} · {{ new Date(task.Updated).toLocaleString() }}
+        <p v-if="task.Supervisor && task.Status === 'watching'">
+          {{
+            task.Supervisor.FailuresOnly ? 'Abnormal stops only' : 'Any stop'
+          }}
+        </p>
+        <p>{{ task.Description }}</p>
+        <q-btn
+          v-if="task.Supervisor && task.Status === 'completed'"
+          flat
+          no-caps
+          label="Draft follow-up"
+          @click="followUp(task)"
+        />
+        <p v-if="task.Result"><b>Result</b> {{ task.Result }}</p>
+        <template v-if="task.Status === 'question'">
+          <q-input
+            outlined
+            dense
+            autogrow
+            maxlength="8192"
+            :label="'Reply to ' + task.From"
+            v-model="results[task.ID]"
           />
-          <p v-if="task.Result"><b>Result</b> {{ task.Result }}</p>
-          <template v-if="task.Status === 'question'">
-            <q-input
-              outlined
-              dense
-              autogrow
-              maxlength="8192"
-              :label="'Reply to ' + task.From"
-              v-model="results[task.ID]"
-            />
-            <q-btn
-              no-caps
-              color="primary"
-              label="Send reply"
-              :disable="busy || !connected || !results[task.ID]?.trim()"
-              @click="change('answer', task.ID)"
-            />
-            <q-btn
-              no-caps
-              flat
-              label="Decline"
-              :disable="busy || !connected"
-              @click="change('reject', task.ID)"
-            />
-          </template>
-          <template v-if="task.Status === 'pending'">
-            <q-btn
-              color="primary"
-              no-caps
-              :disable="busy || !connected"
-              label="Approve"
-              @click="change('approve', task.ID)"
-            />
-            <q-btn
-              flat
-              no-caps
-              :disable="busy || !connected"
-              label="Reject"
-              @click="change('reject', task.ID)"
-            />
-          </template>
           <q-btn
-            v-if="task.Status === 'ready'"
             no-caps
             color="primary"
-            label="Configure run"
-            :disable="
-              busy ||
-              !connected ||
-              !nodes[task.To]?.Online ||
-              !nodes[task.To]?.TaskTools?.length
-            "
-            @click="emit('inspect', task, true)"
+            label="Send reply"
+            :disable="busy || !connected || !results[task.ID]?.trim()"
+            @click="change('answer', task.ID)"
           />
           <q-btn
-            v-if="
-              task.SessionID &&
-              nodes[task.To]?.Sessions?.some((s) => s.ID === task.SessionID)
-            "
             no-caps
             flat
-            label="View session"
-            @click="emit('inspect', task, false)"
-          />
-          <template v-if="task.Status === 'review'">
-            <q-input
-              outlined
-              dense
-              autogrow
-              :label="
-                task.Supervisor
-                  ? 'Private review summary'
-                  : 'Summary to share with requester'
-              "
-              v-model="results[task.SessionID]"
-              maxlength="8192"
-            />
-            <q-btn
-              color="primary"
-              no-caps
-              :label="task.Supervisor ? 'Save review' : 'Publish result'"
-              :disable="busy || !connected || !results[task.SessionID]?.trim()"
-              @click="change('publish', task.ID, task.SessionID)"
-            />
-          </template>
-          <q-btn
-            v-if="
-              !task.Supervisor &&
-              ['failed', 'interrupted', 'review'].includes(task.Status)
-            "
-            flat
-            no-caps
-            label="Return to inbox"
+            label="Decline"
             :disable="busy || !connected"
-            @click="change('reopen', task.ID)"
+            @click="change('reject', task.ID)"
+          />
+        </template>
+        <template v-if="task.Status === 'pending'">
+          <q-btn
+            color="primary"
+            no-caps
+            :disable="busy || !connected"
+            label="Approve"
+            @click="change('approve', task.ID)"
           />
           <q-btn
-            v-if="
-              [
-                'watching',
-                'waiting',
-                'ready',
-                'claimed',
-                'review',
-                'failed',
-                'interrupted',
-              ].includes(task.Status)
-            "
             flat
             no-caps
             :disable="busy || !connected"
-            :label="task.Supervisor ? 'Cancel supervision' : 'Cancel task'"
-            @click="change('cancel', task.ID)"
+            label="Reject"
+            @click="change('reject', task.ID)"
           />
-        </article>
-      </div>
-    </template>
+        </template>
+        <q-btn
+          v-if="task.Status === 'ready'"
+          no-caps
+          color="primary"
+          label="Configure run"
+          :disable="
+            busy ||
+            !connected ||
+            !nodes[task.To]?.Online ||
+            !nodes[task.To]?.TaskTools?.length
+          "
+          @click="emit('inspect', task, true)"
+        />
+        <q-btn
+          v-if="
+            task.SessionID &&
+            nodes[task.To]?.Sessions?.some((s) => s.ID === task.SessionID)
+          "
+          no-caps
+          flat
+          label="View session"
+          @click="emit('inspect', task, false)"
+        />
+        <template v-if="task.Status === 'review'">
+          <q-input
+            outlined
+            dense
+            autogrow
+            :label="
+              task.Supervisor
+                ? 'Private review summary'
+                : 'Summary to share with requester'
+            "
+            v-model="results[task.SessionID]"
+            maxlength="8192"
+          />
+          <q-btn
+            color="primary"
+            no-caps
+            :label="task.Supervisor ? 'Save review' : 'Publish result'"
+            :disable="busy || !connected || !results[task.SessionID]?.trim()"
+            @click="change('publish', task.ID, task.SessionID)"
+          />
+        </template>
+        <q-btn
+          v-if="
+            !task.Supervisor &&
+            ['failed', 'interrupted', 'review'].includes(task.Status)
+          "
+          flat
+          no-caps
+          label="Return to inbox"
+          :disable="busy || !connected"
+          @click="change('reopen', task.ID)"
+        />
+        <q-btn
+          v-if="
+            [
+              'watching',
+              'waiting',
+              'ready',
+              'claimed',
+              'review',
+              'failed',
+              'interrupted',
+            ].includes(task.Status)
+          "
+          flat
+          no-caps
+          :disable="busy || !connected"
+          :label="task.Supervisor ? 'Cancel supervision' : 'Cancel task'"
+          @click="change('cancel', task.ID)"
+        />
+      </article>
+    </div>
   </section>
 </template>
 <style scoped>
