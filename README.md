@@ -296,7 +296,7 @@ The **Clients** page shows the client OS, architecture, logical CPU count, avail
 
 Choose a profile under a tool to prepare a session, then review its limits and press Start. Enter a new profile name to create it on launch. Names accept 1–48 letters (ASCII), digits, underscores or hyphens. Clients report up to 64 profile directory names per available tool in alphabetical order, refreshed about every 15 seconds and on launch. Profile discovery skips symlinks and never reads credentials. A listed profile does not imply an active login.
 
-Each session gets HOME, CODEX_HOME, CLAUDE_CONFIG_DIR and HERMES_HOME pointing at `~/.synaxis/profiles/<tool>/<profile>` on that client, with private XDG paths and a minimal environment. This separates file locations only. OS keychains, project configuration and filesystem permissions can still be shared. Verify each provider's login behavior before using real accounts. No credentials are imported from existing profiles. Login prompts and any secrets printed by a CLI are visible to the control plane.
+Each managed session gets HOME, CODEX_HOME, CLAUDE_CONFIG_DIR and HERMES_HOME pointing at `~/.synaxis/profiles/<tool>/<profile>` on that client, with private XDG paths and a minimal environment. This separates file locations only. OS keychains, project configuration and filesystem permissions can still be shared. Verify each provider's login behavior before using real accounts. No credentials are imported from existing profiles. Login prompts and any secrets printed by a CLI are visible to the control plane.
 
 In **Profiles → Profile defaults**, save an optional description, colour, preferred model, reasoning effort, CPU and memory limits. These values are shared with operators. Keep sensitive data out of the fields. Synaxis stores them in `.synaxis-profile.json` inside the isolated profile, so they follow renames and archive restores. **Prepare session** on the profile page loads the defaults. From **New session**, select **Apply profile defaults** to replace the corresponding form values before launch. Project assignments, automatic workflows and existing runs keep their own settings.
 
@@ -305,6 +305,51 @@ To permanently delete an archived profile on a supporting client, choose **Remov
 In **Profiles**, create an empty directory, rename an existing profile or archive and restore it. The client refuses to replace existing destinations or move profiles used by running Synaxis sessions. Close any separate CLI instances first. Moving a profile invalidates existing chat continuations. Scheduled work and historical records keep their original names. Update scheduled jobs before renaming a profile to prevent a new empty profile being created under its old name.
 
 An archive stays on the same machine under `.archived-NAME` with its contents intact. Launches and local setup using that name fail until restored. Archiving does not revoke provider access or remove files. Review any provider-specific paths after a rename.
+
+### Link existing accounts
+
+Use **Profiles → Link an existing profile**. Choose a client and harness, give the link an alias and enter the provider directory or choose **Use system default**. Run the generated command locally as the user running that client. The exact client name and server URL select which registration may use the link. For example, with a client called `desk` on the default loopback server, run these commands for a custom Claude directory and the default Codex directory.
+
+```sh
+synaxis -client desk -link claude work "$HOME/.claude-work"
+synaxis -client desk -link codex personal
+```
+
+The next inventory refresh shows **ext-work** for Claude Code and **ext-personal** for Codex. Use **Check sign-in** or **Prepare session**. New managed names cannot start with `ext-`. Existing managed directories with that prefix continue to work.
+
+A link grants operators and jobs using that profile access to run the provider with the local account. The provider can modify its settings, plugins and conversation files. Review the directory and trust the operators before linking. Use a managed profile for untrusted tasks. Synaxis validates the directory and records a private local reference. The profile inventory sends the alias and type. Paths or other sensitive information can still appear in terminal output. The CLI inherits the client user's real home and the selected provider variable (`CLAUDE_CONFIG_DIR`, `CODEX_HOME` or `HERMES_HOME`) in a minimal environment. Defaults are `~/.claude`, `~/.codex` and `~/.hermes`. Shell exports, keychain availability and login state can differ in a background service.
+
+To unlink, stop active sessions and cancel pending work using this alias, then run `synaxis -client desk -unlink claude work`. This removes the reference and leaves provider files alone. Avoid reusing an alias for another account while jobs or continuations reference it. Set `-server URL` on every command for a remote control plane.
+
+### Open provider conversations
+
+In **New session**, choose Codex or Claude Code, the original profile and the original project directory. Under **Conversation**, choose one of these options.
+
+- **Resume conversation** opens the provider's interactive picker. Supply a conversation UUID to resume directly. With **Structured chat**, supply both the UUID and your next prompt. Prior messages remain with the provider.
+- **Browse provider sessions** launches `codex agents` or `claude agents` in the terminal. Available sessions and actions depend on the installed CLI.
+- **Attach background session** runs `claude attach ID` on versions supporting Claude background sessions. Use the background ID, which can differ from a conversation UUID.
+
+Close other writers before resuming. The worker blocks simultaneous explicit opens of the same ID for the same tool and profile. It cannot detect all sessions opened independently, through a picker or through another alias. Synaxis monitors and limits the launched process group. A separately running background agent can continue after that terminal exits. An ordinary foreground terminal started outside Synaxis has no general attachment interface.
+
+### Share a local terminal
+
+Enable **Clients → Pair a client → Enable local run and attach**, or add `-local` when starting the client or installing its service. Only run one instance of that client. Programs running under the same OS account can access its private Unix socket. Anyone with dashboard session access can see terminal activity. Keep login prompts in a separate local terminal.
+
+```sh
+synaxis -client desk -server http://control-plane.local:8080 -local
+```
+
+In another terminal, open a project directory and run the following.
+
+```sh
+export SYNAXIS_CLIENT=desk
+export SYNAXIS_SERVER=http://control-plane.local:8080
+synaxis run -profile ext-work claude
+```
+
+Use **Ctrl+]** to detach. Run `synaxis attach SESSION_ID` with the Synaxis ID printed at startup to reconnect. The dashboard also shows the command under **Open in local terminal**. The worker retains up to 32 KiB of recent terminal output. Input goes to the same process from both interfaces. Stopping the worker terminates managed sessions.
+
+`synaxis run codex` and `synaxis run hermes` use the managed `default` profile unless you specify `-profile` or `SYNAXIS_PROFILE`. Provider modes are available through `-open resume`, `-open agents` and `-open attach` with `-conversation ID` where required. Local starts observe client capacity, maintenance and workspace restrictions. When spending thresholds require server admission, launch on the dashboard and attach locally. Interactive sessions use the existing history, watch and supervision controls. Structured runs and machine shells cannot be attached through this socket.
 
 ### Local profile setup
 

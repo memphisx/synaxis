@@ -37,6 +37,7 @@ type proc struct {
 	input chan string
 }
 type agent struct {
+	links           string
 	capacity        *launchPolicy
 	capacityPath    string
 	capacityError   bool
@@ -110,6 +111,9 @@ func (a *agent) gracefulStop(p *proc, reason string) {
 func (a *agent) apply(c Command) {
 	a.Lock()
 	defer a.Unlock()
+	a.applyLocked(c)
+}
+func (a *agent) applyLocked(c Command) {
 	if c.Action == "capacity" {
 		a.capacityError = !c.Capacity.valid() || a.capacityPath == "" || saveJSON(a.capacityPath, c.Capacity) != nil
 		if !a.capacityError {
@@ -157,6 +161,9 @@ func (a *agent) apply(c Command) {
 				p.kill()
 			}
 		}
+		return
+	}
+	if !c.validOpen() {
 		return
 	}
 	var parent *proc
@@ -257,7 +264,7 @@ func (a *agent) apply(c Command) {
 		p.Output = []byte("The selected checkout must be clean and at the published commit. Review its Git state before retrying.")
 		return
 	}
-	dir, err := ensureProfile(a.root, c.Tool, c.Profile)
+	env, err := a.launchEnv(c.Tool, c.Profile)
 	if err != nil {
 		p.Output = []byte(err.Error())
 		return
@@ -274,6 +281,18 @@ func (a *agent) apply(c Command) {
 			}()
 		}
 	}
+	if c.Conversation != "" {
+		thread = c.Conversation
+	}
+	if thread != "" {
+		for _, other := range a.jobs {
+			if other.Status == "running" && other.Tool == c.Tool && strings.EqualFold(other.Profile, c.Profile) && strings.EqualFold(other.thread, thread) {
+				p.Output = []byte("This conversation is already open on this client.")
+				return
+			}
+		}
+		p.thread = thread
+	}
 	args, err := clientArgs(c, thread, p.HermesStream, costDir)
 	if err != nil {
 		p.Output = []byte(err.Error())
@@ -284,7 +303,7 @@ func (a *agent) apply(c Command) {
 	}
 	cmd := exec.Command(binaries[c.Tool], args...)
 	cmd.Dir = c.WorkDir
-	cmd.Env = profileEnv(dir)
+	cmd.Env = env
 	var group *os.File
 	if c.Limits.Mode == "cgroup" {
 		var err error
@@ -531,15 +550,17 @@ func (a *agent) machineInfo() *machineInfo {
 		}
 		info.Profiles[tool] = names
 	}
+	a.addLinks(info)
 	return info
 }
 
-func worker(name, server, key string, shell bool) {
+func worker(name, server, key string, shell, local bool) {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		log.Fatal(err)
 	}
 	a := agent{dirty: make(chan struct{}, 1), root: filepath.Join(home, ".synaxis", "profiles")}
+	a.links = linkRoot(home, name, server)
 	a.capacityPath = filepath.Join(home, ".synaxis", "capacity-"+name+".json")
 	if err := a.loadCapacity(); err != nil {
 		log.Fatal(err)
@@ -618,9 +639,16 @@ func worker(name, server, key string, shell bool) {
 	if err := a.restore(); err != nil {
 		log.Fatal(err)
 	}
-	rep := Report{Node: Node{CanSetBudgets: true, CanReportIssues: true, ClientBuild: buildRevision, CanScheduleMaintenance: true, CanLimitProfiles: true, CanHandoff: a.gitMode != "", GitMode: a.gitMode, LaunchRoot: launchRoot, CanReview: true, Recovery: a.recovery != nil, CanTimeRuns: true, CanSetDefaults: true, CanEditProfiles: true, CanPurge: true, CanBrowse: a.workspaceRoot != "", HermesStream: a.hermes.stream, CanCheckProfile: true, CanAdjust: true, CanRunOnce: true, CanSetWorkDir: true, Name: name, Tools: a.tools, TaskTools: taskTools, LimitMode: a.mode}, Instance: rand.Text()}
+	rep := Report{Node: Node{LocalTerminal: local, CanOpenProvider: true, CanSetBudgets: true, CanReportIssues: true, ClientBuild: buildRevision, CanScheduleMaintenance: true, CanLimitProfiles: true, CanHandoff: a.gitMode != "", GitMode: a.gitMode, LaunchRoot: launchRoot, CanReview: true, Recovery: a.recovery != nil, CanTimeRuns: true, CanSetDefaults: true, CanEditProfiles: true, CanPurge: true, CanBrowse: a.workspaceRoot != "", HermesStream: a.hermes.stream, CanCheckProfile: true, CanAdjust: true, CanRunOnce: true, CanSetWorkDir: true, Name: name, Tools: a.tools, TaskTools: taskTools, LimitMode: a.mode}, Instance: rand.Text()}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
+	var closeBroker func()
+	if local {
+		closeBroker, err = a.broker(ctx, socketPath(home, name, server))
+		if err != nil {
+			log.Fatal("Local terminal unavailable: ", err)
+		}
+	}
 	go a.monitor(ctx)
 	go a.monitorHost(ctx, home, name, server)
 	url := strings.Replace(strings.TrimRight(server, "/"), "http", "ws", 1) + "/stream/" + name
@@ -638,6 +666,9 @@ func worker(name, server, key string, shell bool) {
 		case <-ctx.Done():
 		case <-time.After(delay):
 		}
+	}
+	if closeBroker != nil {
+		closeBroker()
 	}
 	a.Lock()
 	for _, p := range a.jobs {
@@ -761,6 +792,26 @@ func (a *agent) stream(ctx context.Context, url, key string, rep *Report) error 
 func taskArgs(c Command) ([]string, error)               { return runArgs(c, "") }
 func runArgs(c Command, thread string) ([]string, error) { return clientArgs(c, thread, false, "") }
 func clientArgs(c Command, thread string, stream bool, costDir string) ([]string, error) {
+	if !c.validOpen() {
+		return nil, fmt.Errorf("invalid conversation mode")
+	}
+	if c.Open != "" && c.OneShot == nil {
+		switch c.Open {
+		case "agents":
+			return []string{"agents"}, nil
+		case "attach":
+			return []string{"attach", c.Conversation}, nil
+		case "resume":
+			args := []string{"resume"}
+			if c.Tool == "Claude Code" {
+				args[0] = "--resume"
+			}
+			if c.Conversation != "" {
+				args = append(args, c.Conversation)
+			}
+			return args, nil
+		}
+	}
 	if thread != "" && (!validThread(c.Tool, thread) || c.OneShot == nil || c.TaskID != "" || (c.Tool != "Codex" && c.Tool != "Claude Code" && !(c.Tool == "Hermes" && stream))) {
 		return nil, fmt.Errorf("invalid continuation")
 	}

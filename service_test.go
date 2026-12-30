@@ -21,11 +21,12 @@ func TestClientService(t *testing.T) {
 	}
 	s.platform = "darwin"
 	s.shell = true
+	s.local = true
 	mac, err := s.render()
 	var plist struct {
 		XMLName xml.Name `xml:"plist"`
 	}
-	if err != nil || !strings.Contains(mac, "SYNAXIS_WORKSPACE_STRICT") || !strings.Contains(mac, "SYNAXIS_WORKSPACE_GIT") || xml.Unmarshal([]byte(mac), &plist) != nil || !strings.Contains(mac, "A &amp; B") || !strings.Contains(mac, "-shell") || strings.Contains(mac, "private-test-value") {
+	if err != nil || !strings.Contains(mac, "SYNAXIS_WORKSPACE_STRICT") || !strings.Contains(mac, "SYNAXIS_WORKSPACE_GIT") || xml.Unmarshal([]byte(mac), &plist) != nil || !strings.Contains(mac, "A &amp; B") || !strings.Contains(mac, "-local") || !strings.Contains(mac, "-shell") || strings.Contains(mac, "private-test-value") {
 		t.Fatal(mac, err)
 	}
 	for _, v := range []string{"https://operator:secret@host", "http://host/?key=abc", "file:///path", "localhost"} {

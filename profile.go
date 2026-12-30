@@ -23,7 +23,7 @@ func profileEnv(dir string) []string {
 // Run directly on the client so login prompts and status output never enter
 // the session stream, history or task pipeline.
 func profileCommand(root, action, tool, profile string) (*exec.Cmd, error) {
-	if !valid.MatchString(profile) {
+	if !valid.MatchString(profile) || linkName(root, tool, profile) {
 		return nil, fmt.Errorf("invalid profile name")
 	}
 	var args []string
@@ -81,9 +81,12 @@ func probeProfile(ctx context.Context, root, tool, profile string) string {
 	if err != nil {
 		return "unavailable"
 	}
+	return probeCommand(ctx, cmd)
+}
+func probeCommand(ctx context.Context, cmd *exec.Cmd) string {
 	probe := exec.CommandContext(ctx, cmd.Path, cmd.Args[1:]...)
 	probe.Dir, probe.Env = cmd.Dir, cmd.Env
-	err = probe.Run()
+	err := probe.Run()
 	if err == nil {
 		return "confirmed"
 	}
@@ -102,7 +105,21 @@ func (a *agent) checkProfile(c Command) {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		state := probeProfile(ctx, a.root, c.Tool, c.Profile)
+		state := "unavailable"
+		if linkName(a.root, c.Tool, c.Profile) {
+			if env, err := a.launchEnv(c.Tool, c.Profile); err == nil {
+				args := []string{"login", "status"}
+				if c.Tool == "Claude Code" {
+					args = []string{"auth", "status"}
+				}
+				cmd := exec.Command(binaries[c.Tool], args...)
+				cmd.Env = env
+				cmd.Dir = os.TempDir()
+				state = probeCommand(ctx, cmd)
+			}
+		} else {
+			state = probeProfile(ctx, a.root, c.Tool, c.Profile)
+		}
 		a.Lock()
 		a.check = &profileCheck{Tool: c.Tool, Profile: c.Profile, State: state, At: time.Now().UTC()}
 		a.Unlock()
@@ -129,7 +146,7 @@ func toolHome(root, tool string) (string, error) {
 }
 
 func ensureProfile(root, tool, name string) (string, error) {
-	if !valid.MatchString(name) {
+	if !valid.MatchString(name) || linkName(root, tool, name) {
 		return "", fmt.Errorf("invalid profile name")
 	}
 	dir, err := toolHome(root, tool)
@@ -151,6 +168,9 @@ func ensureProfile(root, tool, name string) (string, error) {
 
 // Called with the agent lock held. Destructive operations are restricted to archived profiles.
 func (a *agent) editProfile(c Command) string {
+	if linkName(a.root, c.Tool, c.Profile) || external(c.NewName) {
+		return "Manage linked profiles locally with -link or -unlink"
+	}
 	if !c.validProfileEdit() || !slices.Contains(a.tools, c.Tool) {
 		return "Invalid profile request"
 	}

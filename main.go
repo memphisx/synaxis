@@ -12,6 +12,13 @@ import (
 )
 
 func main() {
+	if len(os.Args) > 1 && (os.Args[1] == "run" || os.Args[1] == "attach") {
+		if err := localCommand(os.Args[1], os.Args[2:]); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
+	local := flag.Bool("local", false, "enable a private local terminal broker for synaxis run and attach")
 	if len(os.Args) > 1 && os.Args[1] == "-workspace-exec" {
 		if err := workspaceExec(os.Args[2:]); err != nil {
 			log.Fatal("Cannot start harness in selected workspace: ", err)
@@ -28,7 +35,19 @@ func main() {
 	service := flag.String("service", "", "manage the current user client service: print, install, status or uninstall")
 	hook := flag.Bool("permission-hook", false, "respond to a local provider permission request")
 	version := flag.Bool("version", false, "print Synaxis build revision and exit")
+	link := flag.Bool("link", false, "share an existing provider directory: TOOL ALIAS [ABSOLUTE_DIRECTORY]")
+	unlink := flag.Bool("unlink", false, "remove a profile reference: TOOL ALIAS")
 	flag.Parse()
+	if *link || *unlink {
+		home, err := os.UserHomeDir()
+		if err != nil || *link && *unlink || *name == "" {
+			log.Fatal("specify one link operation and -client NAME")
+		}
+		if err = configureLink(home, *name, *server, flag.Args(), *unlink); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	if *version {
 		printVersion()
 		return
@@ -41,7 +60,7 @@ func main() {
 		if *action != "" || *mcpName != "" || *importDir != "" || flag.NArg() != 0 {
 			log.Fatal("service mode cannot be combined with another operation")
 		}
-		if err := manageClient(*service, *name, *server, *shell); err != nil {
+		if err := manageLocalClient(*service, *name, *server, *shell, *local); err != nil {
 			log.Fatal(err)
 		}
 		return
@@ -92,7 +111,7 @@ func main() {
 		if !valid.MatchString(*name) || len(key) < 24 {
 			log.Fatal("invalid name or missing SYNAXIS_KEY (24+ characters)")
 		}
-		worker(*name, *server, key, *shell)
+		worker(*name, *server, key, *shell, *local)
 		return
 	}
 	serve(*listen)

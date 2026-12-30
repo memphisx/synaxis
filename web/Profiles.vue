@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { colors, profileDefaults } from './profileDefaults.js'
+import LinkProfile from './LinkProfile.vue'
 import ProfileActions from './ProfileActions.vue'
 import { Notify } from 'quasar'
 const props = defineProps({ api: Function, nodes: Object, connected: Boolean })
@@ -47,6 +48,9 @@ async function checkStatus() {
     waiting.value = false
   }
 }
+const linked = computed(
+  () => node.value?.Machine?.Links?.[tool.value]?.[profile.value],
+)
 const known = computed(() => names.value?.includes(profile.value))
 const valid = computed(() => /^[a-zA-Z0-9_-]{1,48}$/.test(profile.value))
 const args = computed(() =>
@@ -120,6 +124,11 @@ watch(tool, () => {
                 }"
                 >● </span
               >{{ name }}
+              {{
+                node?.Machine?.Links?.[tool]?.[name]
+                  ? '· ' + node.Machine.Links[tool][name]
+                  : ''
+              }}
             </button>
           </div>
           <template v-if="archives.length">
@@ -145,11 +154,23 @@ watch(tool, () => {
             :error="!valid"
             error-message="Enter a valid profile name."
           />
+          <LinkProfile
+            v-if="node?.CanOpenProvider && !linked"
+            :key="client + tool"
+            :client="client"
+            :tool="tool"
+            :profile="profile"
+          />
         </template>
       </section>
       <section v-if="tool && valid">
         <small>{{
-          archived ? 'ARCHIVED' : known ? 'EXISTING DIRECTORY' : 'PROFILE SETUP'
+          linked ||
+          (archived
+            ? 'ARCHIVED'
+            : known
+              ? 'EXISTING DIRECTORY'
+              : 'PROFILE SETUP')
         }}</small>
         <h2>{{ tool }} · {{ profile }}</h2>
         <p v-if="!connected || !node?.Online">
@@ -163,7 +184,7 @@ watch(tool, () => {
         <p v-else>Setup creates the directory on {{ client }} if needed.</p>
         <p v-if="defaults?.Description">{{ defaults.Description }}</p>
         <ProfileActions
-          v-if="connected && node?.Online && node.CanEditProfiles"
+          v-if="!linked && connected && node?.Online && node.CanEditProfiles"
           :key="JSON.stringify([client, tool, profile])"
           :api="api"
           :node="node"
@@ -225,22 +246,33 @@ watch(tool, () => {
               @click="$emit('open', client, s.ID)"
             />
           </div>
-          <hr />
-          <h2>
-            {{ tool === 'Hermes' ? 'Configure provider' : 'Sign in' }} on
-            {{ client }}
-          </h2>
-          <p>
-            Run this in a local terminal as the user running the client.
-            Complete any prompts there. Keep sign-in codes out of Synaxis chat
-            and terminal sessions.
-          </p>
-          <code>./synaxis -profile setup {{ args }} {{ profile }}</code>
-          <template v-if="tool !== 'Hermes'">
-            <p>Check sign-in status locally</p>
-            <code>./synaxis -profile status {{ args }} {{ profile }}</code>
-          </template>
-          <p>Directory names refresh automatically within about 15 seconds.</p>
+          <LinkProfile
+            v-if="linked"
+            :client="client"
+            :tool="tool"
+            :profile="profile"
+            :linked="linked"
+          />
+          <template v-else>
+            <hr />
+            <h2>
+              {{ tool === 'Hermes' ? 'Configure provider' : 'Sign in' }} on
+              {{ client }}
+            </h2>
+            <p>
+              Run this in a local terminal as the user running the client.
+              Complete any prompts there. Keep sign-in codes out of Synaxis chat
+              and terminal sessions.
+            </p>
+            <code>./synaxis -profile setup {{ args }} {{ profile }}</code>
+            <template v-if="tool !== 'Hermes'">
+              <p>Check sign-in status locally</p>
+              <code>./synaxis -profile status {{ args }} {{ profile }}</code>
+            </template>
+            <p>
+              Directory names refresh automatically within about 15 seconds.
+            </p></template
+          >
         </template>
       </section>
     </template>

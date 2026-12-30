@@ -7,7 +7,8 @@ require (
 	github.com/lib/pq v1.12.3
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/shirou/gopsutil/v4 v4.26.11
-	golang.org/x/sys v0.50.0
+	golang.org/x/sys v0.51.0
+	golang.org/x/term v0.49.0
 	golang.org/x/time v0.15.0
 )
 

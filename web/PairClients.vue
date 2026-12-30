@@ -2,6 +2,7 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { copyText } from './copy.js'
 const props = defineProps({ token: String, empty: Boolean })
+const local = ref(false)
 const install = ref(false)
 const name = ref('desk'),
   rows = ref([]),
@@ -13,6 +14,7 @@ const command = computed(() =>
   !occupied.value && /^[a-zA-Z0-9_-]{1,48}$/.test(name.value)
     ? 'synaxis ' +
       (install.value ? '-service install ' : '') +
+      (local.value ? '-local ' : '') +
       '-client ' +
       name.value +
       ' -server ' +
@@ -89,6 +91,11 @@ onUnmounted(() => {
         "
       />
       <q-toggle v-model="install" label="Start at login on macOS or Linux" />
+      <q-toggle v-model="local" label="Enable local run and attach" />
+      <p v-if="local">
+        Programs running as this user can start and interact with Synaxis
+        harness terminals.
+      </p>
       <p v-if="install">
         Run this as the user who owns the harness profiles. The installer waits
         for approval and starts the background service.

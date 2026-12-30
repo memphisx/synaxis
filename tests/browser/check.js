@@ -292,6 +292,12 @@ try {
     .waitFor()
   await nav('Sessions')
   await click('+ New session')
+  await click('ext-fixture')
+  await page
+    .getByRole('combobox', { name: 'Conversation', exact: true })
+    .click()
+  await page.getByRole('option', { name: 'Resume conversation' }).click()
+  await page.getByLabel('Conversation UUID (optional)').waitFor()
   await click('Start session')
   await click('Split view')
   await page.getByLabel('Monitor session').click()
@@ -316,6 +322,21 @@ try {
   )
   await page.setViewportSize({ width: 1440, height: 1000 })
   await nav('Profiles')
+  await page.getByText('Link an existing profile').click()
+  await page
+    .getByLabel('Absolute provider directory')
+    .fill('/tmp/example folder')
+  await page.getByText(/-link codex work '\/tmp\/example folder'/).waitFor()
+  await page
+    .getByRole('button', { name: /ext-fixture · System default/ })
+    .click()
+  await page.getByText('Unlink this profile').click()
+  await page.getByText(/-unlink codex fixture/).waitFor()
+  assert.equal(
+    await page.getByRole('button', { name: 'Archive profile' }).count(),
+    0,
+  )
+  await page.getByLabel('Profile name', { exact: true }).fill('default')
   await click('Check sign-in')
   await page.getByText(/CLI confirmed sign-in/).waitFor()
   assert.equal(await page.getByText('private status output').count(), 0)

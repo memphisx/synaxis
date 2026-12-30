@@ -5,7 +5,6 @@ package main
 import (
 	"bytes"
 	"encoding/json"
-	"regexp"
 	"strings"
 )
 
@@ -46,8 +45,6 @@ func (r *usageReader) read(tool string, data []byte, eof bool) {
 		data = rest
 	}
 }
-
-var threadID = regexp.MustCompile(`^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$`)
 
 func (r *usageReader) event(tool string) {
 	var event struct {

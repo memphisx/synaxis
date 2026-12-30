@@ -136,6 +136,7 @@ func (d profileDefaults) valid(tool string) bool {
 }
 
 type machineInfo struct {
+	Links    map[string]map[string]string          `json:",omitempty"`
 	Defaults map[string]map[string]profileDefaults `json:",omitempty"`
 	Archived map[string][]string                   `json:",omitempty"`
 	OS, Arch string
@@ -249,6 +250,8 @@ func (l *launchPolicy) blockedAt(now time.Time) bool {
 }
 
 type Node struct {
+	LocalTerminal          bool   `json:",omitempty"`
+	CanOpenProvider        bool   `json:",omitempty"`
 	CanSetBudgets          bool   `json:",omitempty"`
 	CanReportIssues        bool   `json:",omitempty"`
 	ClientBuild            string `json:",omitempty"`
@@ -322,7 +325,29 @@ func (c Command) validProfileEdit() bool {
 	return false
 }
 
+var threadID = regexp.MustCompile(`^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$`)
+
+func (c Command) validOpen() bool {
+	if c.Open == "" {
+		return c.Conversation == ""
+	}
+	if c.Tool != "Claude Code" && c.Tool != "Codex" || c.Parent != "" || c.TaskID != "" {
+		return false
+	}
+	switch c.Open {
+	case "resume":
+		return (c.Conversation == "" && c.OneShot == nil) || threadID.MatchString(c.Conversation)
+	case "agents":
+		return c.Conversation == "" && c.OneShot == nil
+	case "attach":
+		return c.Tool == "Claude Code" && c.OneShot == nil && valid.MatchString(c.Conversation) && !strings.HasPrefix(c.Conversation, "-")
+	}
+	return false
+}
+
 type Command struct {
+	Open                                   string           `json:",omitempty"`
+	Conversation                           string           `json:",omitempty"`
 	RetryStage                             bool             `json:",omitempty"`
 	ConfirmProfile                         string           `json:",omitempty"`
 	Capacity                               *launchPolicy    `json:",omitempty"`
@@ -689,6 +714,10 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 			w.WriteHeader(http.StatusNoContent)
 			return
 		case "start":
+			if !c.validOpen() || c.Open != "" && !p.CanOpenProvider {
+				http.Error(w, "Unsupported conversation mode or invalid session identifier", 400)
+				return
+			}
 			if c.BaseCommit != "" && !commitID.MatchString(c.BaseCommit) {
 				w.WriteHeader(400)
 				return

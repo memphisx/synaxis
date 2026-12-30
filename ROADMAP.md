@@ -56,6 +56,10 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [ ] Validate live provider hooks, add Codex and Hermes permission integrations where supported, provider questions and scoped policies. Preserve interactive fallback.
 
 ### Profiles and workspaces
+- [x] Link existing or default provider directories with a client-local grant.
+- [x] Open Codex and Claude native pickers, resume by UUID, and attach supported Claude background sessions.
+- [x] Launch, detach and reattach interactive sessions from a local terminal while the dashboard remains connected.
+- [ ] Validate provider session browsers and background attachment against live accounts on macOS and Linux.
 - [x] Create, rename, archive and restore client-local profiles.
 - [x] Client-local profile descriptions, colours, model and effort preferences and resource defaults for manual launches.
 - [x] Permanent removal of archived profiles with typed confirmation.

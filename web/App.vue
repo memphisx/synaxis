@@ -245,6 +245,43 @@ const canRunOnce = computed(
     node.value.TaskTools?.includes(tool.value) &&
     tool.value !== 'Shell',
 )
+const openMode = ref(''),
+  providerID = ref('')
+const canOpen = computed(
+  () =>
+    node.value?.CanOpenProvider &&
+    !runTask.value &&
+    ['Codex', 'Claude Code'].includes(tool.value),
+)
+const openOptions = computed(() => [
+  { label: 'New conversation', value: '' },
+  { label: 'Resume conversation', value: 'resume' },
+  ...(!oneShot.value
+    ? [
+        { label: 'Browse provider sessions', value: 'agents' },
+        ...(tool.value === 'Claude Code'
+          ? [{ label: 'Attach background session', value: 'attach' }]
+          : []),
+      ]
+    : []),
+])
+const validOpen = computed(() => {
+  if (!openMode.value) return true
+  if (!canOpen.value) return false
+  if (openMode.value === 'attach')
+    return /^[a-zA-Z0-9_][a-zA-Z0-9_-]{0,47}$/.test(providerID.value)
+  return (
+    (!providerID.value && !oneShot.value) ||
+    /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(providerID.value)
+  )
+})
+watch([name, tool, profile, runTask, oneShot], () => {
+  openMode.value = ''
+})
+watch(openMode, () => {
+  providerID.value = ''
+})
+const origin = location.origin
 const retryStage = ref(false)
 const eligibleRetry = computed(
   () =>
@@ -280,14 +317,15 @@ const options = computed(() =>
 )
 const validRun = computed(
   () =>
-    !oneShot.value ||
-    (canRunOnce.value &&
-      options.value.efforts.includes(effort.value) &&
-      (!model.value ||
-        /^[a-zA-Z0-9][a-zA-Z0-9._:/+-]{0,127}$/.test(model.value)) &&
-      (runTask.value ||
-        (prompt.value.trim() &&
-          new TextEncoder().encode(prompt.value).length <= 4096))),
+    validOpen.value &&
+    (!oneShot.value ||
+      (canRunOnce.value &&
+        options.value.efforts.includes(effort.value) &&
+        (!model.value ||
+          /^[a-zA-Z0-9][a-zA-Z0-9._:/+-]{0,127}$/.test(model.value)) &&
+        (runTask.value ||
+          (prompt.value.trim() &&
+            new TextEncoder().encode(prompt.value).length <= 4096)))),
 )
 function recoverText(text) {
   if (starting.value || runTask.value || !oneShot.value) return
@@ -675,6 +713,9 @@ function send(Action, Input = '', Adjustment) {
       Action === 'start' && timeoutMinutes.value
         ? Number(timeoutMinutes.value)
         : undefined,
+    Open: (Action === 'start' && openMode.value) || undefined,
+    Conversation:
+      (Action === 'start' && openMode.value && providerID.value) || undefined,
     WorkDir: Action === 'start' ? workDir.value : undefined,
     RetryStage: Action === 'start' && eligibleRetry.value && retryStage.value,
     TaskID: Action === 'start' ? runTask.value?.ID : undefined,
@@ -736,6 +777,8 @@ function send(Action, Input = '', Adjustment) {
         view.value = 'Chat'
         resetRun()
       }
+      if (command.Open && !command.OneShot) view.value = 'Terminal'
+      openMode.value = ''
       navigate('Sessions')
       watchNext.value = false
     }
@@ -1229,6 +1272,53 @@ watch(
                     : 'Structured chat'
               "
             />
+            <p v-if="node.Machine?.Links?.[tool]?.[profile]">
+              {{ node.Machine.Links[tool][profile] }} · Uses your existing
+              {{ tool }} account.
+            </p>
+            <template v-if="canOpen">
+              <q-select
+                dense
+                outlined
+                v-model="openMode"
+                label="Conversation"
+                emit-value
+                map-options
+                :options="openOptions"
+              />
+              <q-input
+                v-if="openMode === 'resume' || openMode === 'attach'"
+                dense
+                outlined
+                v-model.trim="providerID"
+                :label="
+                  openMode === 'attach'
+                    ? 'Claude background ID'
+                    : oneShot
+                      ? 'Conversation UUID'
+                      : 'Conversation UUID (optional)'
+                "
+                :error="!validOpen"
+                :error-message="
+                  openMode === 'attach'
+                    ? 'Enter the background session ID.'
+                    : 'Enter a provider conversation UUID.'
+                "
+              />
+              <p v-if="openMode === 'resume'">
+                Use the original workspace. Close other writers first.
+                {{
+                  oneShot || providerID
+                    ? 'The provider loads its saved context.'
+                    : 'Leave the ID blank to choose a conversation in the terminal.'
+                }}
+              </p>
+              <p v-if="openMode === 'agents' || openMode === 'attach'">
+                Requires a CLI with {{ openMode }} support. Controls and
+                monitoring apply to the connected terminal. Background agents
+                may continue after disconnect.
+              </p>
+            </template>
             <template v-if="eligibleRetry">
               <q-toggle
                 v-model="retryStage"
@@ -1753,6 +1843,23 @@ watch(
             <span>{{ label }}</span
             ><b>{{ value }}</b>
           </div>
+          <details
+            v-if="
+              node?.LocalTerminal &&
+              job.Status === 'running' &&
+              !job.OneShot &&
+              job.Tool !== 'Shell'
+            "
+          >
+            <summary>Open in local terminal</summary>
+            <code
+              >synaxis attach -client {{ name }} -server {{ origin }}
+              {{ job.ID }}</code
+            >
+            <p>
+              Run on {{ name }} with the paired server URL. Ctrl+] detaches.
+            </p>
+          </details>
           <p v-if="job?.WorkDir" style="overflow-wrap: anywhere">
             Workspace · {{ job.WorkDir }}
           </p>

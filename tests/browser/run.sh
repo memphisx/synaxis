@@ -24,6 +24,7 @@ cat >"$tmp/codex" <<'FAKE'
 #!/bin/sh
 if [ "$1" = --version ]; then echo 'Codex 1.2.3';exit 0;fi
 if [ "$1" = login ] && [ "$2" = status ];then echo 'private status output';exit 0;fi
+if [ "$1" = resume ] && [ "$#" -eq 1 ] && [ "$CODEX_HOME" -ef "$HOME/.codex" ];then echo 'Picker ready';read -r line;exit 0;fi
 if [ "$#" -eq 0 ];then echo 'Ready';read -r line;exit 0;fi
 test -f .git || exit 2
 case "$PWD" in
@@ -135,6 +136,8 @@ export SYNAXIS_FIXTURE_ATLAS="$tmp/start-atlas"
 (
  while [[ ! -e "$SYNAXIS_FIXTURE_ATLAS" ]];do sleep .2;done
  export SYNAXIS_WORKSPACE_GIT=worktree SYNAXIS_WORKSPACE_STRICT=1 SYNAXIS_WORKSPACE_ROOT="$tmp/work" HOME="$tmp" PATH="$tmp:/bin:/usr/bin:$gitpath" SYNAXIS_KEY=test-only-client-123456789
+ mkdir -p "$HOME/.codex"
+ "$tmp/native" -client Atlas -server "http://127.0.0.1:$worker_port" -link codex fixture
  exec "$tmp/native" -client Atlas -server "http://127.0.0.1:$worker_port"
 ) &
 client=$!

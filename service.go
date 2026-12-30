@@ -19,6 +19,7 @@ const agentLabel = "org.synaxis.client"
 const serviceMarker = "Managed by Synaxis client"
 
 type clientService struct {
+	local                                              bool
 	platform, home, exe, name, server, workspace, path string
 	shell                                              bool
 }
@@ -60,6 +61,9 @@ func (s clientService) render() (string, error) {
 		}
 	}
 	args := []string{s.exe, "-client", s.name, "-server", s.server}
+	if s.local {
+		args = append(args, "-local")
+	}
 	if s.shell {
 		args = append(args, "-shell")
 	}
@@ -223,6 +227,9 @@ func (s clientService) manage(action string) error {
 }
 
 func manageClient(action, name, server string, shell bool) error {
+	return manageLocalClient(action, name, server, shell, false)
+}
+func manageLocalClient(action, name, server string, shell, local bool) error {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return err
@@ -237,7 +244,7 @@ func manageClient(action, name, server string, shell bool) error {
 			dirs = append(dirs, path)
 		}
 	}
-	s := clientService{platform: runtime.GOOS, home: home, exe: exe, name: name, server: server, shell: shell, workspace: os.Getenv("SYNAXIS_WORKSPACE_ROOT"), path: strings.Join(dirs, ":")}
+	s := clientService{local: local, platform: runtime.GOOS, home: home, exe: exe, name: name, server: server, shell: shell, workspace: os.Getenv("SYNAXIS_WORKSPACE_ROOT"), path: strings.Join(dirs, ":")}
 	if action == "install" {
 		if _, err := s.render(); err != nil {
 			return err
