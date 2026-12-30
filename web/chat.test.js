@@ -38,3 +38,18 @@ test('chat export respects search and includes tool details only for matched mes
   )
   assert.deepEqual(filterChat(rows, 'You'), [rows[0]])
 })
+
+import { forkDraft } from './chat.js'
+test('fork includes retained prompts and answers only up to the selected reply', () => {
+  const rows = [
+    { mine: true, text: 'start' },
+    { label: 'CLI output', text: 'secret' },
+    { label: 'Codex', detail: true, text: 'trace' },
+    { label: 'Codex', text: 'reply' },
+    { mine: true, text: 'later' },
+  ]
+  const draft = forkDraft(rows, rows[3], 'Codex')
+  assert.match(draft, /start[\s\S]*reply/)
+  assert.doesNotMatch(draft, /secret|trace|later/)
+  assert.equal(forkDraft(rows, rows[2], 'Codex'), '')
+})

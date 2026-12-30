@@ -383,6 +383,14 @@ try {
   await click('Send')
   await page.getByText('Second reply', { exact: true }).waitFor()
   await page.getByText('First reply', { exact: true }).waitFor()
+  await page.getByRole('button', { name: 'Fork here' }).first().click()
+  const context = await page.getByLabel('Fork context').inputValue()
+  assert.match(context, /First reply/)
+  assert.doesNotMatch(context, /Second reply/)
+  await page
+    .locator('.q-dialog')
+    .getByRole('button', { name: 'Cancel' })
+    .click()
   await page.getByRole('button', { name: 'Edit as new' }).last().click()
   assert.equal(
     await page.getByLabel('Prompt', { exact: true }).inputValue(),

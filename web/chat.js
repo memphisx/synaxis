@@ -37,3 +37,17 @@ export function chatExport(messages, tool) {
       .join('\n\n') + '\n'
   )
 }
+
+// Include only retained conversation text through the selected reply.
+export function forkDraft(messages, reply, tool) {
+  const end = messages.indexOf(reply)
+  if (end < 0 || reply.detail || reply.label !== tool) return ''
+  const rows = messages
+    .slice(0, end + 1)
+    .filter((m) => !m.detail && (m.mine || m.label === tool))
+  return (
+    'Previous conversation for reference:\n\n' +
+    chatExport(rows, tool) +
+    '\nNext request: '
+  )
+}

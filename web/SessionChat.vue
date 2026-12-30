@@ -6,7 +6,7 @@ import PromptFile from './PromptFile.vue'
 import { computed, ref, watch, defineAsyncComponent } from 'vue'
 import { exportFile, Notify } from 'quasar'
 import { copyText } from './copy.js'
-import { chatMessages, filterChat, chatExport } from './chat.js'
+import { chatMessages, filterChat, chatExport, forkDraft } from './chat.js'
 import { runEvents } from './runEvents.js'
 const MessageText = defineAsyncComponent(() => import('./MessageText.vue'))
 const props = defineProps({
@@ -56,6 +56,13 @@ const messages = computed(() => {
     })
   return chatMessages(props.turns, props.output)
 })
+const fork = ref('')
+const editingFork = ref(false)
+const forkBytes = computed(() => new TextEncoder().encode(fork.value).length)
+function selectReply(message) {
+  fork.value = forkDraft(messages.value, message, props.tool)
+  editingFork.value = true
+}
 const query = ref('')
 const editor = ref()
 const visible = computed(() => filterChat(messages.value, query.value))
@@ -223,10 +230,52 @@ function enter(event) {
               label="Edit as new"
               @click="emit('restart', message.text)"
             />
+            <q-btn
+              v-if="
+                oneShot && finished && message.label === tool && !query.trim()
+              "
+              dense
+              flat
+              no-caps
+              size="sm"
+              label="Fork here"
+              @click="selectReply(message)"
+            />
           </div>
         </template>
       </article>
     </div>
+    <q-dialog v-model="editingFork" @hide="fork = ''">
+      <q-card style="width: 620px; max-width: 96vw">
+        <q-card-section>
+          <h3>Fork conversation</h3>
+          <p>
+            Review retained prompts and replies through this answer. Remove
+            sensitive text and add your next request. The new session starts
+            with this text only and shares the original working directory.
+          </p>
+          <q-input
+            outlined
+            type="textarea"
+            label="Fork context"
+            v-model="fork"
+            :hint="forkBytes + ' / 4096 bytes'"
+            :error="forkBytes > 4096"
+            error-message="Shorten the draft to 4096 bytes."
+          />
+        </q-card-section>
+        <q-card-actions align="right">
+          <q-btn flat no-caps label="Cancel" @click="editingFork = false" />
+          <q-btn
+            no-caps
+            color="primary"
+            label="Prepare new session"
+            :disable="!fork.trim() || forkBytes > 4096"
+            @click="emit('restart', fork)"
+          />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
     <PromptFile
       v-if="oneShot && canContinue"
       v-model="draft"
