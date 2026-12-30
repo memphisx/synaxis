@@ -239,6 +239,9 @@ func (a *accounts) routes(next http.Handler, internal string) http.Handler {
 				if token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok {
 					role, username := a.identity(r.Context(), token)
 					if role == "" {
+						role = a.serviceRole(r.Context(), token)
+					}
+					if role == "" {
 						w.WriteHeader(401)
 						return
 					}

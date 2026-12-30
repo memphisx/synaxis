@@ -795,6 +795,18 @@ try {
     .getByRole('heading', { name: 'Sign in' })
     .waitFor({ timeout: 18000 })
   await viewerPage.close()
+  await page.getByText('Issue a read-only API key').click()
+  await page.getByLabel('Key name', { exact: true }).fill('reporting')
+  await click('Issue API key')
+  await page
+    .getByText('Save this key now. It will not be shown again.')
+    .waitFor()
+  await click('Hide key')
+  await click('Remove reporting')
+  await click('Confirm key revocation')
+  await page
+    .getByRole('button', { name: 'Remove reporting' })
+    .waitFor({ state: 'hidden' })
   const historyURL = 'http://127.0.0.1:29319/history'
   // Supply a deterministic price for each of the three linked CLI runs.
   await page.route(historyURL, async (route) => {

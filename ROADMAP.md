@@ -158,5 +158,6 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [ ] Setup wizard, settings, registration, rotation, retention, backups, migrations, restore drills, audit logs, health and diagnostics.
 - [x] First-run operator account, password sign-in and shared expiring sessions across replicas.
 - [x] Named owner, viewer and reviewer access, scoped approvals and revocation across replicas.
-- [ ] MFA, scoped API keys and optional OIDC.
+- [x] Revocable read-only API keys with time limits and separate history and board scopes.
+- [ ] MFA and optional OIDC.
 - [ ] Isolated deployment pilot, failover and rollback drills, database HA, load and endurance checks. Record evidence in the release checklist above.

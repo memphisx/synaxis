@@ -150,3 +150,43 @@ func checkScopedAccounts(t *testing.T, handlers []http.Handler, owner string) {
 		call("/tasks", `{"Action":"list"}`, 401)
 	}
 }
+
+func TestScopedServiceKeys(t *testing.T) {
+	a := newAccounts(nil, t.TempDir(), "")
+	h := a.routes(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(204) }), strings.Repeat("i", 32))
+	var auth struct{ Token string }
+	if json.Unmarshal(accountRequest(h, "/auth/setup", "", exampleAccount).Body.Bytes(), &auth) != nil {
+		t.Fatal("setup")
+	}
+	for _, scope := range []string{"board", "history"} {
+		var keys []memberView
+		res := accountRequest(h, "/auth/members", auth.Token, `{"Action":"issue","Username":"reports","Role":"`+scope+`","Days":1}`)
+		if res.Code != 200 || json.Unmarshal(res.Body.Bytes(), &keys) != nil || len(keys) != 1 || keys[0].Key == "" {
+			t.Fatal("key setup")
+		}
+		key := keys[0].Key
+		if raw, err := os.ReadFile(a.path); err != nil || strings.Contains(string(raw), key) {
+			t.Fatal("key persisted")
+		}
+		if a.role(t.Context(), key) != "" || a.serviceRole(t.Context(), key) != scope {
+			t.Fatal("key scope")
+		}
+		r := httptest.NewRequest("GET", "/history", nil)
+		r.Header.Set("Authorization", "Bearer "+key)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if (w.Code == 204) != (scope == "history") {
+			t.Fatal(w.Code)
+		}
+		if (accountRequest(h, "/tasks", key, `{"Action":"list"}`).Code == 204) != (scope == "board") {
+			t.Fatal("list")
+		}
+		if accountRequest(h, "/tasks", key, `{"Action":"approve","ID":"test"}`).Code != 403 {
+			t.Fatal("unexpected approval")
+		}
+		accountRequest(h, "/auth/members", auth.Token, `{"Action":"remove","ID":"`+keys[0].ID+`"}`)
+		if a.serviceRole(t.Context(), key) != "" {
+			t.Fatal("revocation")
+		}
+	}
+}

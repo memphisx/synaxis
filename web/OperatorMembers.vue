@@ -2,6 +2,10 @@
 import { ref, onMounted, computed } from 'vue'
 import { Notify } from 'quasar'
 const props = defineProps({ token: String })
+const keyName = ref(''),
+  days = ref('7'),
+  scope = ref('history'),
+  issued = ref('')
 const people = ref([]),
   busy = ref(false),
   problem = ref(''),
@@ -36,9 +40,22 @@ async function load(body) {
           : 'Account update unavailable. Check your connection and access.'
       return
     }
-    people.value = await response.json()
+    const rows = await response.json()
+    issued.value = rows.find((r) => r.Key)?.Key || ''
+    people.value = rows.map(({ ID, Username, Role, Expires }) => ({
+      ID,
+      Username,
+      Role,
+      Expires,
+    }))
     if (body) {
-      Notify.create(body.Action === 'add' ? 'Account added' : 'Account removed')
+      Notify.create(
+        body.Action === 'issue'
+          ? 'API key created'
+          : body.Action === 'add'
+            ? 'Account added'
+            : 'Access removed',
+      )
       password.value = name.value = deleting.value = ''
     }
   } catch {
@@ -65,13 +82,20 @@ onMounted(() => load())
     >
       <strong>{{ person.Username }}</strong
       ><span>{{ person.Role }}</span>
+      <span v-if="person.Expires"
+        >API key · expires {{ new Date(person.Expires).toLocaleString() }}</span
+      >
       <template v-if="deleting === person.ID">
         <q-btn flat no-caps label="Keep account" @click="deleting = ''" />
         <q-btn
           flat
           no-caps
           color="negative"
-          label="Confirm account removal"
+          :label="
+            person.Expires
+              ? 'Confirm key revocation'
+              : 'Confirm account removal'
+          "
           :disable="busy"
           @click="load({ Action: 'remove', ID: person.ID })"
         />
@@ -84,6 +108,67 @@ onMounted(() => load())
         :label="'Remove ' + person.Username"
         @click="deleting = person.ID"
       />
+    </div>
+    <details>
+      <summary>Issue a read-only API key</summary>
+      <p>
+        History includes paths, labels and usage. Board access includes private
+        project notes, tasks and results. Neither grants live terminal access.
+        Use HTTPS and store the key privately.
+      </p>
+      <q-input
+        v-model="keyName"
+        dense
+        outlined
+        label="Key name"
+        maxlength="48"
+      />
+      <q-select
+        dense
+        outlined
+        label="Read scope"
+        v-model="scope"
+        :options="['history', 'board']"
+      />
+      <q-input
+        dense
+        outlined
+        label="Expires in days"
+        hint="1 to 90"
+        v-model="days"
+        inputmode="numeric"
+      />
+      <q-btn
+        no-caps
+        color="primary"
+        label="Issue API key"
+        :disable="
+          busy ||
+          !!issued ||
+          !/^[A-Za-z0-9_-]{1,48}$/.test(keyName) ||
+          !/^[1-9][0-9]?$/.test(days) ||
+          Number(days) > 90
+        "
+        @click="
+          load({
+            Action: 'issue',
+            Username: keyName,
+            Role: scope,
+            Days: Number(days),
+          })
+        "
+      />
+    </details>
+    <div v-if="issued">
+      <p>Save this key now. It will not be shown again.</p>
+      <q-input
+        outlined
+        dense
+        readonly
+        label="Issued API key"
+        :model-value="issued"
+      />
+      <q-btn flat no-caps label="Hide key" @click="issued = ''" />
     </div>
     <details>
       <summary>Add a dashboard account</summary>
