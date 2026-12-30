@@ -1,4 +1,5 @@
 <script setup>
+import { placement } from './placement.js'
 import { providerIssue } from './providerIssue.js'
 import { onUnmounted } from 'vue'
 import { snapshots } from './transcripts.js'
@@ -778,6 +779,29 @@ async function submitChat() {
     state.pending = false
   }
 }
+const suggested = computed(() => {
+  if (
+    !connected.value ||
+    runTask.value ||
+    starting.value ||
+    prompt.value ||
+    workDir.value ||
+    oneShot.value ||
+    timeoutMinutes.value ||
+    cpuLimit.value ||
+    memoryLimit.value
+  )
+    return
+  return placement(nodes.value, node.value, tool.value, profile.value)
+})
+function chooseSuggested() {
+  const next = suggested.value
+  if (!next || next.name === name.value) return
+  const n = nodes.value[next.name]
+  name.value = n.Name
+  id.value = ''
+  watchNext.value = preferences.pushover && !!n.Pushover
+}
 function choose(n) {
   resetRun()
   runTask.value = null
@@ -1080,6 +1104,19 @@ watch(
             :options="Object.keys(nodes)"
             :disable="!!runTask"
             @update:model-value="choose(nodes[$event])"
+          />
+          <q-btn
+            v-if="suggested && suggested.name !== name"
+            flat
+            no-caps
+            :label="
+              'Use ' +
+              suggested.name +
+              ' · ' +
+              suggested.free +
+              ' free slots in this group'
+            "
+            @click="chooseSuggested"
           />
           <p v-if="!node">Waiting for a client to connect…</p>
           <template v-else>
