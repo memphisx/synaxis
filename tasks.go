@@ -42,6 +42,9 @@ type scheduledRun struct {
 	TimeoutMinutes  int
 }
 type task struct {
+	SeriesID      string            `json:",omitempty"`
+	Occurrence    int               `json:",omitempty"`
+	TotalRuns     int               `json:",omitempty"`
 	Schedule      *scheduledRun     `json:",omitempty"`
 	Messages      []taskMessage     `json:",omitempty"`
 	Previous      []previousAttempt `json:",omitempty"`
@@ -60,6 +63,8 @@ type task struct {
 	Created, Updated                          time.Time
 }
 type taskRequest struct {
+	Runs                                                     int           `json:",omitempty"`
+	IntervalMinutes                                          int           `json:",omitempty"`
 	Version                                                  int           `json:",omitempty"`
 	Schedule                                                 *scheduledRun `json:",omitempty"`
 	Roles                                                    []string      `json:",omitempty"`
@@ -227,7 +232,7 @@ func (b *board) handle(w http.ResponseWriter, r *http.Request, actor, key string
 		return
 	}
 	var updated task
-	if q.Action == "schedule" {
+	if q.Action == "schedule" || q.Action == "schedule-series" {
 		if actor != "" {
 			w.WriteHeader(403)
 			return
@@ -237,9 +242,27 @@ func (b *board) handle(w http.ResponseWriter, r *http.Request, actor, key string
 			http.Error(w, "Invalid task or scheduled time", 400)
 			return
 		}
-		s.At = s.At.UTC()
-		updated = task{ID: rand.Text(), To: q.To, Status: "waiting", Description: q.Description, Schedule: s, Created: now, Updated: now}
-		if err := b.insert(updated); err != nil {
+		if (q.Action == "schedule-series") != (q.Runs > 1) || q.Runs < 0 || q.Runs > 31 || (q.Runs <= 1 && q.IntervalMinutes != 0) || (q.Runs > 1 && (q.IntervalMinutes < 60 || q.IntervalMinutes > 10080 || s.MaxDelayMinutes == 0 || s.MaxDelayMinutes >= q.IntervalMinutes)) {
+			http.Error(w, "Invalid repeat interval, count or dispatch window", 400)
+			return
+		}
+		batch := make([]task, max(1, q.Runs))
+		series := ""
+		if q.Runs > 1 {
+			series = rand.Text()
+		}
+		for i := range batch {
+			spec := *s
+			spec.At = s.At.UTC().Add(time.Duration(i*q.IntervalMinutes) * time.Minute)
+			batch[i] = task{ID: rand.Text(), To: q.To, Status: "waiting", Description: q.Description, Schedule: &spec, Created: now, Updated: now}
+			if series != "" {
+				batch[i].SeriesID = series
+				batch[i].Occurrence = i + 1
+				batch[i].TotalRuns = q.Runs
+			}
+		}
+		updated = batch[0]
+		if err := b.insertMany(batch); err != nil {
 			http.Error(w, err.Error(), 409)
 			return
 		}
@@ -331,6 +354,13 @@ func (b *board) handle(w http.ResponseWriter, r *http.Request, actor, key string
 			t.RunDir = ""
 			t.BaseCommit = ""
 			t.Handoff = nil
+		case actor == "" && q.Action == "cancel-series" && t.SeriesID != "" && t.Status == "waiting":
+			for j := range rows {
+				if rows[j].SeriesID == t.SeriesID && rows[j].Status == "waiting" {
+					rows[j].Status = "cancelled"
+					rows[j].Updated = now
+				}
+			}
 		case actor == "" && q.Action == "cancel" && slices.Contains([]string{"watching", "waiting", "ready", "claimed", "failed", "interrupted", "review"}, t.Status):
 			t.Status = "cancelled"
 		case q.Action == "message" && t.Supervisor == nil && t.Status == "claimed" && (actor == "" || actor == t.From || actor == t.To):

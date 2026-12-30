@@ -8,6 +8,9 @@ const tools = computed(
 const tool = ref(tools.value[0])
 const profile = ref('default')
 const at = ref('')
+const runs = ref('1')
+const interval = ref(1440)
+const repeating = computed(() => Number(runs.value) > 1)
 const priority = ref(0)
 const delay = ref('')
 const minutes = ref('')
@@ -15,6 +18,9 @@ const invalid = ref(false)
 const date = computed(() => new Date(at.value))
 const valid = computed(
   () =>
+    /^([1-9]|[12][0-9]|3[01])$/.test(runs.value) &&
+    (!repeating.value ||
+      (Number(delay.value) > 0 && Number(delay.value) < interval.value)) &&
     tools.value.includes(tool.value) &&
     /^[a-zA-Z0-9_-]{1,48}$/.test(profile.value) &&
     Number.isFinite(date.value.getTime()) &&
@@ -31,14 +37,19 @@ function schedule() {
     invalid.value = true
     return
   }
-  emit('schedule', {
-    Priority: priority.value,
-    MaxDelayMinutes: Number(delay.value),
-    At: date.value.toISOString(),
-    Tool: tool.value,
-    Profile: profile.value,
-    TimeoutMinutes: Number(minutes.value),
-  })
+  emit(
+    'schedule',
+    {
+      Priority: priority.value,
+      MaxDelayMinutes: Number(delay.value),
+      At: date.value.toISOString(),
+      Tool: tool.value,
+      Profile: profile.value,
+      TimeoutMinutes: Number(minutes.value),
+    },
+    Number(runs.value),
+    repeating.value ? interval.value : 0,
+  )
 }
 </script>
 <template>
@@ -100,12 +111,44 @@ function schedule() {
         hint="Blank waits indefinitely · 1 to 10080"
         v-model="delay"
       />
+      <q-input
+        v-model="runs"
+        inputmode="numeric"
+        maxlength="2"
+        label="Total runs"
+        hint="1 to 31, including the first"
+        dense
+        outlined
+      />
+      <q-select
+        v-if="repeating"
+        v-model="interval"
+        label="Repeat every"
+        dense
+        outlined
+        emit-value
+        map-options
+        :options="[
+          { label: 'Hour', value: 60 },
+          { label: '24 hours', value: 1440 },
+          { label: '7 days', value: 10080 },
+        ]"
+      />
+      <p v-if="repeating">
+        Set a maximum delay shorter than the repeat interval. Runs use fixed
+        elapsed time across clock changes and can overlap. Last start time is
+        {{
+          new Date(
+            date.getTime() + (Number(runs) - 1) * interval * 60000,
+          ).toLocaleString()
+        }}.
+      </p>
       <p>
-        Authorize one run in the client's launch directory. The operator board
-        stores the task description. Leave out credentials. If the client is
-        offline or full, work waits for capacity, even when the dashboard is
-        closed. Runs past the maximum delay are skipped. Provider charges may
-        apply.
+        Authorize {{ repeating ? runs + ' runs' : 'one run' }} in the client's
+        launch directory. The operator board stores the task description. Leave
+        out credentials. If the client is offline or full, work waits for
+        capacity, even when the dashboard is closed. Runs past the maximum delay
+        are skipped. Provider charges may apply.
       </p>
       <p v-if="valid">
         {{ node.Name }} · {{ tool }} / {{ profile }} ·
@@ -119,7 +162,7 @@ function schedule() {
       <q-btn
         no-caps
         color="primary"
-        label="Schedule run"
+        :label="repeating ? 'Schedule ' + runs + ' runs' : 'Schedule run'"
         :loading="busy"
         :disable="disabled || !valid"
         @click="schedule"

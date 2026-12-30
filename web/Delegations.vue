@@ -48,19 +48,21 @@ const tasks = ref([]),
   error = ref(''),
   busy = ref(false)
 const scheduling = ref(false)
-async function scheduleRun(Schedule) {
+async function scheduleRun(Schedule, Runs, IntervalMinutes) {
   if (busy.value || !scheduling.value) return
   busy.value = true
   try {
     await request({
-      Action: 'schedule',
+      Action: Runs > 1 ? 'schedule-series' : 'schedule',
+      Runs,
+      IntervalMinutes,
       Schedule,
       To: to.value,
       Description: description.value,
     })
     description.value = ''
     scheduling.value = false
-    Notify.create('Run scheduled')
+    Notify.create(Runs > 1 ? Runs + ' runs scheduled' : 'Run scheduled')
   } catch (e) {
     Notify.create(e.message)
   } finally {
@@ -855,11 +857,7 @@ async function change(Action, ID, SessionID) {
         autogrow
         maxlength="4096"
       />
-      <q-toggle
-        label="Schedule a one-time run"
-        v-model="scheduling"
-        :disable="busy"
-      />
+      <q-toggle label="Schedule runs" v-model="scheduling" :disable="busy" />
       <ScheduleRun
         v-if="scheduling"
         :key="to"
@@ -966,7 +964,9 @@ async function change(Action, ID, SessionID) {
             >
           </p>
           <p v-if="task.Schedule">
-            Scheduled · {{ new Date(task.Schedule.At).toLocaleString() }} ·
+            <span v-if="task.SeriesID"
+              >Run {{ task.Occurrence }} of {{ task.TotalRuns }} · </span
+            >Scheduled · {{ new Date(task.Schedule.At).toLocaleString() }} ·
             {{ task.Schedule.Tool }} / {{ task.Schedule.Profile }}
             <span v-if="task.Schedule.Priority">
               · {{ task.Schedule.Priority > 0 ? 'High' : 'Low' }} priority</span
@@ -1251,6 +1251,14 @@ async function change(Action, ID, SessionID) {
                     : 'Cancel task'
               "
               @click="change('cancel', task.ID)"
+            />
+            <q-btn
+              v-if="task.SeriesID && task.Status === 'waiting'"
+              flat
+              no-caps
+              :disable="busy || !connected"
+              label="Cancel remaining runs"
+              @click="change('cancel-series', task.ID)"
             />
           </template>
         </template>

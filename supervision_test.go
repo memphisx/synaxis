@@ -247,6 +247,26 @@ func TestScheduleLaunch(t *testing.T) {
 	post("", req, 200)
 	post("", taskRequest{Action: "cancel", ID: b.tasks[0].ID}, 200)
 	advance(0)
+	req.Action = "schedule-series"
+	req.Runs = 3
+	req.IntervalMinutes = 60
+	spec.MaxDelayMinutes = 60
+	post("", req, 400)
+	spec.MaxDelayMinutes = 59
+	post("", req, 200)
+	b, _ = openBoard(dir, keys)
+	if b.tasks[2].Occurrence != 3 || b.tasks[2].SeriesID == "" || !b.tasks[2].Schedule.At.Equal(when.Add(2*time.Hour)) {
+		t.Fatal("series persistence")
+	}
+	advance(1)
+	cancel := taskRequest{Action: "cancel-series", ID: b.tasks[1].ID}
+	post("lab", cancel, 409)
+	post("", cancel, 200)
+	if b.tasks[0].Status != "dispatched" || b.tasks[1].Status != "cancelled" || b.tasks[2].Status != "cancelled" {
+		t.Fatal("series cancellation")
+	}
+	p.Seen = when.Add(2 * time.Hour)
+	advance(0)
 }
 
 func TestSchedulePriorityAndExpiry(t *testing.T) {
