@@ -9,6 +9,7 @@ import { projectSpend, budgetAlerts } from './projectSpend.js'
 import ProjectSpend from './ProjectSpend.vue'
 import Projects from './Projects.vue'
 import WorkflowOperations from './WorkflowOperations.vue'
+import ScheduleRun from './ScheduleRun.vue'
 import Factory from './Factory.vue'
 import WorkspaceGit from './WorkspaceGit.vue'
 import { inboxItems } from './inbox.js'
@@ -42,6 +43,27 @@ const tasks = ref([]),
   description = ref(''),
   error = ref(''),
   busy = ref(false)
+const scheduling = ref(false)
+async function scheduleRun(Schedule) {
+  if (busy.value || !scheduling.value) return
+  busy.value = true
+  try {
+    await request({
+      Action: 'schedule',
+      Schedule,
+      To: to.value,
+      Description: description.value,
+    })
+    description.value = ''
+    scheduling.value = false
+    Notify.create('Run scheduled')
+  } catch (e) {
+    Notify.create(e.message)
+  } finally {
+    await refresh()
+    busy.value = false
+  }
+}
 const oversized = computed(
   () => new TextEncoder().encode(description.value).length > 4096,
 )
@@ -684,7 +706,10 @@ async function change(Action, ID, SessionID) {
       />
     </div>
     <template v-if="supervision && !source">
-      <p>Schedule a one-time review on another client when a session stops.</p>
+      <p>
+        Schedule a review on another client when a session stops or needs
+        attention.
+      </p>
       <q-select
         v-if="runningSources.length"
         dense
@@ -805,7 +830,7 @@ async function change(Action, ID, SessionID) {
     <form
       class="assign"
       v-if="page === 'Delegations' && clients.length"
-      @submit.prevent="change('propose')"
+      @submit.prevent="!scheduling && change('propose')"
     >
       <q-select
         outlined
@@ -825,7 +850,21 @@ async function change(Action, ID, SessionID) {
         autogrow
         maxlength="4096"
       />
+      <q-toggle
+        label="Schedule a one-time run"
+        v-model="scheduling"
+        :disable="busy"
+      />
+      <ScheduleRun
+        v-if="scheduling"
+        :key="to"
+        :node="nodes[to]"
+        :busy="busy"
+        :disabled="!connected || !to || !description.trim() || oversized"
+        @schedule="scheduleRun"
+      />
       <q-btn
+        v-else
         type="submit"
         no-caps
         color="primary"
@@ -833,7 +872,7 @@ async function change(Action, ID, SessionID) {
         :disable="busy || !connected || !to || !description.trim() || oversized"
       />
     </form>
-    <p v-if="page === 'Delegations'">
+    <p v-if="page === 'Delegations' && !scheduling">
       Approved tasks appear in the destination’s MCP inbox. Cancelling a task
       does not stop running processes.
     </p>
@@ -919,6 +958,13 @@ async function change(Action, ID, SessionID) {
             <span v-if="task.Supervisor.OnPermission"> · Tool requests</span>
             <span v-if="task.Supervisor.TimeoutMinutes">
               · {{ task.Supervisor.TimeoutMinutes }} min limit</span
+            >
+          </p>
+          <p v-if="task.Schedule">
+            Scheduled · {{ new Date(task.Schedule.At).toLocaleString() }} ·
+            {{ task.Schedule.Tool }} / {{ task.Schedule.Profile }}
+            <span v-if="task.Schedule.TimeoutMinutes">
+              · {{ task.Schedule.TimeoutMinutes }} min limit</span
             >
           </p>
           <p v-if="task.Assignment">
@@ -1112,7 +1158,7 @@ async function change(Action, ID, SessionID) {
                 dense
                 autogrow
                 :label="
-                  task.Supervisor
+                  task.Supervisor || task.Schedule
                     ? 'Private review summary'
                     : 'Summary to share with requester'
                 "
@@ -1142,7 +1188,11 @@ async function change(Action, ID, SessionID) {
               <q-btn
                 color="primary"
                 no-caps
-                :label="task.Supervisor ? 'Save review' : 'Publish result'"
+                :label="
+                  task.Supervisor || task.Schedule
+                    ? 'Save review'
+                    : 'Publish result'
+                "
                 :disable="
                   busy || !connected || !results[task.SessionID]?.trim()
                 "
@@ -1152,6 +1202,7 @@ async function change(Action, ID, SessionID) {
             <q-btn
               v-if="
                 !task.Supervisor &&
+                !task.Schedule &&
                 ['failed', 'interrupted', 'review'].includes(task.Status)
               "
               flat
@@ -1175,7 +1226,13 @@ async function change(Action, ID, SessionID) {
               flat
               no-caps
               :disable="busy || !connected"
-              :label="task.Supervisor ? 'Cancel supervision' : 'Cancel task'"
+              :label="
+                task.Supervisor
+                  ? 'Cancel supervision'
+                  : task.Schedule
+                    ? 'Cancel scheduled run'
+                    : 'Cancel task'
+              "
               @click="change('cancel', task.ID)"
             />
           </template>

@@ -1,0 +1,114 @@
+<script setup>
+import { computed, ref } from 'vue'
+const props = defineProps({ node: Object, busy: Boolean, disabled: Boolean })
+const emit = defineEmits(['schedule'])
+const tools = computed(
+  () => props.node?.TaskTools?.filter((tool) => tool !== 'Shell') || [],
+)
+const tool = ref(tools.value[0])
+const profile = ref('default')
+const at = ref('')
+const minutes = ref('')
+const invalid = ref(false)
+const date = computed(() => new Date(at.value))
+const valid = computed(
+  () =>
+    tools.value.includes(tool.value) &&
+    /^[a-zA-Z0-9_-]{1,48}$/.test(profile.value) &&
+    Number.isFinite(date.value.getTime()) &&
+    (!minutes.value ||
+      (props.node.CanTimeRuns &&
+        /^[1-9][0-9]*$/.test(minutes.value) &&
+        Number(minutes.value) <= 10080)),
+)
+function schedule() {
+  if (!valid.value || props.disabled || props.busy) return
+  if (date.value.getTime() <= Date.now()) {
+    invalid.value = true
+    return
+  }
+  emit('schedule', {
+    At: date.value.toISOString(),
+    Tool: tool.value,
+    Profile: profile.value,
+    TimeoutMinutes: Number(minutes.value),
+  })
+}
+</script>
+<template>
+  <div class="schedule">
+    <p v-if="!tools.length">Select a destination with a task harness.</p>
+    <template v-else>
+      <q-input
+        outlined
+        dense
+        stack-label
+        label="Local start time"
+        type="datetime-local"
+        v-model="at"
+        @update:model-value="invalid = false"
+        :error="invalid"
+        error-message="Choose a future time."
+      />
+      <q-select
+        outlined
+        dense
+        label="Scheduled harness"
+        :options="tools"
+        v-model="tool"
+      />
+      <q-input
+        outlined
+        dense
+        label="Scheduled profile"
+        v-model="profile"
+        maxlength="48"
+      />
+      <q-input
+        v-if="node.CanTimeRuns"
+        outlined
+        dense
+        label="Runtime limit (minutes)"
+        hint="Optional · 1 to 10080"
+        inputmode="numeric"
+        v-model="minutes"
+      />
+      <p>
+        Authorize one run in the client's launch directory. The operator board
+        stores the task description. Leave out credentials. If the client is
+        offline or full, work starts when capacity returns, even if the
+        dashboard is closed. Provider charges may apply.
+      </p>
+      <p v-if="valid">
+        {{ node.Name }} · {{ tool }} / {{ profile }} ·
+        {{
+          date.toLocaleString(undefined, {
+            dateStyle: 'medium',
+            timeStyle: 'long',
+          })
+        }}
+      </p>
+      <q-btn
+        no-caps
+        color="primary"
+        label="Schedule run"
+        :loading="busy"
+        :disable="disabled || !valid"
+        @click="schedule"
+      />
+    </template>
+  </div>
+</template>
+<style scoped>
+.schedule {
+  grid-column: 1/-1;
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+}
+.schedule p,
+.schedule button {
+  grid-column: 1/-1;
+  margin: 0;
+}
+</style>

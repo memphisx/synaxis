@@ -402,6 +402,14 @@ try {
   await nav('Delegations')
   await page.getByLabel('Destination', { exact: true }).click()
   await page.getByRole('option', { name: 'Atlas', exact: true }).click()
+  await page.getByLabel('Task description').fill('Scheduled fixture')
+  await page.getByText('Schedule a one-time run').click()
+  await page.getByLabel('Local start time').fill('2099-01-02T12:00')
+  await click('Schedule run')
+  await click('Cancel scheduled run')
+  await page
+    .getByRole('button', { name: 'Cancel scheduled run' })
+    .waitFor({ state: 'hidden' })
   await page.getByLabel('Task description').fill('Check the release notes')
   const assigned = page.waitForResponse(
     (r) =>

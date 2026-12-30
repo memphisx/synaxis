@@ -184,3 +184,61 @@ func TestRunningAttentionReview(t *testing.T) {
 		}
 	}
 }
+
+func TestScheduleLaunch(t *testing.T) {
+	dir := t.TempDir()
+	admin, key := strings.Repeat("a", 24), strings.Repeat("b", 24)
+	keys := map[string]string{"lab": key}
+	b, _ := openBoard(dir, keys)
+	post := func(actor string, request taskRequest, want int) string {
+		t.Helper()
+		body, _ := json.Marshal(request)
+		r := httptest.NewRequest("POST", "/tasks", bytes.NewReader(body))
+		token := admin
+		if actor != "" {
+			token = key
+		}
+		r.Header.Set("Authorization", "Bearer "+token)
+		w := httptest.NewRecorder()
+		b.handle(w, r, actor, token)
+		if w.Code != want {
+			t.Fatalf("%s: %d", request.Action, w.Code)
+		}
+		return w.Body.String()
+	}
+	when := time.Now().UTC().Add(time.Hour)
+	spec := &scheduledRun{At: when, Tool: "Codex", Profile: "work", TimeoutMinutes: 20}
+	req := taskRequest{Action: "schedule", To: "lab", Schedule: spec, Description: "scheduled review"}
+	post("lab", req, 403)
+	spec.At = when.Add(-2 * time.Hour)
+	post("", req, 400)
+	spec.At = when
+	post("", req, 200)
+	if strings.Contains(post("lab", taskRequest{Action: "list"}, 200), req.Description) {
+		t.Fatal("disclosed to MCP")
+	}
+	b, _ = openBoard(dir, keys)
+	p := &peer{Node: Node{Seen: when.Add(-time.Second), CanTimeRuns: true, Tools: []string{"Codex"}, TaskTools: []string{"Codex"}}}
+	advance := func(want int) []Command {
+		t.Helper()
+		commands, err := b.advance("lab", p, nil)
+		if err != nil || len(commands) != want {
+			t.Fatalf("got %v %v", commands, err)
+		}
+		return commands
+	}
+	advance(0)
+	p.Seen = when
+	p.Capacity = &launchPolicy{Limit: 1, Drain: true}
+	advance(0)
+	p.Capacity.Drain = false
+	launch := advance(1)[0]
+	if launch.Input != req.Description || launch.TimeoutMinutes != 20 || launch.Profile != "work" || launch.TaskID != b.tasks[0].ID {
+		t.Fatal(launch)
+	}
+	b, _ = openBoard(dir, keys)
+	advance(0)
+	post("", req, 200)
+	post("", taskRequest{Action: "cancel", ID: b.tasks[0].ID}, 200)
+	advance(0)
+}

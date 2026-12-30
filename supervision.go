@@ -100,11 +100,12 @@ func (b *board) advance(name string, p *peer, history []record) ([]Command, erro
 	var launches []Command
 	for i, t := range b.tasks {
 		w := t.Supervisor
-		if w == nil {
+		schedule := t.Schedule
+		if w == nil && schedule == nil {
 			continue
 		}
 		switch {
-		case t.Status == "watching" && w.Source == name:
+		case w != nil && t.Status == "watching" && w.Source == name:
 			outcome := supervisionOutcome(p.Sessions, w.Session)
 			if outcome == "running" {
 				outcome = w.attention(p, history)
@@ -121,12 +122,22 @@ func (b *board) advance(name string, p *peer, history []record) ([]Command, erro
 				t.Description += "\nOperator context: " + w.Notes
 			}
 		case t.Status == "waiting" && t.To == name:
-			if (w.TimeoutMinutes > 0 && !p.CanTimeRuns) || b.keys[name] == "" || !p.supportsTask(w.Tool) || len(p.queue)+len(launches) >= 64 || p.slots() <= len(launches) {
+			var tool, profile string
+			var timeout int
+			if schedule != nil {
+				if p.Seen.Before(schedule.At) {
+					continue
+				}
+				tool, profile, timeout = schedule.Tool, schedule.Profile, schedule.TimeoutMinutes
+			} else {
+				tool, profile, timeout = w.Tool, w.Profile, w.TimeoutMinutes
+			}
+			if (timeout > 0 && !p.CanTimeRuns) || b.keys[name] == "" || !p.supportsTask(tool) || len(p.queue)+len(launches) >= 64 || p.slots() <= len(launches) {
 				continue
 			}
 			t.Status = "dispatched"
 			t.SessionID = rand.Text()
-			launches = append(launches, Command{Action: "start", Node: name, Tool: w.Tool, Profile: w.Profile, TimeoutMinutes: w.TimeoutMinutes, TaskID: t.ID, ID: t.SessionID, Input: t.Description})
+			launches = append(launches, Command{Action: "start", Node: name, Tool: tool, Profile: profile, TimeoutMinutes: timeout, TaskID: t.ID, ID: t.SessionID, Input: t.Description})
 		default:
 			continue
 		}

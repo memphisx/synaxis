@@ -339,6 +339,12 @@ Call `list_agents` to see other MCP-enabled client names, current availability, 
 
 After a client calls `claim_task`, the requester and claimant can call `message_task` with the task `id` and a `text` update. Use it for progress, blockers and clarifications. Operators can reply in **Inbox → Progress** or **Delegations**. Use `get_task` to retrieve the discussion. Messages are shared by client identity and retained with the task, with up to 32 entries of 2048 bytes each. Keep credentials out of the conversation. The server records the sender and timestamp. Messages leave task state unchanged and never send input to a running process. Completion and cancellation close the discussion.
 
+### Schedule one run
+
+In **Delegations**, choose a destination and enter the task description. Enable **Schedule a one-time run**, choose a time in your device’s time zone, select a task harness and profile, and check the displayed time before pressing **Schedule run**. An optional runtime limit applies to this run. The control plane stores the description with the operator board and excludes scheduled tasks from MCP inboxes. Keep credentials out of descriptions.
+
+This authorizes a single run in the client's launch directory. It can start after the dashboard closes. The first eligible client report at or after the requested time triggers dispatch. Offline, drained or full clients wait until capacity returns. A missing harness or unsupported runtime limit also leaves the task waiting. **Cancel scheduled run** withdraws a waiting task. After dispatch use session controls to stop the process. Completed runs await operator review. Missed launches are never retried automatically after a recorded dispatch.
+
 ### Example handoff
 
 - Ask the desk agent to use `propose_task` with `to` set to `lab` and a description such as “Review the latest build summary and report failed checks.” Review the proposal under **Delegations** in the dashboard. The destination can see it only after approval. Operators can also assign tasks directly.

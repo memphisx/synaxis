@@ -34,7 +34,13 @@ type taskMessage struct {
 	At   time.Time
 }
 
+type scheduledRun struct {
+	At             time.Time
+	Tool, Profile  string
+	TimeoutMinutes int
+}
 type task struct {
+	Schedule      *scheduledRun     `json:",omitempty"`
 	Messages      []taskMessage     `json:",omitempty"`
 	Previous      []previousAttempt `json:",omitempty"`
 	OlderAttempts int               `json:",omitempty"`
@@ -52,11 +58,12 @@ type task struct {
 	Created, Updated                          time.Time
 }
 type taskRequest struct {
-	Roles                                                    []string     `json:",omitempty"`
-	Project                                                  *project     `json:",omitempty"`
-	ProjectID                                                string       `json:",omitempty"`
-	Choices                                                  []string     `json:",omitempty"`
-	Stages                                                   []stageInput `json:",omitempty"`
+	Schedule                                                 *scheduledRun `json:",omitempty"`
+	Roles                                                    []string      `json:",omitempty"`
+	Project                                                  *project      `json:",omitempty"`
+	ProjectID                                                string        `json:",omitempty"`
+	Choices                                                  []string      `json:",omitempty"`
+	Stages                                                   []stageInput  `json:",omitempty"`
 	Action, ID, To, Description, Result, Revision, SessionID string
 }
 type taskList struct {
@@ -144,7 +151,7 @@ func (b *board) handle(w http.ResponseWriter, r *http.Request, actor, key string
 		}
 		sort.Strings(out.Clients)
 		for _, t := range b.tasks {
-			if actor == "" || (t.Supervisor == nil && (actor == t.From || (actor == t.To && t.Status != "blocked" && t.Status != "pending" && t.Status != "rejected"))) {
+			if actor == "" || (t.Schedule == nil && t.Supervisor == nil && (actor == t.From || (actor == t.To && t.Status != "blocked" && t.Status != "pending" && t.Status != "rejected"))) {
 				if actor != "" {
 					t.Assignment = nil
 					t.Previous = nil
@@ -204,6 +211,25 @@ func (b *board) handle(w http.ResponseWriter, r *http.Request, actor, key string
 		return
 	}
 	var updated task
+	if q.Action == "schedule" {
+		if actor != "" {
+			w.WriteHeader(403)
+			return
+		}
+		s := q.Schedule
+		if s == nil || !s.At.After(now) || b.keys[q.To] == "" || !validInstruction(q.Description) || binaries[s.Tool] == "" || s.Tool == "Shell" || !valid.MatchString(s.Profile) || s.TimeoutMinutes < 0 || s.TimeoutMinutes > maxRunMinutes {
+			http.Error(w, "Invalid task or scheduled time", 400)
+			return
+		}
+		s.At = s.At.UTC()
+		updated = task{ID: rand.Text(), To: q.To, Status: "waiting", Description: q.Description, Schedule: s, Created: now, Updated: now}
+		if err := b.insert(updated); err != nil {
+			http.Error(w, err.Error(), 409)
+			return
+		}
+		json.NewEncoder(w).Encode(updated)
+		return
+	}
 	if q.Action == "propose" || q.Action == "ask" {
 		if !validInstruction(q.Description) {
 			w.WriteHeader(400)
@@ -270,7 +296,7 @@ func (b *board) handle(w http.ResponseWriter, r *http.Request, actor, key string
 		case actor == "" && q.Action == "publish" && q.SessionID == t.SessionID && t.Status == "review" && strings.TrimSpace(q.Result) != "" && len(q.Result) <= 8192:
 			t.Result = q.Result
 			t.Status = "completed"
-		case actor == "" && q.Action == "reopen" && t.Supervisor == nil && slices.Contains([]string{"failed", "interrupted", "review"}, t.Status):
+		case actor == "" && q.Action == "reopen" && t.Schedule == nil && t.Supervisor == nil && slices.Contains([]string{"failed", "interrupted", "review"}, t.Status):
 			if t.Workflow != nil {
 				if t.SessionID == "" || t.SessionID != q.SessionID {
 					w.WriteHeader(http.StatusConflict)

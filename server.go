@@ -469,12 +469,12 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 		if b != nil {
 			launches, err := b.advance(name, p, h.rows[name])
 			if err != nil {
-				log.Printf("supervision for %s: %v", name, err)
+				log.Printf("scheduled work for %s: %v", name, err)
 			}
 			for _, launch := range launches {
 				if err := enqueue(p, launch); err != nil {
 					p.taskRetry = true
-					log.Printf("queue supervisor: %v", err)
+					log.Printf("queue scheduled work: %v", err)
 				}
 			}
 		}
