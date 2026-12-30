@@ -100,7 +100,21 @@ The **Clients** page shows the client OS, architecture, logical CPU count, avail
 
 Choose a profile under a tool to prepare a session, then review its limits and press Start. Enter a new profile name to create it on launch. Names accept 1–48 letters (ASCII), digits, underscores or hyphens. Clients report up to 64 profile directory names per available tool in alphabetical order, refreshed about every 15 seconds and on launch. Profile discovery skips symlinks and never reads credentials. A listed profile does not imply an active login.
 
-Each session gets HOME, CODEX_HOME, CLAUDE_CONFIG_DIR and HERMES_HOME pointing at `~/.synaxis/profiles/<tool>/<profile>` on that client, with private XDG paths and a minimal environment. Authenticate inside the session. This separates file locations only. OS keychains, project configuration and filesystem permissions can still be shared. Verify each provider's login behavior before using real accounts. No credentials are imported from existing profiles. Login prompts and any secrets printed by a CLI are visible to the control plane.
+Each session gets HOME, CODEX_HOME, CLAUDE_CONFIG_DIR and HERMES_HOME pointing at `~/.synaxis/profiles/<tool>/<profile>` on that client, with private XDG paths and a minimal environment. This separates file locations only. OS keychains, project configuration and filesystem permissions can still be shared. Verify each provider's login behavior before using real accounts. No credentials are imported from existing profiles. Login prompts and any secrets printed by a CLI are visible to the control plane.
+
+### Local profile setup
+
+Open **Profiles**, select a client and harness, then choose or enter a profile name. Run the displayed command directly in a local terminal on the client machine, as the user who runs the client. Use the updated full Synaxis binary. The control-plane image does not include the helper.
+
+```sh
+./synaxis -profile setup Codex work
+./synaxis -profile status Codex work
+./synaxis -profile setup 'Claude Code' review
+./synaxis -profile status 'Claude Code' review
+./synaxis -profile setup Hermes personal
+```
+
+Setup runs the harness login or Hermes provider selector with the same profile environment used by sessions. Local status is available for Codex and Claude Code. The helper sends no prompts, codes or status output to Synaxis. Avoid entering secrets in streamed terminals or chat. **Prepare session** fills in the launch controls for review.
 
 ## Streaming and upgrades
 

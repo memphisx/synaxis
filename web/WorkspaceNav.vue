@@ -4,6 +4,7 @@ export const links = [
   ['Clients', 'monitor', '#1789ba'],
   ['Sessions', 'terminal', '#627988'],
   ['Delegations', 'sharing', '#009e9f'],
+  ['Profiles', 'security', '#4981bb'],
   ['History', 'clock', '#5583be'],
 ]
 </script>
@@ -50,7 +51,8 @@ defineProps({ page: String, connected: Boolean, pending: Number })
       <a
         :href="'#' + label.toLowerCase()"
         :aria-current="page === label ? 'page' : undefined"
-        >{{ label }}</a
+        ><span :class="{ wide: label === 'Delegations' }">{{ label }}</span
+        ><span v-if="label === 'Delegations'" class="compact">Tasks</span></a
       >
       <b v-if="label === 'Delegations' && pending">{{ pending }}</b>
     </div>
@@ -117,6 +119,9 @@ a {
   text-decoration: none;
   font-size: 14px;
 }
+.compact {
+  display: none;
+}
 a:after {
   content: '';
   position: absolute;
@@ -139,6 +144,12 @@ b {
   font-size: 11px;
 }
 @media (max-width: 960px) {
+  .compact {
+    display: inline;
+  }
+  .wide {
+    display: none;
+  }
   nav {
     inset: auto 0 0;
     width: auto;

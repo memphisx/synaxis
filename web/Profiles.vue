@@ -1,0 +1,221 @@
+<script setup>
+import { computed, ref, watch } from 'vue'
+const props = defineProps({ nodes: Object, connected: Boolean })
+defineEmits(['open'])
+const clients = computed(() => Object.keys(props.nodes))
+const client = ref(
+  clients.value.find((name) => props.nodes[name].Online) || clients.value[0],
+)
+const node = computed(() => props.nodes[client.value])
+const tools = computed(() =>
+  ['Codex', 'Claude Code', 'Hermes'].filter((tool) =>
+    node.value?.Tools?.includes(tool),
+  ),
+)
+const tool = ref(tools.value[0])
+const profile = ref('default')
+const names = computed(() => node.value?.Machine?.Profiles?.[tool.value])
+const known = computed(() => names.value?.includes(profile.value))
+const valid = computed(() => /^[a-zA-Z0-9_-]{1,48}$/.test(profile.value))
+const args = computed(() =>
+  tool.value === 'Claude Code' ? "'Claude Code'" : tool.value,
+)
+const sessions = computed(
+  () =>
+    node.value?.Sessions?.filter(
+      (s) =>
+        s.Tool === tool.value &&
+        s.Profile === profile.value &&
+        s.Status === 'running',
+    ) || [],
+)
+watch(clients, (list) => {
+  if (!list.includes(client.value)) client.value = list[0]
+})
+watch(client, () => {
+  tool.value = tools.value[0]
+  profile.value = 'default'
+})
+watch(tools, (list) => {
+  if (!list.includes(tool.value)) tool.value = list[0]
+})
+watch(tool, () => {
+  profile.value = 'default'
+})
+</script>
+<template>
+  <div class="profiles-page">
+    <h1>Profiles</h1>
+    <p v-if="!clients.length">Waiting for a client to connect…</p>
+    <template v-else>
+      <section>
+        <small>CLIENT AND HARNESS</small>
+        <q-select
+          outlined
+          dense
+          label="Client"
+          v-model="client"
+          :options="clients"
+        />
+        <q-select
+          v-if="tools.length"
+          outlined
+          dense
+          label="Harness"
+          v-model="tool"
+          :options="tools"
+        />
+        <p v-else>No supported harness reported on this client.</p>
+        <template v-if="tool">
+          <small>PROFILE DIRECTORIES</small>
+          <p v-if="!names">
+            Profile list unavailable. Check the client version and directory
+            permissions.
+          </p>
+          <p v-else-if="!names.length">No profiles reported yet.</p>
+          <div class="choices">
+            <button
+              v-for="name in names"
+              :key="name"
+              :aria-pressed="profile === name"
+              @click="profile = name"
+            >
+              {{ name }}
+            </button>
+          </div>
+          <q-input
+            dense
+            outlined
+            label="Profile name"
+            v-model="profile"
+            maxlength="48"
+            hint="Use letters, digits, - or _"
+            :error="!valid"
+            error-message="Enter a valid profile name."
+          />
+        </template>
+      </section>
+      <section v-if="tool && valid">
+        <small>{{ known ? 'EXISTING DIRECTORY' : 'PROFILE SETUP' }}</small>
+        <h2>{{ tool }} · {{ profile }}</h2>
+        <p v-if="!connected || !node?.Online">
+          Client offline. Profile information may be out of date.
+        </p>
+        <p v-else-if="known">
+          This directory exists on {{ client }}. Sign-in status is checked
+          locally.
+        </p>
+        <p v-else>Setup creates the directory on {{ client }} if needed.</p>
+        <q-btn
+          color="primary"
+          no-caps
+          label="Prepare session"
+          :disable="!connected || !node?.Online"
+          @click="$emit('open', client, null, { tool, profile })"
+        />
+        <div
+          v-if="connected && node?.Online && sessions.length"
+          class="choices"
+        >
+          <q-btn
+            v-for="s in sessions"
+            :key="s.ID"
+            flat
+            color="primary"
+            no-caps
+            :label="'Open session · ' + s.ID.slice(-8)"
+            @click="$emit('open', client, s.ID)"
+          />
+        </div>
+        <hr />
+        <h2>
+          {{ tool === 'Hermes' ? 'Configure provider' : 'Sign in' }} on
+          {{ client }}
+        </h2>
+        <p>
+          Run this in a local terminal as the user running the client. Complete
+          any prompts there. Keep sign-in codes out of Synaxis chat and terminal
+          sessions.
+        </p>
+        <code>./synaxis -profile setup {{ args }} {{ profile }}</code>
+        <template v-if="tool !== 'Hermes'">
+          <p>Check sign-in status locally</p>
+          <code>./synaxis -profile status {{ args }} {{ profile }}</code>
+        </template>
+        <p>Directory names refresh automatically within about 15 seconds.</p>
+      </section>
+    </template>
+  </div>
+</template>
+<style scoped>
+.profiles-page {
+  grid-column: 1/-1;
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  align-items: start;
+  gap: 18px;
+}
+h1 {
+  grid-column: 1/-1;
+  margin-bottom: 0;
+}
+section {
+  overflow-wrap: anywhere;
+}
+h2 {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: normal;
+  line-height: 1.4;
+  margin: 12px 0;
+}
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.choices button {
+  background: var(--hd-c-surface);
+  color: var(--hd-c-link);
+  border: 1px solid currentColor;
+  font: inherit;
+  padding: 8px 14px;
+  border-radius: 12px;
+  cursor: pointer;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.choices button[aria-pressed='true'] {
+  color: white;
+  background: #096bb1;
+}
+.choices .q-btn {
+  max-width: 100%;
+}
+.q-field {
+  margin: 18px 0;
+}
+small {
+  display: block;
+  margin-bottom: 12px;
+}
+hr {
+  border: none;
+  border-top: 1px solid var(--hd-c-divider);
+  margin: 24px 0;
+}
+code {
+  display: block;
+  background: #111d28;
+  color: #d9eeff;
+  padding: 14px;
+  border-radius: 10px;
+  user-select: all;
+  margin-bottom: 16px;
+}
+@media (max-width: 820px) {
+  .profiles-page {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+</style>

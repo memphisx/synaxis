@@ -115,7 +115,7 @@ func (a *agent) apply(c Command) {
 		return
 	}
 	cmd := exec.Command(binaries[c.Tool], args...)
-	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "LANG=en_US.UTF-8", "TERM=xterm-256color", "HOME=" + dir, "CODEX_HOME=" + dir, "CLAUDE_CONFIG_DIR=" + dir, "HERMES_HOME=" + dir, "XDG_CONFIG_HOME=" + dir + "/config", "XDG_DATA_HOME=" + dir + "/data"}
+	cmd.Env = profileEnv(dir)
 	var group *os.File
 	if c.Limits.Mode == "cgroup" {
 		var err error

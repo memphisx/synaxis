@@ -7,6 +7,7 @@ import Overview from './Overview.vue'
 import Activity from './Activity.vue'
 import Delegations from './Delegations.vue'
 import WorkspaceNav, { links } from './WorkspaceNav.vue'
+import Profiles from './Profiles.vue'
 import Clients from './Clients.vue'
 function readPage() {
   return (
@@ -498,6 +499,12 @@ watch(
       @open="openClient"
     />
     <main v-if="nodes" v-show="page !== 'Overview'">
+      <Profiles
+        v-if="page === 'Profiles'"
+        :nodes="nodes"
+        :connected="connected"
+        @open="openClient"
+      />
       <Clients
         v-if="page === 'Clients'"
         :nodes="nodes"
