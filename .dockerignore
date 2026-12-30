@@ -9,8 +9,6 @@ web/**
 !web/package-lock.json
 !web/index.html
 !web/vite.config.js
-!web/App.vue
-!web/main.js
 
 !go.sum
 !stream.go
@@ -18,7 +16,9 @@ web/**
 !alerts.go
 !limits.go
 !tasks.go
-!web/Delegations.vue
 !supervision.go
 !activity.go
-!web/Activity.vue
+
+!web/*.vue
+!web/*.js
+web/*.test.js
