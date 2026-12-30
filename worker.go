@@ -31,6 +31,7 @@ type proc struct {
 	input chan string
 }
 type agent struct {
+	host            *hostUsage
 	mode, groupRoot string
 	cleanup         sync.WaitGroup
 	sync.Mutex
@@ -343,6 +344,7 @@ func worker(name, server, key string, shell bool) {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	go a.monitor(ctx)
+	go a.monitorHost(ctx, home)
 	url := strings.Replace(strings.TrimRight(server, "/"), "http", "ws", 1) + "/stream/" + name
 	for ctx.Err() == nil {
 		err := a.stream(ctx, url, key, &rep)
@@ -412,6 +414,7 @@ func (a *agent) stream(ctx context.Context, url, key string, rep *Report) error 
 		}
 		a.Lock()
 		n := rep.Node
+		n.Host = a.host
 		for _, p := range a.jobs {
 			n.Sessions = append(n.Sessions, p.Session)
 		}

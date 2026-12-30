@@ -2,6 +2,9 @@
 import { computed } from 'vue'
 import { fleetSnapshot } from './fleet.js'
 const props = defineProps({ nodes: Object, connected: Boolean })
+function capacity(value) {
+  return (value / 1073741824).toFixed(1) + ' GiB'
+}
 function platform(os) {
   if (os === 'darwin') return 'macOS'
   if (os === 'linux') return 'Linux'
@@ -14,6 +17,7 @@ const clients = computed(() =>
     return {
       ...client,
       machine: node.Machine,
+      host: node.Host,
       seen: node.Seen,
       mode: node.LimitMode,
     }
@@ -39,6 +43,37 @@ const clients = computed(() =>
         {{ client.machine.CPUs }} logical CPUs
       </p>
       <p v-else>Machine details unavailable</p>
+      <div class="host" v-if="client.online && client.host">
+        <small>HOST RESOURCES</small>
+        <div
+          v-for="[label, value, total] in [
+            ['CPU', client.host.CPU, 100],
+            [
+              'Memory',
+              client.host.Memory - client.host.Available,
+              client.host.Memory,
+            ],
+            [
+              'Home disk',
+              client.host.Disk - client.host.Free,
+              client.host.Disk,
+            ],
+          ]"
+          :key="label"
+        >
+          <template v-if="total && Number.isFinite(value)">
+            <div class="row justify-between">
+              <span>{{ label }}</span
+              ><span>{{
+                label === 'CPU'
+                  ? value.toFixed(1) + '%'
+                  : capacity(value) + ' / ' + capacity(total)
+              }}</span>
+            </div>
+            <progress :max="total" :value="value" :aria-label="label" />
+          </template>
+        </div>
+      </div>
       <div class="usage" v-if="client.online">
         <span
           >Live sessions<b>{{ client.live.length }}</b></span
@@ -87,7 +122,7 @@ const clients = computed(() =>
       <p v-if="!client.tools.length">No tools reported.</p>
       <div v-for="tool in client.tools" :key="tool" class="tool">
         <div class="row items-center justify-between">
-          <b>{{ tool }}</b>
+          <b>{{ tool }} {{ client.host?.Versions?.[tool] }}</b>
           <q-btn
             flat
             dense
@@ -131,6 +166,16 @@ const clients = computed(() =>
   </div>
 </template>
 <style scoped>
+.host {
+  margin: 16px 0;
+}
+progress {
+  display: block;
+  width: 100%;
+  height: 9px;
+  margin: 5px 0 10px;
+  accent-color: var(--hd-c-link);
+}
 .clients {
   grid-column: 1/-1;
   display: grid;

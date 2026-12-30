@@ -139,7 +139,7 @@ Set SYNAXIS_CLIENTS to comma-separated name=key pairs and bind the server with `
 
 **HTTP exposes keys, keystrokes and terminal output to anyone able to intercept traffic.** Use loopback or an isolated trusted network. Keep the server and its web assets under a separate account from editable workspaces. Use dedicated low-privilege client accounts. Anyone with the operator key can control all clients.
 
-The **Clients** page shows the client OS, architecture, logical CPU count, available tools and resource limit mode. CPU and resident memory totals cover running Synaxis sessions only. CPU can exceed 100% across cores. Upgrade the client binary to enable machine and profile discovery.
+The **Clients** page shows the client OS, architecture, logical CPU count, available tools and resource limit mode. Host meters sample whole-machine CPU, RAM and the home volume every ten seconds. On startup each discovered harness receives a bounded `--version` probe with a temporary home. Only recognized numeric versions are reported. Session CPU and resident memory totals cover running Synaxis sessions only. CPU can exceed 100% across cores. Upgrade the client binary to enable machine and profile discovery.
 
 Choose a profile under a tool to prepare a session, then review its limits and press Start. Enter a new profile name to create it on launch. Names accept 1–48 letters (ASCII), digits, underscores or hyphens. Clients report up to 64 profile directory names per available tool in alphabetical order, refreshed about every 15 seconds and on launch. Profile discovery skips symlinks and never reads credentials. A listed profile does not imply an active login.
 
@@ -284,3 +284,7 @@ Compose preserves the `history` volume across `docker compose down` and containe
 - Live terminal buffers and pending commands are in memory. A client reconnects with its current sessions after a server restart. Queued commands can be lost. Quasar displays exit notifications for transitions observed while the page is open.
 - CPU and resident memory are sampled every two seconds via ps by process group. Detached children and separate job-control groups can be missed. Reported process-group usage can differ from kernel cgroup accounting.
 - Native Android packaging and closed-browser web push are pending.
+
+## Release checks
+
+Run `go test -race ./...`, `CGO_ENABLED=0 go test -tags controlplane ./...` and `node --test web/*.test.js`. For a browser check, build the dashboard, run `npm ci --prefix tests/browser`, set `CHROME` to your local Chrome or Chromium executable and run `tests/browser/run.sh`. The script starts an isolated client with a fixture executable and a loopback server on port 29319. It exercises the operator UI, structured output, workflow creation, mobile navigation and the offline shell. The release workflow also runs the [failover test](deploy/HA.md).

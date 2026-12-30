@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Start a loopback-only test hub and a client whose PATH contains a fake CLI.
+set -euo pipefail
+tmp=$(mktemp -d)
+client=
+server=
+cleanup(){
+ for pid in "$client" "$server"; do
+  if [[ -n $pid ]]; then kill "$pid" 2>/dev/null || true;wait "$pid" || true;fi
+ done
+ rm -rf "$tmp"
+}
+trap cleanup EXIT
+go build -o "$tmp/native" .
+export SYNAXIS_ADMIN=test-only-operator-12345678 SYNAXIS_CLIENTS=Atlas=test-only-client-123456789 SYNAXIS_HISTORY_DIR="$tmp/data"
+export SYNAXIS_MCP_KEYS=Atlas=test-only-mcp-1234567890123
+unset SYNAXIS_ADMIN_FILE SYNAXIS_CLIENTS_FILE SYNAXIS_DATABASE_URL SYNAXIS_DATABASE_URL_FILE SYNAXIS_PUSHOVER_TOKEN SYNAXIS_PUSHOVER_USER SYNAXIS_MCP_KEYS_FILE SYNAXIS_HISTORY_DIR_FILE SYNAXIS_PUSHOVER_TOKEN_FILE SYNAXIS_PUSHOVER_USER_FILE SYNAXIS_CGROUP_ROOT
+cat >"$tmp/codex" <<'FAKE'
+#!/bin/sh
+if [ "$1" = --version ]; then echo 'Codex 1.2.3';exit 0;fi
+test "$1" = exec && test "$2" = --json || exit 1
+echo '{"type":"item.completed","item":{"type":"command_execution","status":"completed","command":"go test ./...","aggregated_output":"ok"}}'
+printf '%s\n' '{"type":"item.completed","item":{"type":"agent_message","text":"## Review\n\n**All tests passed.**\n\n```diff\n-old\n+new\n```\n\n![remote](https://example.invalid/pixel)\n\n<script>bad()</script>"}}'
+echo '{"type":"turn.completed","usage":{"input_tokens":120,"output_tokens":34}}'
+FAKE
+chmod +x "$tmp/codex"
+"$tmp/native" -listen 127.0.0.1:29319 &
+server=$!
+for _ in {1..40};do
+  kill -0 "$server"
+  if curl -fsS http://127.0.0.1:29319/readyz >/dev/null 2>&1;then break;fi
+  sleep .2
+done
+HOME="$tmp" PATH="$tmp:/bin:/usr/bin" SYNAXIS_KEY=test-only-client-123456789 "$tmp/native" -client Atlas -server http://127.0.0.1:29319 &
+client=$!
+node tests/browser/check.js

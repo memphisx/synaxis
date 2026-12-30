@@ -1,0 +1,81 @@
+import { chromium } from 'playwright-core'
+import assert from 'node:assert/strict'
+const b = await chromium.launch({ executablePath: process.env.CHROME })
+try {
+  const page = await b.newPage({ viewport: { width: 1440, height: 1000 } })
+  page.setDefaultTimeout(10000)
+  const errors = []
+  page.on('pageerror', (err) => {
+    console.log(err.message)
+    errors.push(err.message)
+  })
+  await page.goto('http://127.0.0.1:29319')
+  await page.locator('input').fill(process.env.SYNAXIS_ADMIN)
+  const click = (name) =>
+    page.getByRole('button', { name, exact: true }).click()
+  await click('Connect')
+  await page.locator('.fleet').getByText('Atlas').first().waitFor()
+  await page.locator('.fleet .q-btn').first().click()
+  await page.getByText('Run one prompt and exit').click()
+  await page.getByLabel('Prompt', { exact: true }).fill('Review the tests')
+  await click('Start session')
+  await page.locator('.feed strong').getByText('All tests passed.').waitFor()
+  await page.getByText(/120 input tokens/).waitFor()
+  assert.equal(await page.locator('.message img,.message script').count(), 0)
+  assert.equal(await page.locator('.message .hljs-addition').count(), 1)
+  await click('Terminal')
+  await page.locator('.xterm').waitFor()
+  const nav = (name) => page.getByRole('link', { name, exact: true }).click()
+  await nav('Clients')
+  await page.getByText(/Codex 1.2.3/).waitFor()
+  await page
+    .getByText('Host resources', { exact: false })
+    .or(page.getByText('HOST RESOURCES'))
+    .first()
+    .waitFor()
+  await nav('Factory')
+  await click('New workflow')
+  await page.getByLabel('Workflow name').fill('Review component')
+  await page.locator('.editor .q-select').first().click()
+  await page.getByText('Independent review', { exact: true }).last().click()
+  await click('Create workflow')
+  await page.locator('.task-list article').nth(2).waitFor()
+  await nav('Inbox')
+  await page.locator('article.unread').nth(1).waitFor()
+  await click('Mark visible read')
+  assert.equal(await page.locator('article.unread').count(), 0)
+  await page.setViewportSize({ width: 375, height: 810 })
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= 375))
+  await page.locator('.more').click()
+  await nav('History')
+  await page.locator('.history summary').first().waitFor()
+  const paths = await page.evaluate(async () => {
+    await navigator.serviceWorker.ready
+    const name = (await caches.keys()).find((k) =>
+      k.startsWith('synaxis-shell'),
+    )
+    return (await (await caches.open(name)).keys()).map(
+      (r) => new URL(r.url).pathname,
+    )
+  })
+  assert(
+    paths.every(
+      (p) =>
+        p === '/' ||
+        p.startsWith('/assets/') ||
+        [
+          '/synaxis.svg',
+          '/icon-192.png',
+          '/icon-512.png',
+          '/manifest.webmanifest',
+        ].includes(p),
+    ),
+  )
+  await page.context().setOffline(true)
+  await page.reload()
+  await page.getByLabel('Operator key').waitFor()
+  assert.deepEqual(errors, [])
+  console.log('Dashboard smoke test passed')
+} finally {
+  await b.close()
+}

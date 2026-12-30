@@ -57,7 +57,13 @@ type machineInfo struct {
 	Profiles map[string][]string
 }
 
+type hostUsage struct {
+	CPU                           *float64 `json:",omitempty"`
+	Memory, Available, Disk, Free uint64
+	Versions                      map[string]string `json:",omitempty"`
+}
 type Node struct {
+	Host          *hostUsage              `json:",omitempty"`
 	CanRunOnce    bool                    `json:",omitempty"`
 	CanSetWorkDir bool                    `json:",omitempty"`
 	Machine       *machineInfo            `json:",omitempty"`
