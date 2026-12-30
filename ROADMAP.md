@@ -86,7 +86,8 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [ ] Live login and logout checks, guided pairing, protocol compatibility, verified client and harness upgrades.
 - [x] Aggregate network rates and recent CPU and memory charts with accessible sample tables.
 - [x] Client groups, capability lists and client-enforced maintenance windows.
-- [ ] Additional host details, GPU metrics, persistent history and diagnostics.
+- [x] Host load averages and uptime, Linux DRM GPU utilization and VRAM counters where supported.
+- [ ] Persistent fleet history, additional GPU backends and diagnostics.
 - [ ] Harness installation, environment and MCP management, health checks.
 - [x] Persistent per-client concurrency limits, capacity-aware supervisor dispatch and client drain and resume controls.
 - [x] Per-profile concurrency limits for manual, scheduled and supervised launches.

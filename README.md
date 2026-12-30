@@ -585,3 +585,5 @@ In a finished structured Chat, clear search and choose **Fork here** under a rep
 ### Client spending thresholds
 
 In **Clients → Session capacity**, set a client budget or a budget applied separately to each harness and profile pair. Zero disables the corresponding check. The control plane checks retained usage before dispatching new manual sessions, follow-ups, scheduled runs and supervisor sessions. Reported USD takes precedence over an estimate. Unpriced runs, history eviction, concurrent launches and work already in progress can result in higher actual spend. Older control planes do not enforce these settings.
+
+An empty New session form can suggest another online client in the same group with more available capacity for the selected harness and existing profile. Confirm the destination and workspace before starting. Clients report uptime and system load where supported. Linux clients also read GPU utilization and optional VRAM usage from DRM drivers that provide `gpu_busy_percent` under `/sys/class/drm`. Unsupported counters are omitted.

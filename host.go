@@ -6,11 +6,17 @@ import (
 	"context"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
+	"runtime"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/shirou/gopsutil/v4/cpu"
 	"github.com/shirou/gopsutil/v4/disk"
+	"github.com/shirou/gopsutil/v4/host"
+	"github.com/shirou/gopsutil/v4/load"
 	"github.com/shirou/gopsutil/v4/mem"
 	hostnet "github.com/shirou/gopsutil/v4/net"
 )
@@ -36,6 +42,13 @@ func (a *agent) monitorHost(ctx context.Context, home string) {
 		if v, err := disk.UsageWithContext(ctx, home); err == nil {
 			usage.Disk = v.Total
 			usage.Free = v.Free
+		}
+		if runtime.GOOS == "linux" {
+			usage.GPUs = readGPUUsage("/sys/class/drm")
+		}
+		usage.Uptime, _ = host.UptimeWithContext(ctx)
+		if averages, err := load.AvgWithContext(ctx); err == nil {
+			usage.Load = &[3]float64{averages.Load1, averages.Load5, averages.Load15}
 		}
 		usage.Sampled = time.Now()
 		if counters, err := hostnet.IOCountersWithContext(ctx, false); err == nil && len(counters) == 1 {
@@ -102,4 +115,39 @@ func networkSample(prev *hostnet.IOCountersStat, cur hostnet.IOCountersStat, ela
 		return nil
 	}
 	return &networkRate{Receive: uint64(float64(cur.BytesRecv-prev.BytesRecv) / elapsed.Seconds()), Send: uint64(float64(cur.BytesSent-prev.BytesSent) / elapsed.Seconds())}
+}
+
+// DRM exposes these optional counters on some Linux drivers, including AMDGPU.
+// Missing counters stay unavailable. No vendor binaries or device IDs are needed.
+func readGPUUsage(root string) []gpuUsage {
+	cards, _ := filepath.Glob(filepath.Join(root, "card[0-9]*"))
+	var out []gpuUsage
+	for _, card := range cards {
+		n, err := strconv.Atoi(strings.TrimPrefix(filepath.Base(card), "card"))
+		if err != nil {
+			continue
+		}
+		read := func(name string) (uint64, bool) {
+			b, err := os.ReadFile(filepath.Join(card, "device", name))
+			if err != nil {
+				return 0, false
+			}
+			v, err := strconv.ParseUint(strings.TrimSpace(string(b)), 10, 64)
+			return v, err == nil
+		}
+		busy, ok := read("gpu_busy_percent")
+		if !ok || busy > 100 {
+			continue
+		}
+		g := gpuUsage{Card: n, Busy: int(busy)}
+		used, uok := read("mem_info_vram_used")
+		if total, tok := read("mem_info_vram_total"); uok && tok && used <= total {
+			g.Used, g.Total = used, total
+		}
+		out = append(out, g)
+		if len(out) >= 16 {
+			break
+		}
+	}
+	return out
 }

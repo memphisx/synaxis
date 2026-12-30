@@ -149,7 +149,15 @@ type toolOptions struct {
 	Efforts         []string `json:",omitempty"`
 }
 type networkRate struct{ Receive, Send uint64 }
+type gpuUsage struct {
+	Card        int
+	Busy        int
+	Used, Total uint64
+}
 type hostUsage struct {
+	GPUs    []gpuUsage   `json:",omitempty"`
+	Uptime  uint64       `json:",omitempty"`
+	Load    *[3]float64  `json:",omitempty"`
 	Sampled time.Time    `json:",omitzero"`
 	Network *networkRate `json:",omitempty"`
 
