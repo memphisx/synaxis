@@ -69,7 +69,8 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [x] Shared titles, tags, pins and archiving in session history.
 - [x] Optional encrypted client recovery for completed structured turns across restarts.
 - [ ] Recover interrupted work, duplicate or fork and group sessions.
-- [ ] Graceful stop, timeouts, scheduled starts and recovery policies.
+- [x] Client-enforced per-run timeouts and graceful stop with automatic escalation.
+- [ ] Scheduled starts and recovery policies.
 
 ### Fleet
 - [x] Generate, install, inspect and remove systemd user services and launchd agents.

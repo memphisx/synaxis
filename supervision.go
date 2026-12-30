@@ -67,7 +67,7 @@ func supervisionOutcome(sessions []*Session, id string) string {
 			continue
 		}
 		switch s.Status {
-		case "running", "exited", "failed", "memory threshold exceeded", "CPU threshold exceeded", "resource sampling unavailable":
+		case "running", "exited", "failed", "stopped", "timed out", "memory threshold exceeded", "CPU threshold exceeded", "resource sampling unavailable":
 			return s.Status
 		default:
 			return "ended abnormally"

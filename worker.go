@@ -22,6 +22,7 @@ import (
 )
 
 type proc struct {
+	timer                     *time.Timer
 	permissionReply           chan string
 	saved                     time.Time
 	thread                    string
@@ -71,6 +72,36 @@ func (p *proc) kill() {
 	_ = syscall.Kill(-p.pid, syscall.SIGKILL)
 }
 
+// The agent lock serializes timer callbacks with stop requests and exit reports.
+func (a *agent) stopAfter(p *proc, delay time.Duration, force bool) {
+	if p.timer != nil {
+		p.timer.Stop()
+	}
+	var timer *time.Timer
+	timer = time.AfterFunc(delay, func() {
+		a.Lock()
+		defer a.Unlock()
+		if p.timer != timer || p.Status != "running" {
+			return
+		}
+		if force {
+			p.kill()
+			return
+		}
+		a.gracefulStop(p, "timed out")
+	})
+	p.timer = timer
+}
+func (a *agent) gracefulStop(p *proc, reason string) {
+	if p.Stopping || p.stopped != "" || p.pid <= 0 {
+		return
+	}
+	p.Stopping = true
+	p.stopped = reason
+	_ = syscall.Kill(-p.pid, syscall.SIGTERM)
+	a.stopAfter(p, 10*time.Second, true)
+	a.notify()
+}
 func (a *agent) apply(c Command) {
 	a.Lock()
 	defer a.Unlock()
@@ -107,6 +138,8 @@ func (a *agent) apply(c Command) {
 			case "adjust":
 				p.adjust(c.Adjustment, a.mode)
 				a.notify()
+			case "graceful-stop":
+				a.gracefulStop(p, "stopped")
 			case "stop":
 				p.kill()
 			}
@@ -158,6 +191,10 @@ func (a *agent) apply(c Command) {
 	}
 	p := &proc{Session: &Session{Parent: c.Parent, OneShot: c.OneShot, Limits: c.Limits, ID: c.ID, Profile: c.Profile, Tool: c.Tool, Status: "failed"}, input: make(chan string, 128)}
 	a.jobs = append(a.jobs, p)
+	if c.TimeoutMinutes < 0 || c.TimeoutMinutes > maxRunMinutes {
+		p.Output = []byte("Invalid runtime limit.")
+		return
+	}
 	if !c.Limits.validFor(a.mode) {
 		p.Output = []byte("Requested limits unavailable on this client.")
 		return
@@ -261,6 +298,13 @@ func (a *agent) apply(c Command) {
 		a.checkpoint()
 	}
 	p.Status = "running"
+	if c.TimeoutMinutes > 0 {
+		p.TimeoutMinutes = c.TimeoutMinutes
+		delay := time.Duration(c.TimeoutMinutes) * time.Minute
+		end := time.Now().UTC().Add(delay)
+		p.Deadline = &end
+		a.stopAfter(p, delay, false)
+	}
 	go func() {
 		for s := range p.input {
 			if _, err := tty.WriteString(s); err != nil {
@@ -302,6 +346,12 @@ func (a *agent) apply(c Command) {
 		defer releaseGroup(group)
 		a.Lock()
 		defer a.Unlock()
+		if p.timer != nil {
+			p.timer.Stop()
+			p.timer = nil
+		}
+		p.Stopping = false
+		p.Deadline = nil
 		close(p.input)
 		if usage.totals != (runUsage{}) {
 			p.Usage = &usage.totals
@@ -533,7 +583,7 @@ func worker(name, server, key string, shell bool) {
 	if err := a.restore(); err != nil {
 		log.Fatal(err)
 	}
-	rep := Report{Node: Node{CanHandoff: a.gitMode != "", GitMode: a.gitMode, LaunchRoot: launchRoot, CanReview: true, Recovery: a.recovery != nil, CanSetDefaults: true, CanEditProfiles: true, CanBrowse: a.workspaceRoot != "", HermesStream: a.hermes.stream, CanCheckProfile: true, CanAdjust: true, CanRunOnce: true, CanSetWorkDir: true, Name: name, Tools: a.tools, TaskTools: taskTools, LimitMode: a.mode}, Instance: rand.Text()}
+	rep := Report{Node: Node{CanHandoff: a.gitMode != "", GitMode: a.gitMode, LaunchRoot: launchRoot, CanReview: true, Recovery: a.recovery != nil, CanTimeRuns: true, CanSetDefaults: true, CanEditProfiles: true, CanBrowse: a.workspaceRoot != "", HermesStream: a.hermes.stream, CanCheckProfile: true, CanAdjust: true, CanRunOnce: true, CanSetWorkDir: true, Name: name, Tools: a.tools, TaskTools: taskTools, LimitMode: a.mode}, Instance: rand.Text()}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	go a.monitor(ctx)

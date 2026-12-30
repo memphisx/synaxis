@@ -197,3 +197,53 @@ func TestLiveLimits(t *testing.T) {
 		t.Fatal("ungrouped adjustment accepted")
 	}
 }
+
+func TestRuntimeStops(t *testing.T) {
+	for _, reason := range []string{"timed out", "stopped"} {
+		t.Run(reason, func(t *testing.T) {
+			bin := t.TempDir()
+			t.Setenv("PATH", bin)
+			if err := os.WriteFile(filepath.Join(bin, "codex"), []byte("#!/bin/sh\ntrap 'echo cleaned; exit 0' TERM\necho ready\nwhile :;do read -r line;done\n"), 0700); err != nil {
+				t.Fatal(err)
+			}
+			a := agent{root: t.TempDir(), tools: []string{"Codex"}, dirty: make(chan struct{}, 1)}
+			c := Command{Action: "start", Profile: "work", ID: "limited", Tool: "Codex", TimeoutMinutes: 1}
+			a.apply(c)
+			defer func() { a.apply(Command{ID: c.ID, Action: "stop"}); a.cleanup.Wait() }()
+			deadline := time.After(5 * time.Second)
+			triggered := false
+			for {
+				select {
+				case <-deadline:
+					t.Fatal("stop did not finish")
+				case <-a.dirty:
+				}
+				a.Lock()
+				p := a.jobs[0]
+				if p.Status != "running" {
+					a.Unlock()
+					if p.Status != reason || !bytes.Contains(p.Output, []byte("cleaned")) || p.Deadline != nil || p.Stopping || p.timer != nil {
+						t.Fatalf("unexpected stop %s %q", p.Status, p.Output)
+					}
+					return
+				}
+				if !triggered && bytes.Contains(p.Output, []byte("ready")) {
+					triggered = true
+					if p.Deadline == nil || p.timer == nil || p.TimeoutMinutes != 1 {
+						a.Unlock()
+						t.Fatal("missing deadline")
+					}
+					if reason == "timed out" {
+						a.stopAfter(p, time.Millisecond, false)
+						a.Unlock()
+					} else {
+						a.Unlock()
+						a.apply(Command{ID: c.ID, Action: "graceful-stop"})
+					}
+					continue
+				}
+				a.Unlock()
+			}
+		})
+	}
+}

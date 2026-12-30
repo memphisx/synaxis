@@ -284,6 +284,14 @@ try {
   await page.getByRole('option', { name: 'Hermes' }).click()
   await page.getByText('Structured chat').click()
   await page.getByLabel('Prompt', { exact: true }).fill('Read docs')
+  const timeoutField = page.getByLabel('Runtime limit (minutes)')
+  await timeoutField.fill('10081')
+  assert(
+    await page
+      .getByRole('button', { name: 'Start session', exact: true })
+      .isDisabled(),
+  )
+  await timeoutField.fill('15')
   const attachment = {
     name: 'notes.md',
     mimeType: 'text/plain',
@@ -314,6 +322,7 @@ try {
     .waitFor()
   const rerun = request.postDataJSON()
   assert.equal(rerun.Tool, 'Hermes')
+  assert.equal(rerun.TimeoutMinutes, 15)
   assert.equal(rerun.Parent, undefined)
   assert.match(rerun.Input, /Test notes/)
   await page.getByText('First reply', { exact: true }).waitFor()

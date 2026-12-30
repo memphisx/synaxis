@@ -39,8 +39,8 @@ func TestRestartPendingCommands(t *testing.T) {
 		return cmds
 	}
 	restart()
-	sync(`{"Instance":"agent"}`)
-	id := serve("/api", admin, `{"Node":"desk","Tool":"Codex","Profile":"work","Action":"start"}`)
+	sync(`{"Instance":"agent","CanTimeRuns":true}`)
+	id := serve("/api", admin, `{"Node":"desk","Tool":"Codex","Profile":"work","Action":"start","TimeoutMinutes":15}`)
 	serve("/api", admin, `{"Node":"desk","ID":"other","Action":"input","Input":"never-store"}`)
 	serve("/api", admin, `{"Node":"desk","ID":"other","Action":"stop","Input":"never-store"}`)
 	data, err := os.ReadFile(filepath.Join(dir, ".outbox-desk.json"))
@@ -49,7 +49,7 @@ func TestRestartPendingCommands(t *testing.T) {
 	}
 	restart()
 	commands := sync(`{"Instance":"agent"}`)
-	if len(commands) != 2 || commands[0].ID != id || commands[1].Seq != 3 {
+	if len(commands) != 2 || commands[0].ID != id || commands[0].TimeoutMinutes != 15 || commands[1].Seq != 3 {
 		t.Fatal(commands)
 	}
 	restart()

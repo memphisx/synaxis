@@ -339,6 +339,7 @@ async function retryPrompt() {
       Profile,
       WorkDir,
       OneShot,
+      TimeoutMinutes: job.value.TimeoutMinutes,
       Limits,
       Input,
     })
@@ -363,6 +364,7 @@ async function preparePrompt(text) {
   })
   await nextTick()
   oneShot.value = true
+  timeoutMinutes.value = String(s.TimeoutMinutes || '')
   reviewTools.value = !!s.OneShot.Review
   model.value = s.OneShot.Model || ''
   effort.value = s.OneShot.Effort || 'Default'
@@ -372,6 +374,14 @@ function newSession() {
   if (node.value) choose(node.value)
   navigate('New session')
 }
+const timeoutMinutes = ref('')
+const validTimeout = computed(
+  () =>
+    !timeoutMinutes.value ||
+    (node.value?.CanTimeRuns &&
+      /^[1-9][0-9]*$/.test(timeoutMinutes.value) &&
+      Number(timeoutMinutes.value) <= 10080),
+)
 const cpuLimit = ref(''),
   memoryLimit = ref('')
 const hasLimits = computed(() => !!(cpuLimit.value || memoryLimit.value))
@@ -594,6 +604,7 @@ function send(Action, Input = '', Adjustment) {
     (Action === 'start' &&
       (starting.value ||
         !validRun.value ||
+        !validTimeout.value ||
         !limitsValid.value ||
         !validDir.value))
   )
@@ -602,6 +613,10 @@ function send(Action, Input = '', Adjustment) {
   const command = {
     Action,
     Adjustment,
+    TimeoutMinutes:
+      Action === 'start' && timeoutMinutes.value
+        ? Number(timeoutMinutes.value)
+        : undefined,
     WorkDir: Action === 'start' ? workDir.value : undefined,
     TaskID: Action === 'start' ? runTask.value?.ID : undefined,
     SourceTask:
@@ -736,7 +751,7 @@ function choose(n) {
   resetRun()
   runTask.value = null
   workDir.value = ''
-  cpuLimit.value = memoryLimit.value = ''
+  timeoutMinutes.value = cpuLimit.value = memoryLimit.value = ''
   watchNext.value = preferences.pushover && !!n.Pushover
   profile.value = 'default'
   name.value = n.Name
@@ -1305,6 +1320,17 @@ watch(
           <div v-else class="text-caption">
             Resource limits unavailable on this client.
           </div>
+          <q-input
+            v-if="node.CanTimeRuns"
+            outlined
+            dense
+            inputmode="numeric"
+            label="Runtime limit (minutes)"
+            v-model="timeoutMinutes"
+            :error="!validTimeout"
+            error-message="Choose 1 to 10080 minutes or leave blank."
+            hint="Applies to each run and follow-up. Leave blank for no time limit."
+          />
           <q-toggle
             v-if="node.Pushover"
             v-model="watchNext"
@@ -1337,6 +1363,7 @@ watch(
             :label="runTask ? 'Run task on ' + runTask.To : 'Start session'"
             :disable="
               !validRun ||
+              !validTimeout ||
               !validDir ||
               !online(node) ||
               !tools.includes(tool) ||
@@ -1604,6 +1631,12 @@ watch(
             {{ describeLimits(job.Limits) }}
           </div>
 
+          <p v-if="job.Stopping" role="status">
+            Stopping… The client will force stop after 10 seconds.
+          </p>
+          <p v-else-if="job.Deadline">
+            Scheduled stop · {{ new Date(job.Deadline).toLocaleString() }}
+          </p>
           <SessionUsage :job="job" :online="online(node)" />
           <div class="session-actions">
             <p class="text-negative" v-if="job.ControlError">
@@ -1645,10 +1678,20 @@ watch(
               @click="supervise()"
             />
             <q-btn
+              v-if="
+                job.Status === 'running' && node.CanTimeRuns && !job.Stopping
+              "
+              flat
+              no-caps
+              label="Stop gracefully"
+              :disable="!online(node)"
+              @click="send('graceful-stop')"
+            />
+            <q-btn
               outline
               no-caps
               color="negative"
-              label="Stop"
+              label="Force stop"
               :disable="!online(node)"
               v-if="job.Status === 'running'"
               @click="send('stop')"

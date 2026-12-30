@@ -18,7 +18,7 @@ type outbox struct {
 }
 
 func durable(c Command) bool {
-	return c.Action == "stop" || (c.Action == "start" && (c.TaskID != "" || c.OneShot == nil))
+	return c.Action == "stop" || c.Action == "graceful-stop" || (c.Action == "start" && (c.TaskID != "" || c.OneShot == nil))
 }
 func (h *history) loadOutbox(name string, raw []byte) error {
 	var saved outbox
@@ -74,6 +74,7 @@ func (h *history) stage(instance string, c Command) error {
 	// Whitelist persisted fields. A stop request needs only the target ID.
 	record := Command{Action: c.Action, ID: c.ID, Node: c.Node, Seq: c.Seq}
 	if c.Action == "start" {
+		record.TimeoutMinutes = c.TimeoutMinutes
 		record.Profile, record.Tool, record.WorkDir = c.Profile, c.Tool, c.WorkDir
 		record.Limits, record.Watch, record.TaskID, record.OneShot = c.Limits, c.Watch, c.TaskID, c.OneShot
 		if c.TaskID != "" {

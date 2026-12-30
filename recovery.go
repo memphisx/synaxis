@@ -19,6 +19,7 @@ import (
 
 // Explicit allowlist. Never include a Command, raw Session, or process environment.
 type checkpoint struct {
+	TimeoutMinutes                     int `json:",omitempty"`
 	ID, Tool, Profile, WorkDir, Thread string
 	Options                            runOptions
 	Limits                             Limits
@@ -89,7 +90,7 @@ func (a *agent) restore() error {
 		return errors.New("invalid recovery records")
 	}
 	for _, r := range rows {
-		if time.Since(r.Saved) > 7*24*time.Hour || !valid.MatchString(r.ID) || !valid.MatchString(r.Profile) || !slices.Contains(a.tools, r.Tool) || !r.Options.valid(r.Tool) || !validThread(r.Tool, r.Thread) || !r.Limits.validFor(a.mode) || (r.Tool == "Hermes" && !a.hermes.resume) {
+		if r.TimeoutMinutes < 0 || r.TimeoutMinutes > maxRunMinutes || time.Since(r.Saved) > 7*24*time.Hour || !valid.MatchString(r.ID) || !valid.MatchString(r.Profile) || !slices.Contains(a.tools, r.Tool) || !r.Options.valid(r.Tool) || !validThread(r.Tool, r.Thread) || !r.Limits.validFor(a.mode) || (r.Tool == "Hermes" && !a.hermes.resume) {
 			continue
 		}
 		if !validWorkspace(r.WorkDir) || r.WorkDir == "" {
@@ -100,7 +101,7 @@ func (a *agent) restore() error {
 		if err != nil || !info.IsDir() {
 			continue
 		}
-		a.jobs = append(a.jobs, &proc{thread: r.Thread, saved: r.Saved, Session: &Session{ID: r.ID, Tool: r.Tool, Profile: r.Profile, WorkDir: r.WorkDir, Limits: r.Limits, OneShot: &r.Options, Status: "exited", CanContinue: true, HermesStream: r.Tool == "Hermes", Recovered: true, Usage: r.Usage}})
+		a.jobs = append(a.jobs, &proc{thread: r.Thread, saved: r.Saved, Session: &Session{TimeoutMinutes: r.TimeoutMinutes, ID: r.ID, Tool: r.Tool, Profile: r.Profile, WorkDir: r.WorkDir, Limits: r.Limits, OneShot: &r.Options, Status: "exited", CanContinue: true, HermesStream: r.Tool == "Hermes", Recovered: true, Usage: r.Usage}})
 	}
 	return a.persistRecovery()
 }
@@ -124,7 +125,7 @@ func (a *agent) persistRecovery() error {
 				return err
 			}
 		}
-		rows = append(rows, checkpoint{p.ID, p.Tool, p.Profile, dir, p.thread, *p.OneShot, p.Limits, p.Usage, p.saved})
+		rows = append(rows, checkpoint{p.TimeoutMinutes, p.ID, p.Tool, p.Profile, dir, p.thread, *p.OneShot, p.Limits, p.Usage, p.saved})
 	}
 	plain, err := json.Marshal(rows)
 	if err != nil {

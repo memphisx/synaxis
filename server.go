@@ -85,7 +85,13 @@ type permissionDecision struct {
 	Tool, Decision string
 	At             time.Time
 }
+
+const maxRunMinutes = 7 * 24 * 60
+
 type Session struct {
+	TimeoutMinutes            int                 `json:",omitempty"`
+	Deadline                  *time.Time          `json:",omitempty"`
+	Stopping                  bool                `json:",omitempty"`
 	Permission                *permissionRequest  `json:",omitempty"`
 	LastPermission            *permissionDecision `json:",omitempty"`
 	Recovered                 bool                `json:",omitempty"`
@@ -188,6 +194,7 @@ type workspacePage struct {
 }
 type profileResult struct{ Request, Error string }
 type Node struct {
+	CanTimeRuns     bool                     `json:",omitempty"`
 	CanHandoff      bool                     `json:",omitempty"`
 	GitMode         string                   `json:",omitempty"`
 	Git             *gitResult               `json:",omitempty"`
@@ -226,7 +233,7 @@ func (s *Session) followUp(c Command) (Command, bool) {
 	if !s.CanContinue || s.Status != "exited" || s.OneShot == nil || (s.Tool != "Codex" && s.Tool != "Claude Code" && !(s.Tool == "Hermes" && s.HermesStream)) || c.Parent != s.ID || c.TaskID != "" || !validInstruction(c.Input) {
 		return Command{}, false
 	}
-	return Command{Action: "start", Node: c.Node, ID: c.ID, Parent: s.ID, Input: c.Input, Tool: s.Tool, Profile: s.Profile, WorkDir: s.WorkDir, Limits: s.Limits, OneShot: s.OneShot}, true
+	return Command{Action: "start", Node: c.Node, ID: c.ID, Parent: s.ID, Input: c.Input, Tool: s.Tool, Profile: s.Profile, WorkDir: s.WorkDir, Limits: s.Limits, TimeoutMinutes: s.TimeoutMinutes, OneShot: s.OneShot}, true
 }
 
 func (c Command) validProfileEdit() bool {
@@ -249,6 +256,7 @@ func (c Command) validProfileEdit() bool {
 }
 
 type Command struct {
+	TimeoutMinutes                         int              `json:",omitempty"`
 	Defaults                               *profileDefaults `json:",omitempty"`
 	SourceTask                             string           `json:",omitempty"`
 	BaseCommit                             string           `json:",omitempty"`
@@ -616,6 +624,10 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 				http.Error(w, "Invalid or unsupported working directory", 400)
 				return
 			}
+			if c.TimeoutMinutes < 0 || c.TimeoutMinutes > maxRunMinutes || (c.TimeoutMinutes > 0 && !p.CanTimeRuns) {
+				http.Error(w, "Runtime limit unavailable or invalid", 409)
+				return
+			}
 			if !c.Limits.validFor(p.LimitMode) {
 				http.Error(w, "Resource limits unavailable or invalid", 409)
 				return
@@ -721,7 +733,11 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 				http.Error(w, "Invalid adjustment", 409)
 				return
 			}
-		case "input", "stop":
+		case "input", "stop", "graceful-stop":
+			if c.Action == "graceful-stop" && !p.CanTimeRuns {
+				w.WriteHeader(409)
+				return
+			}
 			if !valid.MatchString(c.ID) {
 				w.WriteHeader(400)
 				return
