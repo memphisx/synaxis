@@ -355,6 +355,7 @@ func (a *agent) apply(c Command) {
 				usage.read(c.Tool, buf[:n], err != nil)
 			}
 			a.Lock()
+			p.ProviderIssue = usage.issue
 			p.Output = append(p.Output, buf[:n]...)
 			a.notify()
 			if extra := len(p.Output) - 32768; extra > 0 {
@@ -616,7 +617,7 @@ func worker(name, server, key string, shell bool) {
 	if err := a.restore(); err != nil {
 		log.Fatal(err)
 	}
-	rep := Report{Node: Node{ClientBuild: buildRevision, CanScheduleMaintenance: true, CanLimitProfiles: true, CanHandoff: a.gitMode != "", GitMode: a.gitMode, LaunchRoot: launchRoot, CanReview: true, Recovery: a.recovery != nil, CanTimeRuns: true, CanSetDefaults: true, CanEditProfiles: true, CanPurge: true, CanBrowse: a.workspaceRoot != "", HermesStream: a.hermes.stream, CanCheckProfile: true, CanAdjust: true, CanRunOnce: true, CanSetWorkDir: true, Name: name, Tools: a.tools, TaskTools: taskTools, LimitMode: a.mode}, Instance: rand.Text()}
+	rep := Report{Node: Node{CanReportIssues: true, ClientBuild: buildRevision, CanScheduleMaintenance: true, CanLimitProfiles: true, CanHandoff: a.gitMode != "", GitMode: a.gitMode, LaunchRoot: launchRoot, CanReview: true, Recovery: a.recovery != nil, CanTimeRuns: true, CanSetDefaults: true, CanEditProfiles: true, CanPurge: true, CanBrowse: a.workspaceRoot != "", HermesStream: a.hermes.stream, CanCheckProfile: true, CanAdjust: true, CanRunOnce: true, CanSetWorkDir: true, Name: name, Tools: a.tools, TaskTools: taskTools, LimitMode: a.mode}, Instance: rand.Text()}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	go a.monitor(ctx)

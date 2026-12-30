@@ -31,3 +31,28 @@ func TestClaudeUsage(t *testing.T) {
 		t.Fatal(u)
 	}
 }
+
+func TestProviderDiagnostics(t *testing.T) {
+	for message, want := range map[string]string{"rate_limit_error": "rate", "invalid_api_key": "auth", "quota exceeded": "quota", "context_length_exceeded": "context"} {
+		var r usageReader
+		r.read("Codex", []byte(`{"type":"item.completed","message":"`+message+`"}`+"\n"), false)
+		if r.issue != "" {
+			t.Fatal("ordinary output classified")
+		}
+		line := `{"type":"turn.failed","error":{"message":"` + message + `"}}` + "\n"
+		r.read("Codex", []byte(line[:9]), false)
+		r.read("Codex", []byte(line[9:]), false)
+		if r.issue != want {
+			t.Fatal(message, r.issue)
+		}
+		r.read("Codex", []byte(`{"type":"turn.completed"}`), true)
+		if r.issue != "" {
+			t.Fatal("recovered error")
+		}
+	}
+	var r usageReader
+	r.read("Claude Code", []byte(strings.Repeat("{\"type\":\"error\"}\n", 3)), true)
+	if r.issue != "repeated" {
+		t.Fatal("missing repeated error label")
+	}
+}

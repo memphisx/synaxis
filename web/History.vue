@@ -1,4 +1,5 @@
 <script setup>
+import { providerIssue } from './providerIssue.js'
 import TranscriptDialog from './TranscriptDialog.vue'
 import SessionLabel from './SessionLabel.vue'
 import { usageSummary } from './usage.js'
@@ -76,6 +77,7 @@ const matching = computed(() => {
           r.Tool,
           r.Profile,
           r.WorkDir,
+          providerIssue(r.ProviderIssue),
           r.status,
           r.client,
         ]
@@ -230,6 +232,9 @@ function canRepeat(row) {
       <div class="content">
         <div>
           <b>{{ r.client }} · {{ r.ID }}</b>
+          <p v-if="providerIssue(r.ProviderIssue)">
+            Possible provider issue · {{ providerIssue(r.ProviderIssue) }}
+          </p>
           <p>
             {{ r.Tool }} · {{ r.Profile }}
             {{ r.Label?.Tags?.map((t) => '#' + t).join(' ') }}

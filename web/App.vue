@@ -1,4 +1,5 @@
 <script setup>
+import { providerIssue } from './providerIssue.js'
 import { onUnmounted } from 'vue'
 import { snapshots } from './transcripts.js'
 function expireSnapshots() {
@@ -1531,6 +1532,9 @@ watch(
               :online="online(node)"
               :api="api"
             />
+            <p role="status" v-if="providerIssue(job?.ProviderIssue)">
+              Possible provider issue · {{ providerIssue(job.ProviderIssue) }}
+            </p>
             <div v-if="job && !runtime" role="status">
               <template v-if="terminalError">
                 Could not load the terminal.

@@ -6,11 +6,14 @@ import (
 	"bytes"
 	"encoding/json"
 	"regexp"
+	"strings"
 )
 
 // Assemble bounded JSON lines independently of the rolling terminal replay.
 // A long line is discarded through its delimiter, including any JSON suffix.
 type usageReader struct {
+	issue         string
+	failures      int
 	hermesSuccess bool
 	thread        string
 	line          []byte
@@ -48,8 +51,12 @@ var threadID = regexp.MustCompile(`^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}
 
 func (r *usageReader) event(tool string) {
 	var event struct {
-		Exit   *int `json:"exit_code"`
-		Tokens struct {
+		IsError bool `json:"is_error"`
+		Error   json.RawMessage
+		Message json.RawMessage
+		Result  json.RawMessage
+		Exit    *int `json:"exit_code"`
+		Tokens  struct {
 			Input, Output *int64
 			Read          *int64 `json:"cache_read"`
 			Write         *int64 `json:"cache_write"`
@@ -69,6 +76,26 @@ func (r *usageReader) event(tool string) {
 	}
 	if json.Unmarshal(r.line, &event) != nil {
 		return
+	}
+	failed := event.Type == "error" || event.Type == "turn.failed" || event.Type == "result" && (event.IsError || strings.HasPrefix(event.Subtype, "error") || event.Exit != nil && *event.Exit != 0)
+	if failed {
+		r.failures++
+		value := strings.ToLower(string(event.Error) + " " + string(event.Message) + " " + string(event.Result))
+		switch {
+		case containsIssue(value, "insufficient_quota", "quota exceeded", "insufficient credits", "credit balance is too low", "usage limit", "billing_error"):
+			r.issue = "quota"
+		case containsIssue(value, "rate_limit", "rate limit", "too many requests", "http 429"):
+			r.issue = "rate"
+		case containsIssue(value, "authentication_error", "authentication failed", "unauthorized", "invalid api key", "invalid_api_key", "not logged in", "login required", "token expired"):
+			r.issue = "auth"
+		case containsIssue(value, "context_length_exceeded", "context window", "context limit", "prompt is too long", "input too long"):
+			r.issue = "context"
+		case r.failures >= 3 && r.issue == "":
+			r.issue = "repeated"
+		}
+	} else if event.Type == "turn.completed" || event.Type == "result" {
+		r.issue = ""
+		r.failures = 0
 	}
 	if r.thread == "" {
 		if tool == "Codex" && event.Type == "thread.started" && threadID.MatchString(event.Thread) {
@@ -123,4 +150,13 @@ func addTokens(dst **int64, n *int64) {
 	}
 	total += *n
 	*dst = &total
+}
+
+func containsIssue(value string, words ...string) bool {
+	for _, word := range words {
+		if strings.Contains(value, word) {
+			return true
+		}
+	}
+	return false
 }

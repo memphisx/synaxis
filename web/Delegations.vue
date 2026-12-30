@@ -335,6 +335,7 @@ const panel = ref(),
   profile = ref('default'),
   notes = ref(''),
   onQuiet = ref(false),
+  onProviderIssue = ref(false),
   onPermission = ref(false),
   reviewMinutes = ref(''),
   failuresOnly = ref(true)
@@ -387,7 +388,7 @@ async function configure(name, id) {
   notes.value = ''
   profile.value = 'default'
   failuresOnly.value = true
-  onPermission.value = onQuiet.value = false
+  onProviderIssue.value = onPermission.value = onQuiet.value = false
   reviewMinutes.value = ''
   await nextTick()
   panel.value?.scrollIntoView()
@@ -427,6 +428,7 @@ async function supervise() {
           Profile: profile.value,
           Notes: notes.value,
           FailuresOnly: failuresOnly.value,
+          OnProviderIssue: onProviderIssue.value,
           OnQuiet: onQuiet.value,
           OnPermission: onPermission.value,
           TimeoutMinutes: Number(reviewMinutes.value),
@@ -789,6 +791,20 @@ async function change(Action, ID, SessionID) {
           maxlength="2048"
           autogrow
         />
+        <q-toggle
+          v-if="
+            nodes[source.name]?.CanReportIssues &&
+            nodes[source.name].Sessions?.find((s) => s.ID === source.id)
+              ?.OneShot
+          "
+          v-model="onProviderIssue"
+          label="Review structured provider errors"
+        />
+        <p v-if="onProviderIssue">
+          Send the issue category for rate, quota, sign-in or context limits and
+          repeated errors. A transient error can trigger a review even if the
+          run later succeeds.
+        </p>
         <q-toggle v-model="failuresOnly" label="Ignore successful exits" />
         <q-toggle
           v-model="onQuiet"
@@ -969,6 +985,9 @@ async function change(Action, ID, SessionID) {
           · {{ task.Status }} · {{ new Date(task.Updated).toLocaleString() }}
           <p v-if="task.Supervisor && task.Status === 'watching'">
             {{ task.Supervisor.FailuresOnly ? 'Abnormal stops' : 'Any stop' }}
+            <span v-if="task.Supervisor.OnProviderIssue">
+              · Provider diagnostics</span
+            >
             <span v-if="task.Supervisor.OnQuiet"> · Quiet alerts</span>
             <span v-if="task.Supervisor.OnPermission"> · Tool requests</span>
             <span v-if="task.Supervisor.TimeoutMinutes">

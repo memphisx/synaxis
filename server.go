@@ -95,6 +95,7 @@ type permissionDecision struct {
 const maxRunMinutes = 7 * 24 * 60
 
 type Session struct {
+	ProviderIssue             string              `json:",omitempty"`
 	TimeoutMinutes            int                 `json:",omitempty"`
 	Deadline                  *time.Time          `json:",omitempty"`
 	Stopping                  bool                `json:",omitempty"`
@@ -231,6 +232,7 @@ func (l *launchPolicy) blockedAt(now time.Time) bool {
 }
 
 type Node struct {
+	CanReportIssues        bool   `json:",omitempty"`
 	ClientBuild            string `json:",omitempty"`
 	ServerBuild            string `json:",omitempty"`
 	CanScheduleMaintenance bool   `json:",omitempty"`

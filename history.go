@@ -18,6 +18,7 @@ const historyLimit = 250
 // Only lifecycle metadata and numeric usage crosses the storage boundary. Never serialize Report
 // or Session directly: both can contain sensitive terminal data.
 type record struct {
+	ProviderIssue             string                `json:",omitempty"`
 	Permissions               *[]permissionDecision `json:",omitempty"`
 	Label                     *sessionLabel         `json:",omitempty"`
 	Model                     string                `json:",omitempty"`
@@ -109,6 +110,9 @@ func (h *history) observe(name string, sessions []*Session, now time.Time) error
 	rows := make([]record, 0, len(old)+len(sessions))
 	for _, s := range sessions {
 		r := record{Usage: s.Usage, WorkDir: s.WorkDir, Limits: s.Limits, Alert: s.Alert, ID: s.ID, Tool: s.Tool, Profile: s.Profile, Status: s.Status, FirstSeen: now}
+		if knownIssue(s.ProviderIssue) {
+			r.ProviderIssue = s.ProviderIssue
+		}
 		if s.OneShot != nil && modelID.MatchString(s.OneShot.Model) {
 			r.Model = s.OneShot.Model
 		}

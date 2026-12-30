@@ -12,6 +12,7 @@ import (
 // A one-shot authorization, bound to one source session and one destination
 // harness. No terminal contents are part of the persisted watch or prompt.
 type supervision struct {
+	OnProviderIssue                                    bool `json:",omitempty"`
 	OnQuiet                                            bool `json:",omitempty"`
 	OnPermission                                       bool `json:",omitempty"`
 	TimeoutMinutes                                     int  `json:",omitempty"`
@@ -181,6 +182,12 @@ func (b *board) advance(name string, p *peer, history []record) ([]Command, erro
 				if outcome == "" {
 					continue
 				}
+			} else if w.OnProviderIssue {
+				for _, s := range p.Sessions {
+					if s.ID == w.Session && knownIssue(s.ProviderIssue) {
+						outcome += " with provider diagnostic: " + s.ProviderIssue
+					}
+				}
 			}
 			t.Status = "waiting"
 			if w.FailuresOnly && outcome == "exited" {
@@ -231,6 +238,13 @@ func (b *board) advance(name string, p *peer, history []record) ([]Command, erro
 // Only normalized events cross into the review prompt. The supervisor cannot
 // answer a permission request or consume the operator's quiet alert.
 func (w *supervision) attention(p *peer, rows []record) string {
+	if w.OnProviderIssue {
+		for _, s := range p.Sessions {
+			if s.ID == w.Session && knownIssue(s.ProviderIssue) {
+				return "provider diagnostic: " + s.ProviderIssue
+			}
+		}
+	}
 	if w.OnPermission {
 		for _, session := range p.Sessions {
 			if session.ID == w.Session && session.Permission != nil && session.Permission.Expires.After(p.Seen) {
@@ -246,4 +260,12 @@ func (w *supervision) attention(p *peer, rows []record) string {
 		}
 	}
 	return ""
+}
+
+func knownIssue(code string) bool {
+	switch code {
+	case "rate", "auth", "quota", "context", "repeated":
+		return true
+	}
+	return false
 }

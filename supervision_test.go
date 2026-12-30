@@ -318,3 +318,21 @@ func TestScheduledResources(t *testing.T) {
 		t.Fatal("stale metrics")
 	}
 }
+
+func TestIssueReview(t *testing.T) {
+	for _, status := range []string{"running", "exited", "failed"} {
+		b, _ := openBoard(t.TempDir(), map[string]string{"lab": "key"})
+		w := &supervision{Source: "lab", Session: "s", OnProviderIssue: true, FailuresOnly: true}
+		b.tasks = []task{{Status: "watching", Supervisor: w}}
+		s := &Session{ID: "s", ProviderIssue: "untrusted details", Status: "running"}
+		p := &peer{Node: Node{Sessions: []*Session{s}}}
+		if w.attention(p, nil) != "" {
+			t.Fatal("accepted raw error")
+		}
+		s.Status = status
+		s.ProviderIssue = "rate"
+		if _, err := b.advance("lab", p, nil); err != nil || b.tasks[0].Status != "waiting" || !strings.Contains(b.tasks[0].Description, "provider diagnostic: rate") {
+			t.Fatal(err, b.tasks)
+		}
+	}
+}
