@@ -12,9 +12,10 @@ import (
 
 func TestClientService(t *testing.T) {
 	s := clientService{platform: "linux", home: "/home/test user", exe: "/home/test user/synaxis", server: "https://control.example:8080", name: "desk", path: "/usr/bin:/bin", workspace: "/projects/A & B 100%"}
+	t.Setenv("SYNAXIS_WORKSPACE_STRICT", "1")
 	t.Setenv("SYNAXIS_KEY", "private-test-value")
 	linux, err := s.render()
-	if err != nil || !strings.Contains(linux, `ExecStart=":/home/test user/synaxis"`) || !strings.Contains(linux, "100%%") || strings.Contains(linux, "private-test-value") || strings.Contains(linux, "-shell") {
+	if err != nil || !strings.Contains(linux, "SYNAXIS_WORKSPACE_STRICT=1") || !strings.Contains(linux, `ExecStart=":/home/test user/synaxis"`) || !strings.Contains(linux, "100%%") || strings.Contains(linux, "private-test-value") || strings.Contains(linux, "-shell") {
 		t.Fatal(linux, err)
 	}
 	s.platform = "darwin"
@@ -23,7 +24,7 @@ func TestClientService(t *testing.T) {
 	var plist struct {
 		XMLName xml.Name `xml:"plist"`
 	}
-	if err != nil || xml.Unmarshal([]byte(mac), &plist) != nil || !strings.Contains(mac, "A &amp; B") || !strings.Contains(mac, "-shell") || strings.Contains(mac, "private-test-value") {
+	if err != nil || !strings.Contains(mac, "SYNAXIS_WORKSPACE_STRICT") || xml.Unmarshal([]byte(mac), &plist) != nil || !strings.Contains(mac, "A &amp; B") || !strings.Contains(mac, "-shell") || strings.Contains(mac, "private-test-value") {
 		t.Fatal(mac, err)
 	}
 	for _, v := range []string{"https://operator:secret@host", "http://host/?key=abc", "file:///path", "localhost"} {

@@ -20,6 +20,29 @@ func validWorkspace(dir string) bool {
 	return dir == "" || (filepath.IsAbs(dir) && len(dir) <= 4096 && !strings.ContainsAny(dir, "\x00\n\r"))
 }
 
+// Early feedback only. The worker also checks the actual directory at launch.
+func workspaceAllowed(base, path string) bool {
+	if !validWorkspace(path) {
+		return false
+	}
+	if base == "" || path == "" || base == path {
+		return true
+	}
+	if !filepath.IsAbs(base) || filepath.Clean(path) != path {
+		return false
+	}
+	rel, err := filepath.Rel(base, path)
+	if err != nil || !filepath.IsLocal(rel) {
+		return false
+	}
+	for _, part := range strings.Split(rel, "/") {
+		if strings.HasPrefix(part, ".") {
+			return false
+		}
+	}
+	return true
+}
+
 // A nil OneShot keeps the existing interactive terminal contract.
 type runOptions struct {
 	Model, Effort string
@@ -110,6 +133,7 @@ type workspacePage struct {
 }
 type profileResult struct{ Request, Error string }
 type Node struct {
+	LaunchRoot      string                   `json:",omitempty"`
 	CanReview       bool                     `json:",omitempty"`
 	Recovery        bool                     `json:",omitempty"`
 	RecoveryError   bool                     `json:",omitempty"`
@@ -501,7 +525,7 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 				http.Error(w, "Invalid or unsupported one-shot run", 400)
 				return
 			}
-			if !validWorkspace(c.WorkDir) || (c.WorkDir != "" && !p.CanSetWorkDir) {
+			if !workspaceAllowed(p.LaunchRoot, c.WorkDir) || (c.WorkDir != "" && !p.CanSetWorkDir) {
 				http.Error(w, "Invalid or unsupported working directory", 400)
 				return
 			}

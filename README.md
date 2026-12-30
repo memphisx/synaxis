@@ -148,7 +148,18 @@ The client discovers `codex`, `claude` and `hermes` via PATH. Add `-shell` to of
 
 To enable **Browse workspaces**, start a client with `SYNAXIS_WORKSPACE_ROOT=/absolute/path/to/projects`. The operator can browse visible directories underneath this root and select a launch path. The client skips dot directories and symlinks, checks for a Git marker without reading repository contents and returns up to 128 entries per directory. A large directory can produce a partial listing. The most recent listing is shared with connected operators. Bookmarks are stored in the current browser per client, up to 20 paths.
 
-The discovery root limits browsing only. Operators can still enter other absolute paths. Restrict the client OS account and its filesystem permissions to control actual access.
+By default the discovery root limits browsing only. Operators can still enter other absolute paths.
+
+To restrict starting directories, set both variables on the client before starting it or installing its user service.
+
+```sh
+export SYNAXIS_WORKSPACE_ROOT="$HOME/projects"
+export SYNAXIS_WORKSPACE_STRICT=1
+```
+
+The dashboard shows the resolved launch root. A blank working directory starts at that root. Sessions, follow-ups, delegated jobs, supervisor launches and optional shells must start there or in a visible subdirectory. The worker checks the directory on each launch and rejects hidden components, symlinks beneath the root, missing folders and traversal. If the root is moved or replaced, restart the client to select the new directory. Reinstall an existing service to change its configuration.
+
+This setting governs the initial working directory only. A process can subsequently change directories, read files and run commands with the permissions of the client account. Use OS isolation for untrusted work and keep remote shells disabled unless needed.
 
 ### Structured chat and one-shot prompts
 

@@ -198,11 +198,22 @@ function resetRun() {
 watch(tool, resetRun)
 const workDir = ref('')
 const starting = ref(false)
+function withinRoot(path, root) {
+  if (!root || path === root) return true
+  return (
+    path.startsWith(root + '/') &&
+    path
+      .slice(root.length + 1)
+      .split('/')
+      .every((part) => part && !part.startsWith('.'))
+  )
+}
 const validDir = computed(
   () =>
     !workDir.value ||
     (node.value?.CanSetWorkDir &&
       workDir.value.startsWith('/') &&
+      withinRoot(workDir.value, node.value?.LaunchRoot) &&
       !/[\0\r\n]/.test(workDir.value) &&
       new TextEncoder().encode(workDir.value).length <= 4096),
 )
@@ -929,10 +940,22 @@ watch(
               dense
               label="Working directory"
               v-model="workDir"
-              placeholder="/path/to/project"
-              hint="Absolute path on the client. Leave blank to use its launch directory."
+              :placeholder="node.LaunchRoot || '/path/to/project'"
+              :hint="
+                node.LaunchRoot
+                  ? 'Launch root · ' +
+                    node.LaunchRoot +
+                    ' · Leave blank to use this directory.'
+                  : 'Absolute path on the client. Leave blank to use its launch directory.'
+              "
               :error="!validDir"
-              error-message="Enter an absolute path supported by this client, up to 4096 bytes."
+              :error-message="
+                node.LaunchRoot
+                  ? 'Choose a visible folder within ' +
+                    node.LaunchRoot +
+                    ' without symlinks.'
+                  : 'Enter an absolute path supported by this client, up to 4096 bytes.'
+              "
             />
             <p v-else>
               This client uses its launch directory. Update the client to choose

@@ -10,6 +10,12 @@ import (
 )
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "-workspace-exec" {
+		if err := workspaceExec(os.Args[2:]); err != nil {
+			log.Fatal("Cannot start harness in selected workspace: ", err)
+		}
+		return
+	}
 	listen := flag.String("listen", "127.0.0.1:8080", "server address")
 	name := flag.String("client", "", "client name (enables worker mode)")
 	server := flag.String("server", "http://127.0.0.1:8080", "control plane")

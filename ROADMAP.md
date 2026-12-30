@@ -54,7 +54,8 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [ ] Permanent profile removal, defaults, descriptions, colours, configuration, model preferences, environment, MCP settings and limits.
 - [ ] Guided local authentication, status and expiry warnings across supported providers.
 - [x] Opt-in directory browsing, Git project markers and per-client browser bookmarks.
-- [ ] Recent projects, instructions, profile bindings and enforced launch path restrictions.
+- [x] Optional client-enforced launch directory restrictions for sessions, continuations and delegated work.
+- [ ] Recent projects, instructions and profile bindings.
 - [ ] Git discovery, clone, branches, status, diffs, history, isolated worktrees, review, conflict reporting and pull requests.
 
 ### Durable conversations

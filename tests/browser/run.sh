@@ -22,6 +22,7 @@ cat >"$tmp/codex" <<'FAKE'
 if [ "$1" = --version ]; then echo 'Codex 1.2.3';exit 0;fi
 if [ "$1" = login ] && [ "$2" = status ];then echo 'private status output';exit 0;fi
 if [ "$#" -eq 0 ];then echo 'Ready';read -r line;exit 0;fi
+test -d .git || exit 2
 thread=01912345-aaaa-4444-bbbb-123456789012
 if [ "$2" = resume ]; then
   test "$3" = --json && test "$4" = -- && test "$5" = "$thread" && test "$6" = "Task:
@@ -40,6 +41,7 @@ cat >"$tmp/hermes" <<'FAKE'
 #!/bin/sh
 if [ "$1" = --version ]; then echo 'Hermes 1.2.3'; exit 0; fi
 if [ "$2" = --help ]; then echo '--format stream-json --resume --usage-file'; exit 0; fi
+test -d 'Review project/.git' || exit 2
 test "$1 $2 $3 $4" = 'chat --oneshot --format stream-json' || exit 1
 shift 4
 reply="First reply"
@@ -92,7 +94,7 @@ for port in "${ports[@]}";do
 done
 unset SYNAXIS_DATABASE_URL
 mkdir -p "$tmp/work/Review project/.git"
-SYNAXIS_WORKSPACE_ROOT="$tmp/work" HOME="$tmp" PATH="$tmp:/bin:/usr/bin" SYNAXIS_KEY=test-only-client-123456789 "$tmp/native" -client Atlas -server "http://127.0.0.1:$worker_port" &
+SYNAXIS_WORKSPACE_STRICT=1 SYNAXIS_WORKSPACE_ROOT="$tmp/work" HOME="$tmp" PATH="$tmp:/bin:/usr/bin" SYNAXIS_KEY=test-only-client-123456789 "$tmp/native" -client Atlas -server "http://127.0.0.1:$worker_port" &
 client=$!
 curl -fsS -H "Authorization: Bearer ${SYNAXIS_MCP_KEYS#*=}" -d '{"Action":"ask","Description":"Which build?","Choices":["Debug","Release"]}' http://127.0.0.1:29319/tasks/Atlas >/dev/null
 node tests/browser/check.js

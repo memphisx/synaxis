@@ -62,6 +62,12 @@ func (s clientService) render() (string, error) {
 		}
 		env = append(env, [2]string{"SYNAXIS_RESUME_KEY_FILE", key})
 	}
+	if err := checkWorkspaceMode(s.workspace); err != nil {
+		return "", err
+	}
+	if os.Getenv("SYNAXIS_WORKSPACE_STRICT") == "1" {
+		env = append(env, [2]string{"SYNAXIS_WORKSPACE_STRICT", "1"})
+	}
 	if s.workspace != "" {
 		env = append(env, [2]string{"SYNAXIS_WORKSPACE_ROOT", s.workspace})
 	}

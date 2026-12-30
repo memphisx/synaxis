@@ -38,6 +38,7 @@ type agent struct {
 	recoveryError   bool
 	profileResult   *profileResult
 	workspaceRoot   string
+	launchRoot      *os.File
 	listing         bool
 	workspace       *workspacePage
 	hermes          hermesFeatures
@@ -157,7 +158,19 @@ func (a *agent) apply(c Command) {
 		p.Output = []byte("Expected an absolute working directory.")
 		return
 	}
-	if c.WorkDir != "" {
+	var pinned *os.File
+	if a.launchRoot != nil {
+		var err error
+		pinned, err = openLaunchDir(a.launchRoot, a.workspaceRoot, c.WorkDir)
+		if err != nil {
+			p.Output = []byte("Working directory must be an available visible directory inside the configured workspace root. Symlinks are not allowed.")
+			return
+		}
+		defer pinned.Close()
+		if c.WorkDir == "" {
+			c.WorkDir = a.workspaceRoot
+		}
+	} else if c.WorkDir != "" {
 		info, err := os.Stat(c.WorkDir)
 		if err != nil || !info.IsDir() {
 			p.Output = []byte("Working directory missing or inaccessible on this client.")
@@ -208,7 +221,13 @@ func (a *agent) apply(c Command) {
 			return
 		}
 	}
-	tty, err := terminal(cmd)
+	if pinned != nil {
+		err = pinLaunch(cmd, pinned)
+	}
+	var tty *os.File
+	if err == nil {
+		tty, err = terminal(cmd)
+	}
 	if err != nil {
 		if closeHook != nil {
 			closeHook()
@@ -433,6 +452,18 @@ func worker(name, server, key string, shell bool) {
 		}
 		a.workspaceRoot = resolved
 	}
+	launchRoot := ""
+	if err := checkWorkspaceMode(a.workspaceRoot); err != nil {
+		log.Fatal(err)
+	}
+	if os.Getenv("SYNAXIS_WORKSPACE_STRICT") == "1" {
+		launchRoot = a.workspaceRoot
+		a.launchRoot, err = os.Open(launchRoot)
+		if err != nil {
+			log.Fatal(err)
+		}
+		defer a.launchRoot.Close()
+	}
 	a.groupRoot = os.Getenv("SYNAXIS_CGROUP_ROOT")
 	if a.groupRoot != "" {
 		if err := probeGroup(a.groupRoot); err != nil {
@@ -468,7 +499,7 @@ func worker(name, server, key string, shell bool) {
 	if err := a.restore(); err != nil {
 		log.Fatal(err)
 	}
-	rep := Report{Node: Node{CanReview: true, Recovery: a.recovery != nil, CanEditProfiles: true, CanBrowse: a.workspaceRoot != "", HermesStream: a.hermes.stream, CanCheckProfile: true, CanAdjust: true, CanRunOnce: true, CanSetWorkDir: true, Name: name, Tools: a.tools, TaskTools: taskTools, LimitMode: a.mode}, Instance: rand.Text()}
+	rep := Report{Node: Node{LaunchRoot: launchRoot, CanReview: true, Recovery: a.recovery != nil, CanEditProfiles: true, CanBrowse: a.workspaceRoot != "", HermesStream: a.hermes.stream, CanCheckProfile: true, CanAdjust: true, CanRunOnce: true, CanSetWorkDir: true, Name: name, Tools: a.tools, TaskTools: taskTools, LimitMode: a.mode}, Instance: rand.Text()}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	go a.monitor(ctx)

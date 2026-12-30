@@ -28,6 +28,14 @@ try {
   await click('Connect')
   await page.locator('.fleet').getByText('Atlas').first().waitFor()
   await page.locator('.fleet .q-btn').first().click()
+  const directory = page.getByLabel('Working directory', { exact: true })
+  await directory.fill('/outside')
+  await page.getByText(/Choose a visible folder within/).waitFor()
+  assert.equal(
+    await page.getByRole('button', { name: 'Start session' }).isDisabled(),
+    true,
+  )
+  await directory.fill('')
   await click('Browse workspaces')
   await page.getByRole('button', { name: /Review project/ }).click()
   await page.getByText('No matching folders.').waitFor()
