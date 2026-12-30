@@ -3,9 +3,8 @@
 package main
 
 import (
-	"bytes"
+	"context"
 	"crypto/rand"
-	"encoding/json"
 	"fmt"
 	"log"
 	"net/http"
@@ -17,6 +16,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/gorilla/websocket"
 )
 
 type proc struct {
@@ -30,6 +31,14 @@ type agent struct {
 	root  string
 	tools []string
 	jobs  []*proc
+	dirty chan struct{}
+}
+
+func (a *agent) notify() {
+	select {
+	case a.dirty <- struct{}{}:
+	default:
+	}
 }
 
 func (a *agent) apply(c Command) {
@@ -106,6 +115,7 @@ func (a *agent) apply(c Command) {
 			n, err := tty.Read(buf)
 			a.Lock()
 			p.Output = append(p.Output, buf[:n]...)
+			a.notify()
 			if extra := len(p.Output) - 32768; extra > 0 {
 				p.Output = p.Output[extra:]
 				p.Offset += int64(extra)
@@ -126,6 +136,7 @@ func (a *agent) apply(c Command) {
 		}
 		p.CPU = 0
 		p.RSS = 0
+		a.notify()
 	}()
 }
 func (a *agent) sample() {
@@ -161,7 +172,7 @@ func worker(name, server, key string, shell bool) {
 	if err != nil {
 		log.Fatal(err)
 	}
-	a := agent{root: filepath.Join(home, ".synaxis", "profiles")}
+	a := agent{dirty: make(chan struct{}, 1), root: filepath.Join(home, ".synaxis", "profiles")}
 	for _, tool := range []string{"Codex", "Claude Code", "Hermes", "Shell"} {
 		if tool == "Shell" && !shell {
 			continue
@@ -172,55 +183,96 @@ func worker(name, server, key string, shell bool) {
 	}
 	log.Printf("%s offers %v", name, a.tools)
 	rep := Report{Node: Node{Name: name, Tools: a.tools}, Instance: rand.Text()}
-	client := http.Client{Timeout: 4 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	done := make(chan os.Signal, 1)
-	signal.Notify(done, os.Interrupt, syscall.SIGTERM)
-	var next time.Time
-	for {
-		if time.Now().After(next) {
-			a.sample()
-			next = time.Now().Add(2 * time.Second)
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
+	url := strings.Replace(strings.TrimRight(server, "/"), "http", "ws", 1) + "/stream/" + name
+	for ctx.Err() == nil {
+		err := a.stream(ctx, url, key, &rep)
+		if ctx.Err() != nil {
+			break
 		}
-		a.Lock()
-		rep.Sessions = nil
-		for _, p := range a.jobs {
-			rep.Sessions = append(rep.Sessions, p.Session)
-		}
-		data, _ := json.Marshal(rep)
-		a.Unlock()
-		req, err := http.NewRequest("POST", strings.TrimRight(server, "/")+"/sync/"+name, bytes.NewReader(data))
-		if err != nil {
-			log.Fatal(err)
-		}
-		req.Header.Set("Authorization", "Bearer "+key)
-		res, err := client.Do(req)
-		if err != nil {
-			log.Print(err)
-		} else {
-			var cmds []Command
-			if res.StatusCode == 200 && json.NewDecoder(res.Body).Decode(&cmds) == nil {
-				for _, c := range cmds {
-					if c.Seq > rep.Ack {
-						a.apply(c)
-						rep.Ack = c.Seq
-					}
-				}
-			} else {
-				log.Println("sync failed", res.Status)
-			}
-			res.Body.Close()
-		}
+		log.Printf("Disconnected (%v), retrying", err)
 		select {
-		case <-done:
-			a.Lock()
-			for _, p := range a.jobs {
-				if p.Status == "running" {
-					syscall.Kill(-p.pid, syscall.SIGKILL)
+		case <-ctx.Done():
+		case <-time.After(time.Second):
+		}
+	}
+	a.Lock()
+	defer a.Unlock()
+	for _, p := range a.jobs {
+		if p.Status == "running" {
+			syscall.Kill(-p.pid, syscall.SIGKILL)
+		}
+	}
+}
+
+func (a *agent) stream(ctx context.Context, url, key string, rep *Report) error {
+	dialer := websocket.Dialer{HandshakeTimeout: 5 * time.Second}
+	c, _, err := dialer.DialContext(ctx, url, http.Header{"Authorization": {"Bearer " + key}})
+	if err != nil {
+		return err
+	}
+	defer c.Close()
+	c.SetReadLimit(2 << 20)
+	incoming := make(chan []Command)
+	failed := make(chan error, 1)
+	done := make(chan struct{})
+	defer close(done)
+	go func() {
+		for {
+			var commands []Command
+			c.SetReadDeadline(time.Now().Add(7 * time.Second))
+			if err := c.ReadJSON(&commands); err != nil {
+				failed <- err
+				return
+			}
+			if len(commands) > 0 {
+				select {
+				case incoming <- commands:
+				case <-done:
+					return
 				}
 			}
-			a.Unlock()
-			return
-		case <-time.After(300 * time.Millisecond):
+		}
+	}()
+	seen := cursors{}
+	ticker := time.NewTicker(2 * time.Second)
+	defer ticker.Stop()
+	send := func() error {
+		a.Lock()
+		n := rep.Node
+		for _, p := range a.jobs {
+			n.Sessions = append(n.Sessions, p.Session)
+		}
+		frame := *rep
+		frame.Node = seen.delta(n)
+		a.Unlock()
+		return writeFrame(c, frame)
+	}
+	if err := send(); err != nil {
+		return err
+	}
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case err := <-failed:
+			return err
+		case commands := <-incoming:
+			for _, cmd := range commands {
+				if cmd.Seq > rep.Ack {
+					a.apply(cmd)
+					rep.Ack = cmd.Seq
+				}
+			}
+		case <-ticker.C:
+			a.sample()
+		case <-a.dirty:
+			// Coalesce terminal bursts into a single frame.
+			time.Sleep(12 * time.Millisecond)
+		}
+		if err := send(); err != nil {
+			return err
 		}
 	}
 }

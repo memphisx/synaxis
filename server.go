@@ -22,6 +22,7 @@ type Session struct {
 	Offset                    int64
 }
 type Node struct {
+	Online   bool
 	Name     string
 	Tools    []string
 	Sessions []*Session
@@ -53,22 +54,38 @@ func hub(admin string, keys map[string]string) http.Handler {
 	mux := http.NewServeMux()
 	var mu sync.Mutex
 	peers := map[string]*peer{}
-	mux.HandleFunc("POST /sync/{name}", func(w http.ResponseWriter, r *http.Request) {
-		name := r.PathValue("name")
-		if !authorized(r, keys[name]) {
-			w.WriteHeader(401)
-			return
+	changed := make(chan struct{})
+	commands := make(chan struct{})
+	snapshot := func() (map[string]Node, <-chan struct{}) {
+		mu.Lock()
+		defer mu.Unlock()
+		nodes := map[string]Node{}
+		for k, p := range peers {
+			n := p.Node
+			n.Online = time.Since(n.Seen) < 5*time.Second
+			nodes[k] = n
 		}
-		var report Report
-		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<20)).Decode(&report) != nil || report.Instance == "" {
-			w.WriteHeader(400)
-			return
+		return nodes, changed
+	}
+	mux.HandleFunc("GET /events", func(w http.ResponseWriter, r *http.Request) { dashboard(w, r, admin, snapshot) })
+	accept := func(name string, report Report, delta bool) bool {
+		if report.Instance == "" || len(report.Sessions) > 12 {
+			return false
+		}
+		for _, s := range report.Sessions {
+			if s == nil || !valid.MatchString(s.ID) || s.Offset < 0 || s.Offset > 1<<60 || len(s.Output) > 32768 {
+				return false
+			}
 		}
 		mu.Lock()
+		defer mu.Unlock()
 		p := peers[name]
 		if p == nil || p.instance != report.Instance {
 			p = &peer{instance: report.Instance, seq: report.Ack}
 			peers[name] = p
+		}
+		if delta {
+			mergeOutput(p.Node, report.Node)
 		}
 		p.Node = report.Node
 		p.Name = name
@@ -76,9 +93,57 @@ func hub(admin string, keys map[string]string) http.Handler {
 		for len(p.queue) > 0 && p.queue[0].Seq <= report.Ack {
 			p.queue = p.queue[1:]
 		}
-		data, _ := json.Marshal(p.queue)
-		mu.Unlock()
-		w.Write(data)
+		close(changed)
+		changed = make(chan struct{})
+		return true
+	}
+	pending := func(name string) ([]Command, <-chan struct{}) {
+		mu.Lock()
+		defer mu.Unlock()
+		if p := peers[name]; p != nil {
+			return append([]Command(nil), p.queue...), commands
+		}
+		return nil, commands
+	}
+	mux.HandleFunc("GET /stream/{name}", func(w http.ResponseWriter, r *http.Request) {
+		name := r.PathValue("name")
+		if !authorized(r, keys[name]) {
+			w.WriteHeader(401)
+			return
+		}
+		first := true
+		ready := make(chan struct{})
+		clientStream(w, r, func(report Report) bool {
+			if !accept(name, report, !first) {
+				return false
+			}
+			if first {
+				close(ready)
+				first = false
+			}
+			return true
+		}, func() ([]Command, <-chan struct{}) {
+			select {
+			case <-ready:
+				return pending(name)
+			default:
+				return nil, ready
+			}
+		})
+	})
+	mux.HandleFunc("POST /sync/{name}", func(w http.ResponseWriter, r *http.Request) {
+		name := r.PathValue("name")
+		if !authorized(r, keys[name]) {
+			w.WriteHeader(401)
+			return
+		}
+		var report Report
+		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<20)).Decode(&report) != nil || !accept(name, report, false) {
+			w.WriteHeader(400)
+			return
+		}
+		queue, _ := pending(name)
+		json.NewEncoder(w).Encode(queue)
 	})
 	mux.HandleFunc("/api", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
@@ -87,13 +152,8 @@ func hub(admin string, keys map[string]string) http.Handler {
 			return
 		}
 		if r.Method == "GET" {
-			mu.Lock()
-			nodes := map[string]Node{}
-			for k, p := range peers {
-				nodes[k] = p.Node
-			}
+			nodes, _ := snapshot()
 			data, _ := json.Marshal(nodes)
-			mu.Unlock()
 			w.Write(data)
 			return
 		}
@@ -128,6 +188,8 @@ func hub(admin string, keys map[string]string) http.Handler {
 		p.seq++
 		c.Seq = p.seq
 		p.queue = append(p.queue, c)
+		close(commands)
+		commands = make(chan struct{})
 		w.Write([]byte(c.ID))
 	})
 	mux.Handle("/", http.FileServer(http.Dir("web/dist")))

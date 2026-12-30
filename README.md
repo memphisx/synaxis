@@ -1,6 +1,6 @@
 # Synaxis
 
-Synaxis is a LAN control plane for managing AI coding agents across multiple machines from one dashboard. One Go binary runs in server or client mode. The server serves a Vue 3 and Quasar dashboard themed with [Etesian Design](https://github.com/Etesian-design/design). Clients open outbound HTTP connections and launch installed CLI tools in 100 × 30 pseudo-terminals. The browser renders terminal bytes with xterm.js.
+Synaxis is a LAN control plane for managing AI coding agents across multiple machines from one dashboard. One Go binary runs in server or client mode. The server serves a Vue 3 and Quasar dashboard themed with [Etesian Design](https://github.com/Etesian-design/design). Clients open outbound WebSocket connections and launch installed CLI tools in 100 × 30 pseudo-terminals. The browser renders terminal bytes with xterm.js.
 
 ## Docker Compose
 
@@ -8,14 +8,14 @@ The image contains the control plane and the built dashboard. Run clients direct
 
 ### Run a published image
 
-From the repository root, create a new `.env` once. This example pins the first release. Change the tag to select a newer release or use latest to follow main.
+From the repository root, create a new `.env` once. This example follows main. Pin a version tag or digest for a repeatable deployment. Use a matching client build.
 
 ```sh
 (
   set -euC
   umask 077
   {
-    echo 'SYNAXIS_IMAGE=ghcr.io/memphisx/synaxis:v0.1.0'
+    echo 'SYNAXIS_IMAGE=ghcr.io/memphisx/synaxis:latest'
     echo 'SYNAXIS_BIND=127.0.0.1'
     echo 'SYNAXIS_PORT=8080'
     echo "SYNAXIS_ADMIN=$(openssl rand -hex 32)"
@@ -92,9 +92,15 @@ Set SYNAXIS_CLIENTS to comma-separated name=key pairs and bind the server with `
 
 Each session gets HOME, CODEX_HOME, CLAUDE_CONFIG_DIR and HERMES_HOME pointing at `~/.synaxis/profiles/<tool>/<profile>` on that client, with private XDG paths and a minimal environment. Authenticate inside the session. This separates file locations only. OS keychains, project configuration and filesystem permissions can still be shared. Verify each provider's login behavior before using real accounts. No credentials are imported from existing profiles. Login prompts and any secrets printed by a CLI are visible to the control plane.
 
+## Streaming and upgrades
+
+Upgrade the control plane before upgrading clients. The new server still accepts v0.1.0 clients on the HTTP sync endpoint. The new client needs a server with WebSocket support. For local development before publication, use the local build override above. Reverse proxies must support WebSocket upgrades on `/events` and `/stream/{name}`.
+
+The dashboard sends its key in the first frame. Clients authenticate at the handshake. Terminal output travels as byte deltas with absolute offsets. The dashboard submits input and session commands over HTTP, and the server pushes them to the client. Heartbeats run every two seconds. A client is marked offline after five seconds without a report. Keep the client process running to preserve sessions through a server restart.
+
 ## Prototype boundaries
 
-- Clients poll every 300 ms and the dashboard every 350 ms. Snapshots include up to 32 KiB of output per session. Replaying truncated terminal history can lose display state. Keep this to a small fleet. Each client retains up to 12 sessions and evicts finished sessions first. Extra launches at capacity are ignored.
+- Reconnect snapshots include up to 32 KiB of output per session. Replaying truncated terminal history can lose display state. Keep this to a small fleet. Each client retains up to 12 sessions and evicts finished sessions first. Extra launches at capacity are ignored.
 - Server state is in memory. A client reconnects with its current sessions after a server restart. Queued commands can be lost. Quasar displays exit notifications for transitions observed while the page is open.
 - CPU and resident memory are sampled every two seconds via ps by process group. Detached children and separate job-control groups can be missed. There is no limit enforcement.
-- Planned work includes streaming with reconnect support, durable monitoring and Pushover, platform-specific resource limits, permission-scoped MCP delegation, review and summary workflows, PWA and Android packaging.
+- Planned work includes durable monitoring and Pushover, platform-specific resource limits, permission-scoped MCP delegation, review and summary workflows, PWA and Android packaging.

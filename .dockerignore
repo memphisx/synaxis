@@ -11,3 +11,6 @@ web/**
 !web/vite.config.js
 !web/App.vue
 !web/main.js
+
+!go.sum
+!stream.go

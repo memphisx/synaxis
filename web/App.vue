@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, nextTick } from 'vue'
+import { ref, computed, watch, nextTick } from 'vue'
 import { Notify } from 'quasar'
 import { Terminal } from '@xterm/xterm'
 const key = ref(''),
@@ -12,7 +12,8 @@ const key = ref(''),
   screen = ref()
 const node = computed(() => nodes.value?.[name.value])
 const job = computed(() => node.value?.Sessions?.find((s) => s.ID === id.value))
-const online = (n) => n && Date.now() - Date.parse(n.Seen) < 5000
+const connected = ref(false)
+const online = (n) => connected.value && n?.Online
 const reload = () => location.reload()
 let terminal,
   offset = 0,
@@ -22,8 +23,8 @@ let terminal,
 async function api(command) {
   const res = await fetch('/api', {
     headers: { Authorization: 'Bearer ' + key.value },
-    method: command ? 'POST' : 'GET',
-    body: command ? JSON.stringify(command) : undefined,
+    method: 'POST',
+    body: JSON.stringify(command),
   })
   if (!res.ok)
     throw Error(
@@ -34,6 +35,7 @@ async function api(command) {
   return res.text()
 }
 function send(Action, Input = '') {
+  if (!online(node.value)) return
   const command = {
     Action,
     Input,
@@ -54,24 +56,78 @@ function choose(n) {
   tool.value = n.Tools?.[0] || ''
   id.value = n.Sessions?.at(-1)?.ID || ''
 }
-async function poll() {
+function receive(data) {
+  for (const n of Object.values(data)) {
+    const old = nodes.value?.[n.Name]
+    if (old && old.Online !== n.Online)
+      Notify.create(n.Name + (n.Online ? ' reconnected' : ' went offline'))
+    for (const s of n.Sessions || []) {
+      const prior = old?.Sessions?.find((o) => o.ID === s.ID)
+      if (s.Status !== 'running' && prior?.Status === 'running')
+        Notify.create(n.Name + ' · ' + s.Tool + ' · ' + s.Status)
+      const chunk = atob(s.Output || '')
+      const previous =
+        prior && prior.Offset + prior.Output.length === s.Offset
+          ? prior.Output
+          : ''
+      s.Output = (previous + chunk).slice(-32768)
+      s.Offset += chunk.length - s.Output.length
+    }
+  }
+  nodes.value = data
+  if (!node.value && Object.keys(data).length) choose(Object.values(data)[0])
+}
+
+function connect() {
   if (connecting) return
   connecting = true
-  try {
-    const data = JSON.parse(await api())
-    for (const n of Object.values(data))
-      for (const s of n.Sessions || []) {
-        if (
-          s.Status !== 'running' &&
-          nodes.value?.[n.Name]?.Sessions?.find((old) => old.ID === s.ID)
-            ?.Status === 'running'
-        )
-          Notify.create(n.Name + ' · ' + s.Tool + ' · ' + s.Status)
-      }
-    nodes.value = data
+  const url = new URL('/events', location.href)
+  url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
+  const socket = new WebSocket(url)
+  let timeout
+  function heartbeat() {
+    clearTimeout(timeout)
+    timeout = setTimeout(() => {
+      socket.onclose = null
+      socket.onmessage = null
+      socket.close()
+      retry()
+    }, 8000)
+  }
+  function retry() {
+    clearTimeout(timeout)
+    connected.value = false
+    error.value = 'Connection lost. Reconnecting…'
+    setTimeout(() => {
+      connecting = false
+      connect()
+    }, 1000)
+  }
+  heartbeat()
+  socket.onopen = () => socket.send(JSON.stringify(key.value))
+  socket.onmessage = ({ data }) => {
+    heartbeat()
+    connected.value = true
     error.value = ''
-    if (!node.value && Object.keys(data).length) choose(Object.values(data)[0])
-    await nextTick()
+    receive(JSON.parse(data))
+  }
+  socket.onclose = ({ code }) => {
+    clearTimeout(timeout)
+    if (code === 4001 || !nodes.value) {
+      connected.value = false
+      connecting = false
+      nodes.value = null
+      error.value =
+        code === 4001
+          ? 'Check your operator key'
+          : 'Unable to connect. Try again.'
+    } else retry()
+  }
+}
+
+watch(
+  [job, name, id],
+  () => {
     const s = job.value
     const sessionKey = s ? JSON.stringify([name.value, s.ID]) : ''
     if (selected !== sessionKey) {
@@ -102,32 +158,28 @@ async function poll() {
           )
             send('input', input)
         })
-        terminal.focus()
+        nextTick(() => terminal?.focus())
       }
-      const bytes = Uint8Array.from(atob(s.Output || ''), (c) =>
-        c.charCodeAt(0),
-      )
       if (offset < s.Offset) {
         terminal.reset()
         offset = s.Offset
       }
-      if (offset < s.Offset + bytes.length)
-        terminal.write(bytes.slice(offset - s.Offset))
-      offset = s.Offset + bytes.length
+      if (offset < s.Offset + s.Output.length) {
+        const fresh = s.Output.slice(offset - s.Offset)
+        terminal.write(Uint8Array.from(fresh, (c) => c.charCodeAt(0)))
+      }
+      offset = s.Offset + s.Output.length
     }
-  } catch (e) {
-    error.value = e.message
-  }
-  connecting = false
-  if (nodes.value) setTimeout(poll, 350)
-}
+  },
+  { flush: 'post' },
+)
 </script>
 <template>
   <header>
     <b><span>⠿</span> Synaxis</b> Control plane
     <q-btn v-if="nodes" flat no-caps label="Disconnect" @click="reload()" />
   </header>
-  <form v-if="!nodes" @submit.prevent="poll">
+  <form v-if="!nodes" @submit.prevent="connect">
     <small>OPERATOR ACCESS</small>
     <h1>Connect to Synaxis</h1>
     <q-input
@@ -205,6 +257,7 @@ async function poll() {
           no-caps
           color="negative"
           label="Stop"
+          :disable="!online(node)"
           v-if="job.Status === 'running'"
           @click="send('stop')"
         />
