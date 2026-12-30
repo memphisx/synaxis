@@ -97,14 +97,32 @@ func (b *board) handle(w http.ResponseWriter, r *http.Request, actor, key string
 	rows := slices.Clone(b.tasks)
 	now := time.Now().UTC()
 	var updated task
-	if q.Action == "propose" {
-		if b.keys[q.To] == "" || actor == q.To || len(q.Description) > 4096 || strings.TrimSpace(q.Description) == "" || strings.ContainsRune(q.Description, 0) {
+	if q.Action == "propose" || q.Action == "ask" {
+		if len(q.Description) > 4096 || strings.TrimSpace(q.Description) == "" || strings.ContainsRune(q.Description, 0) {
 			w.WriteHeader(400)
 			return
 		}
 		status := "pending"
-		if actor == "" {
-			status = "ready"
+		if q.Action == "ask" {
+			if actor == "" || q.To != "" {
+				w.WriteHeader(400)
+				return
+			}
+			for _, t := range rows {
+				if t.Status == "question" && t.From == actor && t.Description == q.Description {
+					json.NewEncoder(w).Encode(t)
+					return
+				}
+			}
+			status = "question"
+		} else {
+			if b.keys[q.To] == "" || actor == q.To {
+				w.WriteHeader(400)
+				return
+			}
+			if actor == "" {
+				status = "ready"
+			}
 		}
 		updated = task{ID: rand.Text(), From: actor, To: q.To, Description: q.Description, Status: status, Created: now, Updated: now}
 		if err := b.insert(updated); err != nil {
@@ -123,7 +141,10 @@ func (b *board) handle(w http.ResponseWriter, r *http.Request, actor, key string
 		switch {
 		case actor == "" && q.Action == "approve" && t.Status == "pending" && b.keys[t.To] != "":
 			t.Status = "ready"
-		case actor == "" && q.Action == "reject" && t.Status == "pending":
+		case actor == "" && q.Action == "answer" && t.Status == "question" && len(q.Result) <= 8192 && strings.TrimSpace(q.Result) != "":
+			t.Status = "completed"
+			t.Result = q.Result
+		case actor == "" && q.Action == "reject" && (t.Status == "pending" || t.Status == "question"):
 			t.Status = "rejected"
 		case actor == "" && q.Action == "publish" && q.SessionID == t.SessionID && t.Status == "review" && strings.TrimSpace(q.Result) != "" && len(q.Result) <= 8192:
 			t.Result = q.Result

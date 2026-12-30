@@ -39,11 +39,15 @@ func TestMCPBridge(t *testing.T) {
 	}
 	defer cs.Close()
 	tools, err := cs.ListTools(ctx, nil)
-	if err != nil || len(tools.Tools) != 5 {
+	if err != nil || len(tools.Tools) != 6 {
 		t.Fatal(tools, err)
 	}
 	result, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "propose_task", Arguments: map[string]any{"to": "beta", "description": "Review docs"}})
 	if err != nil || result.IsError || !strings.Contains(result.Content[0].(*mcp.TextContent).Text, "pending") {
+		t.Fatal(result, err)
+	}
+	result, err = cs.CallTool(ctx, &mcp.CallToolParams{Name: "ask_operator", Arguments: map[string]any{"question": "Which build should I review?"}})
+	if err != nil || result.IsError || !strings.Contains(result.Content[0].(*mcp.TextContent).Text, "question") {
 		t.Fatal(result, err)
 	}
 }

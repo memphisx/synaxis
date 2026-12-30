@@ -20,7 +20,9 @@ const oversized = computed(
 )
 const pending = computed(
   () =>
-    tasks.value.filter((t) => ['pending', 'review'].includes(t.Status)).length,
+    tasks.value.filter((t) =>
+      ['pending', 'review', 'question'].includes(t.Status),
+    ).length,
 )
 const panel = ref(),
   source = ref(null),
@@ -143,13 +145,16 @@ async function refresh(signal) {
     if (seq !== last || signal?.aborted) return
     error.value = ''
     if (!data) return
+    const initial = !revision
     revision = data.Revision
-    if (revision) {
+    if (!initial) {
       const previous = new Map(
         tasks.value.map((task) => [task.ID, task.Status]),
       )
       for (const t of data.Tasks) {
-        if (!t.Supervisor || t.Status === previous.get(t.ID)) continue
+        if (t.Status === previous.get(t.ID)) continue
+        if (t.Status === 'question') Notify.create(t.From + ' needs your input')
+        if (!t.Supervisor) continue
         if (t.Status === 'review')
           Notify.create('Supervisor on ' + t.To + ' is ready for review')
         if (['interrupted', 'failed'].includes(t.Status))
@@ -190,11 +195,17 @@ async function change(Action, ID, SessionID) {
             Action,
             ID,
             SessionID,
-            Result: Action === 'publish' ? results.value[SessionID] : undefined,
+            Result:
+              Action === 'answer'
+                ? results.value[ID]
+                : Action === 'publish'
+                  ? results.value[SessionID]
+                  : undefined,
           },
     )
     if (Action === 'propose') description.value = ''
     if (SessionID) delete results.value[SessionID]
+    if (ID) delete results.value[ID]
   } catch (e) {
     Notify.create(e.message)
   } finally {
@@ -332,8 +343,10 @@ async function change(Action, ID, SessionID) {
             {{ task.Supervisor.Session.slice(-8) }} → {{ task.To }} ·
             {{ task.Supervisor.Tool }} / {{ task.Supervisor.Profile }}</b
           >
-          <b v-else>{{ task.From || 'Operator' }} → {{ task.To }}</b> ·
-          {{ task.Status }} · {{ new Date(task.Updated).toLocaleString() }}
+          <b v-else
+            >{{ task.From || 'Operator' }} → {{ task.To || 'Operator' }}</b
+          >
+          · {{ task.Status }} · {{ new Date(task.Updated).toLocaleString() }}
           <p v-if="task.Supervisor && task.Status === 'watching'">
             {{
               task.Supervisor.FailuresOnly ? 'Abnormal stops only' : 'Any stop'
@@ -348,6 +361,30 @@ async function change(Action, ID, SessionID) {
             @click="followUp(task)"
           />
           <p v-if="task.Result"><b>Result</b> {{ task.Result }}</p>
+          <template v-if="task.Status === 'question'">
+            <q-input
+              outlined
+              dense
+              autogrow
+              maxlength="8192"
+              :label="'Reply to ' + task.From"
+              v-model="results[task.ID]"
+            />
+            <q-btn
+              no-caps
+              color="primary"
+              label="Send reply"
+              :disable="busy || !connected || !results[task.ID]?.trim()"
+              @click="change('answer', task.ID)"
+            />
+            <q-btn
+              no-caps
+              flat
+              label="Decline"
+              :disable="busy || !connected"
+              @click="change('reject', task.ID)"
+            />
+          </template>
           <template v-if="task.Status === 'pending'">
             <q-btn
               color="primary"

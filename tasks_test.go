@@ -178,3 +178,54 @@ func TestLostDispatchCanBeReopened(t *testing.T) {
 		t.Fatal(b.tasks, w.Code)
 	}
 }
+
+func TestOperatorQuestion(t *testing.T) {
+	dir := t.TempDir()
+	keys := map[string]string{"alpha": strings.Repeat("a", 24), "beta": strings.Repeat("b", 24)}
+	b, err := openBoard(dir, keys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	call := func(actor string, q taskRequest, status int) string {
+		t.Helper()
+		key := keys[actor]
+		if actor == "" {
+			key = strings.Repeat("o", 24)
+		}
+		payload, _ := json.Marshal(q)
+		r := httptest.NewRequest("POST", "/tasks", bytes.NewReader(payload))
+		r.Header.Set("Authorization", "Bearer "+key)
+		w := httptest.NewRecorder()
+		b.handle(w, r, actor, key)
+		if w.Code != status {
+			t.Fatalf("got %d for %s", w.Code, q.Action)
+		}
+		return w.Body.String()
+	}
+	q := taskRequest{Action: "ask", Description: "Which build?"}
+	var item task
+	if err := json.Unmarshal([]byte(call("alpha", q, 200)), &item); err != nil {
+		t.Fatal(err)
+	}
+	if item.Status != "question" || !strings.Contains(call("alpha", q, 200), item.ID) || len(b.tasks) != 1 {
+		t.Fatal("duplicate question")
+	}
+	reply := taskRequest{Action: "answer", ID: item.ID, Result: "Build 123"}
+	call("alpha", reply, 409)
+	call("beta", reply, 409)
+	call("", reply, 200)
+	call("", reply, 409)
+	b, err = openBoard(dir, keys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	list := taskRequest{Action: "list"}
+	if strings.Contains(call("beta", list, 200), item.ID) || !strings.Contains(call("alpha", list, 200), reply.Result) {
+		t.Fatal("unexpected answer visibility")
+	}
+	q.Description = "Another decision"
+	json.Unmarshal([]byte(call("alpha", q, 200)), &item)
+	call("", taskRequest{Action: "reject", ID: item.ID}, 200)
+	reply.ID = item.ID
+	call("", reply, 409)
+}

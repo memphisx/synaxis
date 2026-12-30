@@ -120,6 +120,12 @@ The native Synaxis binary can run as a stdio MCP server alongside a client. This
 
 Use the lab name and its own key on lab. Store keys in private configuration outside the project. All sessions sharing a client identity share its inbox and claim permissions. Use separate identities for distinct trust boundaries. Reusing a client name grants access to its retained tasks.
 
+### Ask the operator for a decision
+
+A configured agent can call `ask_operator` with a `question` (up to 4096 bytes). The call returns an ID immediately. The operator opens **Delegations**, then replies or declines. The agent calls `get_task` with that ID to check the status. A completed request contains the reply in `Result`. A declined request has status `rejected`. Identical open questions from one client share an ID.
+
+Questions and replies are stored on the task board. Only the operator and the requesting client identity can read them. Sessions sharing that identity can see each other's questions. Keep credentials out of both fields. Replies do not type into a terminal, approve CLI prompts or automatically resume an agent.
+
 ### Example handoff
 
 - Ask the desk agent to use `propose_task` with `to` set to `lab` and a description such as “Review the latest build summary and report failed checks.” Review the proposal under **Delegations** in the dashboard. The destination can see it only after approval. Operators can also assign tasks directly.
