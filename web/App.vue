@@ -15,6 +15,7 @@ import SessionUsage from './SessionUsage.vue'
 import { recordUsage } from './resources.js'
 import PermissionCard from './PermissionCard.vue'
 import SessionChat from './SessionChat.vue'
+import OfflineSummary from './OfflineSummary.vue'
 import Overview from './Overview.vue'
 import Activity from './Activity.vue'
 import Delegations from './Delegations.vue'
@@ -867,6 +868,15 @@ watch(
         label="Connect"
         class="full-width"
       />
+      <details class="access-help">
+        <summary>Which key should I use?</summary>
+        <p>
+          Use the operator key configured as <code>SYNAXIS_ADMIN</code> on this
+          control plane. Each worker has its own separate client key. Ask the
+          person who set up Synaxis if you need access.
+        </p>
+      </details>
+      <OfflineSummary />
     </form>
     <p v-if="error" class="text-negative text-center">{{ error }}</p>
     <p
@@ -884,6 +894,7 @@ watch(
       :pending="delegations?.pending || 0"
       @inbox="navigate('Inbox')"
       @launch="newSession"
+      @navigate="navigate"
     />
     <main v-if="nodes" v-show="page !== 'Overview'">
       <Settings
@@ -1759,6 +1770,14 @@ section {
   border: 1px solid var(--hd-c-divider);
   padding: 24px;
   border-radius: 14px;
+}
+.access-help {
+  margin-top: 16px;
+  overflow-wrap: anywhere;
+}
+.access-help summary {
+  cursor: pointer;
+  color: var(--hd-c-link);
 }
 form {
   margin: 14vh auto;

@@ -1,13 +1,17 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { fleetSnapshot } from './fleet.js'
+import { fleetSnapshot, fleetCounts, readFleetCounts } from './fleet.js'
 
 const live = { ID: 'a', Status: 'running', RSS: 1536 }
 const nodes = {
   desk: {
     Name: 'desk',
     Online: true,
-    Sessions: [live, { ...live, ID: 'b' }, { ...live, ID: 'c', Status: 'failed' }],
+    Sessions: [
+      live,
+      { ...live, ID: 'b' },
+      { ...live, ID: 'c', Status: 'failed' },
+    ],
     Activity: { b: { Attention: true }, c: { Attention: true } },
   },
   remote: { Name: 'remote', Online: false, Sessions: [live] },
@@ -20,7 +24,10 @@ test('prioritizes quiet live sessions and excludes stale and finished usage', ()
   assert.equal(fleet.clients.length, 3)
   assert.equal(fleet.memory, 3)
   assert.equal(fleet.quiet, 1)
-  assert.deepEqual(fleet.sessions.map(row => row.session.ID), ['b', 'a'])
+  assert.deepEqual(
+    fleet.sessions.map((row) => row.session.ID),
+    ['b', 'a'],
+  )
 })
 
 test('disconnection preserves client names without reporting stale live sessions', () => {
@@ -44,4 +51,32 @@ test('per-client usage sums only running sessions and keeps offline usage unknow
   const { clients } = fleetSnapshot({ desk, remote: nodes.remote }, true)
   assert.deepEqual(clients[0].usage, { cpu: 130, memory: 3 })
   assert.equal(clients[1].usage, null)
+})
+
+test('offline summaries keep only aggregate counts and validate stored values', () => {
+  const fleet = fleetSnapshot(nodes, true)
+  const saved = fleetCounts(fleet, 123456)
+  assert.deepEqual(saved, {
+    savedAt: 123456,
+    clients: 3,
+    online: 2,
+    running: 2,
+    quiet: 1,
+  })
+  assert.deepEqual(
+    readFleetCounts(JSON.stringify({ ...saved, name: 'private' })),
+    saved,
+  )
+  for (const raw of [
+    '{',
+    'null',
+    ...[
+      { online: 4 },
+      { running: 0 },
+      { quiet: -1 },
+      { savedAt: 'yesterday' },
+      { clients: 2.5 },
+    ].map((v) => JSON.stringify({ ...saved, ...v })),
+  ])
+    assert.equal(readFleetCounts(raw), null)
 })

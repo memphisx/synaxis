@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { Notify } from 'quasar'
 import { defaultLayout, readLayouts } from './dashboard.js'
+import OfflineSummary from './OfflineSummary.vue'
 import SessionUsage from './SessionUsage.vue'
 import { fleetSnapshot } from './fleet.js'
 const props = defineProps({
@@ -10,7 +11,7 @@ const props = defineProps({
   samples: Array,
   pending: Number,
 })
-defineEmits(['open', 'launch', 'inbox'])
+defineEmits(['open', 'launch', 'inbox', 'navigate'])
 const fleet = computed(() => fleetSnapshot(props.nodes, props.connected))
 const storage = 'synaxis.dashboards'
 let saved
@@ -78,6 +79,49 @@ const visible = computed(() =>
     <p v-if="!connected" role="status">
       Reconnecting… Live metrics are unavailable.
     </p>
+    <details class="layouts" :open="connected && !fleet.clients.length">
+      <summary>Getting started</summary>
+      <ol>
+        <li>
+          <b>Connect a worker</b>
+          <p v-if="!connected">Waiting for the control plane to reconnect.</p>
+          <p v-else-if="fleet.online">
+            {{ fleet.online }} clients connected. Check installed harnesses and
+            host resources in Clients.
+          </p>
+          <p v-else>
+            Install the Synaxis client on the machine running your CLI. Use the
+            client name and matching key from <code>SYNAXIS_CLIENTS</code>. Set
+            <code>SYNAXIS_KEY</code> on that machine, then run the client with
+            <code>-client NAME -server URL</code>. Use a server URL reachable
+            from that machine.
+          </p>
+          <q-btn
+            flat
+            no-caps
+            label="Check clients"
+            @click="$emit('navigate', 'Clients')"
+          />
+        </li>
+        <li>
+          <b>Prepare a profile</b>
+          Choose a client and harness in Profiles. Create a separate profile and
+          check sign-in before launching.
+          <q-btn
+            flat
+            no-caps
+            label="Open profiles"
+            :disable="!fleet.online"
+            @click="$emit('navigate', 'Profiles')"
+          />
+        </li>
+        <li>
+          <b>Run your first session</b>
+          Select New session, choose a workspace and confirm your resource
+          limits. Switch between Chat and Terminal as you work.
+        </li>
+      </ol>
+    </details>
     <details class="layouts">
       <summary>
         Dashboard layout · {{ active || 'Default'
@@ -236,6 +280,7 @@ const visible = computed(() =>
             >
           </button>
         </template>
+        <OfflineSummary :fleet="fleet" :connected="connected" />
       </section>
     </div>
   </div>

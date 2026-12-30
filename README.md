@@ -52,7 +52,7 @@ docker compose -f docker-compose.yml -f docker-compose.https.yml up -d
 
 This override removes the direct HTTP port and proxies the UI, API and WebSockets through Caddy. Point clients and MCP connections at the HTTPS URL. For a private CA, install its trust certificate on each machine and phone. Set `SYNAXIS_HTTPS_PORT` if 443 is unavailable.
 
-Open the URL in a browser and use Install or Add to Home Screen. The service worker caches only static UI files. Reloading offline shows the connection screen. Live operations need the server. **Settings** can enable generic background notifications for new inbox activity while the app is running and connected. A suspended or closed app cannot receive these WebSocket events. Server-side Pushover exit watches continue independently.
+Open the URL in a browser and use Install or Add to Home Screen. The service worker caches only static UI files. Reloading offline shows the connection screen. **Overview → Save offline summary** optionally saves the time and counts of known clients, online clients, running sessions and quiet sessions in this browser. Anyone using the browser can see these counts before signing in. The summary stays unchanged until manually replaced or deleted. Delete it from Overview or the connection screen, including while offline. Live operations need the server. **Settings** can enable generic background notifications for new inbox activity while the app is running and connected. A suspended or closed app cannot receive these WebSocket events. Server-side Pushover exit watches continue independently.
 
 ### Build locally before the first publication
 
@@ -129,6 +129,8 @@ SYNAXIS_KEY="$client" ./synaxis -client desk
 ```
 
 Open http://127.0.0.1:8080 and enter the operator key. Use the sidebar on desktop or the bottom bar on mobile. The workspace pages support browser back and forward navigation. Switching pages keeps the selected session and its chat draft available. The Inbox badge counts unread items on this browser. Use More on phones for additional pages.
+
+Open **Getting started** on Overview for client setup, profile checks and first-session guidance. It opens automatically when there are no known clients.
 
 **Settings** saves the theme, session view and dashboard notification preferences in this browser. You can enable Pushover by default for new manual launches when the server supports it. Existing watches stay unchanged.
 

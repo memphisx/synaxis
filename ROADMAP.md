@@ -105,10 +105,12 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [x] Workspace command palette, keyboard navigation and fullscreen sessions in supported browsers.
 - [x] Browser-local dashboard layouts and split sessions with a read-only second terminal.
 - [x] Mobile overflow menu keyboard navigation and touch keys for interactive terminals.
-- [ ] Onboarding, accessible controls, contextual help and consistent loading, empty and error states.
+- [x] Operator key help and a first-client onboarding guide on Overview.
+- [ ] Accessibility, contextual help and consistent loading, empty and error states across remaining pages.
 
 ### Mobile
-- [ ] Background notifications, offline summaries, phone approvals, voice input, server discovery and saved connections.
+- [x] Opt-in offline fleet counts with pre-login viewing and deletion.
+- [ ] Background notifications, phone approvals, voice input, server discovery and saved connections.
 - [ ] Quasar Capacitor Android app with secure storage, native notifications, biometric unlock, QR pairing, branding and signed release packaging.
 
 ### Administration and operations

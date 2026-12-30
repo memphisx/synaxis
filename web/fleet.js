@@ -38,3 +38,32 @@ export function fleetSnapshot(nodes, connected) {
     ),
   }
 }
+
+// Saved summaries are visible before authentication. Persist only aggregate counts.
+export function fleetCounts(fleet, savedAt = Date.now()) {
+  return {
+    savedAt,
+    clients: fleet.clients.length,
+    online: fleet.online,
+    running: fleet.sessions.length,
+    quiet: fleet.quiet,
+  }
+}
+
+export function readFleetCounts(raw) {
+  try {
+    const { savedAt, clients, online, running, quiet } = JSON.parse(raw)
+    if (
+      [savedAt, clients, online, running, quiet].every(
+        (n) => Number.isSafeInteger(n) && n >= 0,
+      ) &&
+      savedAt > 0 &&
+      Number.isFinite(new Date(savedAt).getTime()) &&
+      online <= clients &&
+      quiet <= running &&
+      (online || !running)
+    )
+      return { savedAt, clients, online, running, quiet }
+  } catch {}
+  return null
+}
