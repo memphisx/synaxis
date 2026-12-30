@@ -444,6 +444,7 @@ async function change(Action, ID, SessionID) {
       :workflows="workflows"
       :selected="flow?.ID"
       @create="createWorkflow"
+      @control="change"
       @select="selectedFlow = $event"
     />
     <div class="assign">
@@ -666,6 +667,10 @@ async function change(Action, ID, SessionID) {
               task.Supervisor.FailuresOnly ? 'Abnormal stops only' : 'Any stop'
             }}
           </p>
+          <p v-if="task.Workflow?.Paused">
+            <b>Paused</b> · Resume this workflow in Factory before starting
+            work.
+          </p>
           <p>{{ task.Description }}</p>
           <q-btn
             v-if="task.Supervisor && task.Status === 'completed'"
@@ -754,6 +759,7 @@ async function change(Action, ID, SessionID) {
                 :disable="
                   busy ||
                   !connected ||
+                  task.Workflow?.Paused ||
                   tooLong(task) ||
                   !(instructions[task.ID] ?? task.Description).trim()
                 "
@@ -776,6 +782,7 @@ async function change(Action, ID, SessionID) {
               :disable="
                 busy ||
                 !connected ||
+                task.Workflow?.Paused ||
                 !nodes[task.To]?.Online ||
                 !nodes[task.To]?.TaskTools?.length
               "
@@ -822,7 +829,7 @@ async function change(Action, ID, SessionID) {
               flat
               no-caps
               label="Return to inbox"
-              :disable="busy || !connected"
+              :disable="busy || !connected || task.Workflow?.Paused"
               @click="change('reopen', task.ID)"
             />
             <q-btn

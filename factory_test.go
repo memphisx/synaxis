@@ -49,6 +49,18 @@ func TestWorkflowReviewGates(t *testing.T) {
 		if b.tasks[i].Description != "revised" {
 			t.Fatal("operator instructions missing")
 		}
+		if i == 0 {
+			pause := taskRequest{Action: "pause-workflow", ID: b.tasks[i].Workflow.ID}
+			send(client, pause, 403)
+			send("", pause, 200)
+			load()
+			send(client, taskRequest{Action: "claim", ID: id}, 409)
+			send("", taskRequest{Action: "approve", ID: b.tasks[1].ID}, 409)
+			if err := b.reserve(&Command{Node: client, TaskID: id}); err == nil {
+				t.Fatal("reserved paused task")
+			}
+			send("", taskRequest{Action: "resume-workflow", ID: pause.ID}, 200)
+		}
 		send(client, taskRequest{Action: "claim", ID: id}, 200)
 		send(client, taskRequest{Action: "complete", ID: id, Result: "done"}, 200)
 		load()
@@ -69,5 +81,21 @@ func TestWorkflowReviewGates(t *testing.T) {
 	send("", q, 409)
 	if len(b.tasks) != 4 {
 		t.Fatal("partial workflow saved")
+	}
+}
+
+func TestCancelRemaining(t *testing.T) {
+	stage := &factoryStage{ID: "one", Paused: true}
+	rows := []task{{Workflow: stage, Status: "claimed"}, {Workflow: stage, Status: "pending"}, {Workflow: stage, Status: "ready"}, {Workflow: stage, Status: "blocked"}, {Status: "ready"}}
+	if !controlWorkflow(rows, "one", "cancel-workflow", rows[0].Created) {
+		t.Fatal("cancel failed")
+	}
+	for i, want := range []string{"claimed", "rejected", "cancelled", "rejected", "ready"} {
+		if rows[i].Status != want || rows[i].held() {
+			t.Fatalf("stage %d: %+v", i, rows[i])
+		}
+	}
+	if !stage.Paused {
+		t.Fatal("mutated uncommitted board")
 	}
 }

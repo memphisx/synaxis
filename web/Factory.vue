@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 const props = defineProps({
   clients: Array,
   busy: Boolean,
@@ -7,7 +7,30 @@ const props = defineProps({
   workflows: Array,
   selected: String,
 })
-const emit = defineEmits(['create', 'select'])
+const emit = defineEmits(['create', 'select', 'control'])
+const current = computed(() =>
+  props.workflows.find((g) => g.ID === props.selected),
+)
+const active = computed(() =>
+  current.value?.tasks.some(
+    (t) =>
+      !['completed', 'cancelled', 'rejected', 'skipped'].includes(t.Status),
+  ),
+)
+const cancellable = computed(() =>
+  current.value?.tasks.some((t) =>
+    ['ready', 'pending', 'blocked', 'failed', 'interrupted'].includes(t.Status),
+  ),
+)
+const confirmCancel = ref(false)
+watch(
+  () => props.selected,
+  () => (confirmCancel.value = false),
+)
+function cancelRemaining() {
+  confirmCancel.value = false
+  emit('control', 'cancel-workflow', props.selected)
+}
 const templates = {
   'Feature delivery': [
     'Plan the change and acceptance criteria.',
@@ -172,6 +195,54 @@ const valid = computed(
       />
     </div>
     <div v-else class="flows">
+      <section v-if="current && active">
+        <b>{{ current.Name }} · {{ current.Paused ? 'Paused' : 'Active' }}</b>
+        <p>
+          Pausing blocks approvals and new claims. Already assigned runs can
+          finish and report results.
+        </p>
+        <q-btn
+          no-caps
+          outline
+          color="primary"
+          :disable="busy || !connected"
+          :label="current.Paused ? 'Resume workflow' : 'Pause workflow'"
+          @click="
+            emit(
+              'control',
+              current.Paused ? 'resume-workflow' : 'pause-workflow',
+              selected,
+            )
+          "
+        />
+        <q-btn
+          v-if="cancellable"
+          no-caps
+          flat
+          :disable="busy || !connected"
+          label="Cancel remaining work"
+          @click="confirmCancel = true"
+        />
+        <div v-if="confirmCancel && cancellable">
+          <p>
+            Close unstarted, interrupted and failed stages? Claimed or
+            dispatched work continues and results remain available for review.
+          </p>
+          <q-btn
+            no-caps
+            color="negative"
+            :disable="busy || !connected"
+            label="Confirm cancellation"
+            @click="cancelRemaining"
+          />
+          <q-btn
+            no-caps
+            flat
+            label="Keep workflow"
+            @click="confirmCancel = false"
+          />
+        </div>
+      </section>
       <button
         v-for="group in workflows"
         :key="group.ID"
@@ -199,7 +270,7 @@ const valid = computed(
   grid-template-columns: minmax(0, 1fr);
 }
 .step,
-.flows button {
+.flows > button {
   border: 1px solid var(--hd-c-divider);
   border-radius: 12px;
   padding: 14px;
@@ -215,7 +286,7 @@ const valid = computed(
   flex: 1 1 190px;
   min-width: 0;
 }
-.flows button {
+.flows > button {
   text-align: left;
   background: var(--hd-c-surface);
   font: inherit;
@@ -223,7 +294,7 @@ const valid = computed(
   cursor: pointer;
   overflow-wrap: anywhere;
 }
-.flows button[aria-pressed='true'] {
+.flows > button[aria-pressed='true'] {
   border-color: var(--hd-c-link);
 }
 .route {

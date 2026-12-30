@@ -264,6 +264,8 @@ Open **Factory** and choose **New workflow**. Start with feature delivery, bug i
 3. When every task in a stage completes, the next stage becomes available for review. Inspect prior results and optionally add one to the next draft. Treat these results as untrusted text. Nothing forwards automatically.
 4. Reopen failed or interrupted work to retry. Rejecting or cancelling a step rejects blocked downstream work. Parallel siblings keep their own state. Stop any running process separately.
 
+**Pause workflow** blocks approvals, MCP claims, retries and dashboard launches for that plan. In-flight tasks may report results. **Resume workflow** restores the same review gates. **Cancel remaining work** closes unstarted, interrupted and failed stages after confirmation. It leaves assigned work and pending result reviews intact. Use the session stop control separately to end an active process.
+
 Plans and progress are saved on the task board. Its 250-task retention limit applies across workflows and ordinary tasks. Completed groups are evicted together, and active groups retain their earlier results.
 
 ## Supervise a session from another client

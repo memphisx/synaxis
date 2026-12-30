@@ -120,6 +120,22 @@ func (b *board) handle(w http.ResponseWriter, r *http.Request, actor, key string
 	}
 	rows := slices.Clone(b.tasks)
 	now := time.Now().UTC()
+	if slices.Contains([]string{"pause-workflow", "resume-workflow", "cancel-workflow"}, q.Action) {
+		if actor != "" {
+			w.WriteHeader(403)
+			return
+		}
+		if !controlWorkflow(rows, q.ID, q.Action, now) {
+			w.WriteHeader(409)
+			return
+		}
+		if err := b.commit(rows); err != nil {
+			w.WriteHeader(500)
+			return
+		}
+		json.NewEncoder(w).Encode(map[string]string{"ID": q.ID})
+		return
+	}
 	if q.Action == "workflow" {
 		if actor != "" {
 			w.WriteHeader(403)
@@ -178,6 +194,10 @@ func (b *board) handle(w http.ResponseWriter, r *http.Request, actor, key string
 			return
 		}
 		t := &rows[i]
+		if t.held() && slices.Contains([]string{"claim", "approve", "reopen"}, q.Action) {
+			w.WriteHeader(409)
+			return
+		}
 		switch {
 		case actor == "" && q.Action == "approve" && t.Status == "pending" && b.keys[t.To] != "":
 			if t.Workflow != nil && q.Description != "" {
@@ -231,7 +251,7 @@ func (b *board) reserve(c *Command) error {
 	defer b.Unlock()
 	rows := slices.Clone(b.tasks)
 	for i, t := range rows {
-		if t.ID != c.TaskID || t.To != c.Node || t.Status != "ready" || b.keys[t.To] == "" {
+		if t.held() || t.ID != c.TaskID || t.To != c.Node || t.Status != "ready" || b.keys[t.To] == "" {
 			continue
 		}
 		rows[i].Status = "dispatched"

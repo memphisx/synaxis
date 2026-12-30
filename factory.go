@@ -11,6 +11,7 @@ import (
 // Stages with equal numbers can run in parallel. A completed stage unlocks
 // the next group for operator review, never directly for execution.
 type factoryStage struct {
+	Paused   bool `json:",omitempty"`
 	ID, Name string
 	Number   int
 }
@@ -106,4 +107,41 @@ func (b *board) insertMany(add []task) error {
 		}
 	}
 	return b.commit(append(add, rows...))
+}
+
+func (t task) held() bool {
+	return t.Workflow != nil && t.Workflow.Paused
+}
+
+// Work already claimed or dispatched can finish. Never expose a cancelled
+// instruction that had not yet been approved to the destination client.
+func controlWorkflow(rows []task, id, action string, now time.Time) bool {
+	changed := false
+	for i := range rows {
+		t := &rows[i]
+		if t.Workflow == nil || t.Workflow.ID != id {
+			continue
+		}
+		stage := *t.Workflow
+		stage.Paused = action == "pause-workflow"
+		if !closedTask(t.Status) && stage.Paused != t.held() {
+			changed = true
+		}
+		t.Workflow = &stage
+		if action != "cancel-workflow" {
+			continue
+		}
+		switch t.Status {
+		case "blocked", "pending":
+			t.Status = "rejected"
+		case "ready", "failed", "interrupted":
+			t.Status = "cancelled"
+		default:
+			continue
+		}
+		changed = true
+		t.Updated = now
+		t.Decisions = append(slices.Clone(t.Decisions), decision{Action: action, At: now})
+	}
+	return changed
 }
