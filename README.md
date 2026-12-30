@@ -227,6 +227,8 @@ Use **Find in chat** to filter retained messages and tool output. **Export chat*
 
 Chat renders supported records from the retained terminal window. Unsupported events, partial records and records larger than that window may be absent. Switch to Terminal to inspect raw output. Reported usage is per run and is not a billing ledger. Dashboard-launched delegated tasks can also opt into these output options.
 
+When Claude Code advertises partial messages, Chat displays text as it arrives and replaces the preview with the complete response. Claude edit and write requests are proposals. Check the tool result and Git diff before assuming a change applied. Codex file events show each reported path and any supplied patch. Switch to Terminal for the raw stream.
+
 After a successful structured turn, send a follow-up from Chat if the client recognized a provider conversation ID. Each follow-up launches a new process with the original client, profile, workspace, model, effort and current resource limits. The client passes an explicit conversation ID to `codex exec resume` or the `--resume` flag of Claude Code or Hermes. Provider-side retention and CLI support are required. A failed continuation may require a fresh session. Delegated tasks and text-only Hermes runs stay single-turn.
 
 In a new structured prompt or a resumable follow-up, choose **Attach text file** to preview a local UTF-8 file. **Insert into prompt** includes its filename and text in the editable draft. Review the contents for secrets before sending. Tabs expand to four spaces. The entire message including formatting must fit within 4096 UTF-8 bytes. Files are sent inline as part of the CLI prompt. This feature does not copy files into a remote workspace.

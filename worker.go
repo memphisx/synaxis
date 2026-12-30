@@ -212,6 +212,9 @@ func (a *agent) apply(c Command) {
 		p.Output = []byte(err.Error())
 		return
 	}
+	if c.Tool == "Claude Code" && c.OneShot != nil && a.host != nil && a.host.Options[c.Tool].PartialMessages {
+		args = append([]string{"--include-partial-messages"}, args...)
+	}
 	cmd := exec.Command(binaries[c.Tool], args...)
 	cmd.Dir = c.WorkDir
 	cmd.Env = profileEnv(dir)

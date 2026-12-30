@@ -1,4 +1,5 @@
 <script setup>
+import ChangePreview from './ChangePreview.vue'
 import { computed, ref, watch, onUnmounted } from 'vue'
 const props = defineProps({
   node: Object,
@@ -210,10 +211,7 @@ async function request(action) {
       <p v-if="operation === 'diff' && !pending && !result.Diff">
         No tracked changes to show.
       </p>
-      <pre
-        v-if="result.Diff && !pending"
-        class="patch"
-      ><span v-for="(line,i) in result.Diff.split('\n')" :key="i" :class="{added:line.startsWith('+'),removed:line.startsWith('-')}">{{line+'\n'}}</span></pre>
+      <ChangePreview v-if="result.Diff && !pending" :text="result.Diff" />
       <div v-if="review">
         <p v-if="result.Status || result.Conflicts">
           Commit or resolve the remaining changes and refresh Git to hand off
@@ -313,17 +311,5 @@ pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   font-size: 13px;
-}
-.patch {
-  background: #101923;
-  color: #deebfa;
-  padding: 12px;
-  border-radius: 8px;
-}
-.added {
-  color: #94edbb;
-}
-.removed {
-  color: #ffaaa3;
 }
 </style>

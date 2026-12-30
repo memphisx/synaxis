@@ -18,11 +18,15 @@ var effortList = regexp.MustCompile(`[(\[{]((?:low|medium|high|xhigh|max)(?:[,| 
 
 // Extract only advertised values, never raw CLI text or environment settings.
 func parseOptions(tool, help string) (toolOptions, bool) {
+	var result toolOptions
 	fields := map[string]string{}
 	key := ""
 	for _, line := range strings.Split(help, "\n") {
 		if m := optionLine.FindStringSubmatch(line); m != nil {
 			key = m[1]
+			if tool == "Claude Code" && key == "include-partial-messages" {
+				result.PartialMessages = true
+			}
 		} else if strings.HasPrefix(strings.TrimSpace(line), "-") || strings.TrimSpace(line) == "" {
 			key = ""
 		}
@@ -30,10 +34,9 @@ func parseOptions(tool, help string) (toolOptions, bool) {
 			fields[key] += " " + strings.TrimSpace(line)
 		}
 	}
-	if len(fields) == 0 {
+	if len(fields) == 0 && !result.PartialMessages {
 		return toolOptions{}, false
 	}
-	var result toolOptions
 	for _, match := range quotedModel.FindAllStringSubmatch(fields["model"], 16) {
 		if !slices.Contains(result.Models, match[1]) {
 			result.Models = append(result.Models, match[1])

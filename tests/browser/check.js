@@ -359,6 +359,7 @@ try {
   await page.getByLabel('Prompt', { exact: true }).fill('Run tests')
   await click('Start session')
   await page.getByText('Permission requested · Bash').waitFor()
+  await page.getByText('Waiting for review', { exact: true }).waitFor()
   await page
     .locator('.q-notification')
     .filter({ hasText: 'Tool permission requested' })

@@ -1,3 +1,27 @@
+function fileRequest(name, input) {
+  if (typeof input?.file_path !== 'string') return
+  const label = name + ' request · ' + input.file_path
+  if (name === 'Write' && typeof input.content === 'string')
+    return { label, text: input.content, detail: true }
+  if (
+    name === 'Edit' &&
+    typeof input.old_string === 'string' &&
+    typeof input.new_string === 'string'
+  ) {
+    const lines = (value, sign) =>
+      value ? value.split('\n').map((line) => sign + line) : []
+    return {
+      label: label + (input.replace_all ? ' · Replace all' : ''),
+      text: [
+        ...lines(input.old_string, '-'),
+        ...lines(input.new_string, '+'),
+      ].join('\n'),
+      detail: true,
+      patch: true,
+    }
+  }
+}
+
 // Decode the raw PTY replay window, before xterm wraps long JSON lines.
 // Ignore incomplete records at either edge and keep unknown formats in Terminal.
 export function runEvents(raw, tool, finished = false) {
@@ -9,6 +33,15 @@ export function runEvents(raw, tool, finished = false) {
   const add = (label, text, detail = false) => {
     if (typeof text === 'string' && text.trim())
       rows.push({ label, text, detail })
+  }
+  // A Claude stream can contain both deltas and authoritative full blocks.
+  // Track provisional text by block so no tool or thinking deltas enter Chat.
+  const partial = new Map()
+  function dropPartial(index) {
+    const row = partial.get(index)
+    if (!row) return
+    rows.splice(rows.indexOf(row), 1)
+    partial.delete(index)
   }
   const lines = text.split('\n')
   if (!finished) lines.pop()
@@ -71,11 +104,47 @@ export function runEvents(raw, tool, finished = false) {
           [item.command, item.aggregated_output].filter(Boolean).join('\n'),
           true,
         )
-      else if (item.type === 'file_change')
-        add('File changes', JSON.stringify(item.changes, null, 2), true)
-      else if (item.type === 'mcp_tool_call') add('MCP tool', item.tool, true)
+      else if (item.type === 'file_change') {
+        if (
+          Array.isArray(item.changes) &&
+          item.changes.every((c) => typeof c?.path === 'string')
+        ) {
+          for (const change of item.changes) {
+            const label = 'File · ' + change.path
+            if (typeof change.diff === 'string' && change.diff)
+              rows.push({ label, text: change.diff, detail: true, patch: true })
+            else
+              add(
+                label,
+                [change.kind, item.status].filter(Boolean).join(' · ') ||
+                  'Change reported',
+                true,
+              )
+          }
+        } else add('File changes', JSON.stringify(item.changes, null, 2), true)
+      } else if (item.type === 'mcp_tool_call') add('MCP tool', item.tool, true)
     } else if (tool === 'Claude Code') {
+      if (e.type === 'stream_event') {
+        const event = e.event
+        if (event?.type === 'message_start') partial.clear()
+        if (
+          event?.type === 'content_block_delta' &&
+          event.delta?.type === 'text_delta' &&
+          typeof event.delta.text === 'string'
+        ) {
+          const key = event.index ?? 0
+          if (!partial.has(key)) {
+            const row = { label: tool, text: '', detail: false }
+            rows.push(row)
+            partial.set(key, row)
+          }
+          partial.get(key).text += event.delta.text
+        }
+        continue
+      }
       if (e.type === 'result') {
+        if (!e.is_error && typeof e.result === 'string' && e.result.trim())
+          for (const key of partial.keys()) dropPartial(key)
         usage.input = e.usage?.input_tokens
         usage.output = e.usage?.output_tokens
         usage.cached = e.usage?.cache_read_input_tokens
@@ -86,9 +155,15 @@ export function runEvents(raw, tool, finished = false) {
       const blocks = e.message?.content
       if (!Array.isArray(blocks)) continue
       for (const b of blocks) {
-        if (b?.type === 'text' && e.type === 'assistant') add(tool, b.text)
-        if (b?.type === 'tool_use')
-          add('Tool · ' + b.name, JSON.stringify(b.input, null, 2), true)
+        if (b?.type === 'text' && e.type === 'assistant') {
+          dropPartial(partial.keys().next().value)
+          add(tool, b.text)
+        }
+        if (b?.type === 'tool_use') {
+          const request = fileRequest(b.name, b.input)
+          if (request) rows.push(request)
+          else add('Tool · ' + b.name, JSON.stringify(b.input, null, 2), true)
+        }
         if (b?.type === 'tool_result')
           add(
             'Tool result',

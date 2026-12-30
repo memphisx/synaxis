@@ -114,8 +114,9 @@ type machineInfo struct {
 }
 
 type toolOptions struct {
-	Models  []string `json:",omitempty"`
-	Efforts []string `json:",omitempty"`
+	PartialMessages bool     `json:",omitempty"`
+	Models          []string `json:",omitempty"`
+	Efforts         []string `json:",omitempty"`
 }
 type hostUsage struct {
 	Options                       map[string]toolOptions `json:",omitempty"`

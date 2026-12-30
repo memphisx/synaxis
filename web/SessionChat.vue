@@ -1,4 +1,5 @@
 <script setup>
+import ChangePreview from './ChangePreview.vue'
 import Dictation from './Dictation.vue'
 import PromptFile from './PromptFile.vue'
 import { computed, ref, watch, defineAsyncComponent } from 'vue'
@@ -137,7 +138,8 @@ function enter(event) {
       >
         <details v-if="message.detail" :open="!!query.trim()">
           <summary>{{ message.label }}</summary>
-          <pre>{{ message.text }}</pre>
+          <ChangePreview v-if="message.patch" :text="message.text" />
+          <pre v-else>{{ message.text }}</pre>
           <q-btn
             dense
             flat

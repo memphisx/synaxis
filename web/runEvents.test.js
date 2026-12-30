@@ -61,3 +61,92 @@ test('Hermes joins deltas and uses the authoritative result after a replay gap',
     ['{}', 'ok', 'A reply restored', '13 input tokens'],
   )
 })
+
+test('Claude streams answer text, replacing provisional text with complete answers', () => {
+  const delta = (text, type = 'text_delta') => ({
+    type: 'stream_event',
+    event: { type: 'content_block_delta', index: 0, delta: { type, text } },
+  })
+  const events = [
+    delta('ignore', 'thinking_delta'),
+    delta('Hi'),
+    delta(' '),
+    delta('🌊'),
+  ]
+  const messages = () =>
+    runEvents(raw(events), 'Claude Code').map((r) => r.text)
+  assert.deepEqual(messages(), ['Hi 🌊'])
+  events.push({
+    type: 'assistant',
+    message: { content: [{ type: 'text', text: 'Hi 🌊!' }] },
+  })
+  assert.deepEqual(messages(), ['Hi 🌊!'])
+  events.push({ type: 'result', result: 'Hi 🌊!' })
+  assert.deepEqual(messages(), ['Hi 🌊!'])
+})
+test('Claude result restores an incomplete stream after replay truncation', () => {
+  const events = [
+    {
+      type: 'stream_event',
+      event: {
+        type: 'content_block_delta',
+        index: 3,
+        delta: { type: 'text_delta', text: 'tail' },
+      },
+    },
+    { type: 'result', result: 'Complete tail' },
+  ]
+  assert.deepEqual(
+    runEvents(raw(events), 'Claude Code').map((r) => r.text),
+    ['Complete tail'],
+  )
+})
+test('Claude edit previews identify proposed changes and preserve multiline text', () => {
+  const [edit] = runEvents(
+    raw([
+      {
+        type: 'assistant',
+        message: {
+          content: [
+            {
+              type: 'tool_use',
+              name: 'Edit',
+              input: {
+                file_path: 'README.md',
+                old_string: 'a\nb',
+                new_string: 'c',
+                replace_all: true,
+              },
+            },
+          ],
+        },
+      },
+    ]),
+    'Claude Code',
+  )
+  assert.equal(edit.label, 'Edit request · README.md · Replace all')
+  assert.equal(edit.text, '-a\n-b\n+c')
+  assert.equal(edit.patch, true)
+})
+test('Codex renders paths separately and uses only provided diffs', () => {
+  const rows = runEvents(
+    raw([
+      {
+        type: 'item.completed',
+        item: {
+          type: 'file_change',
+          changes: [
+            { path: 'hello', kind: 'add' },
+            { path: 'world', diff: '-old\n+new' },
+          ],
+        },
+      },
+    ]),
+    'Codex',
+  )
+  assert.deepEqual(
+    rows.map((r) => r.text),
+    ['add', '-old\n+new'],
+  )
+  assert.equal(rows[1].patch, true)
+})
