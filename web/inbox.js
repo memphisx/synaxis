@@ -10,7 +10,11 @@ const kinds = {
 export function inboxItems(tasks, nodes, connected) {
   const items = []
   for (const task of tasks) {
-    const kind = kinds[task.Status]
+    const latest = task.Messages?.at(-1)
+    const kind =
+      task.Status === 'claimed' && latest?.From
+        ? 'Progress'
+        : kinds[task.Status]
     // Operator replies are already known to their author.
     if (!kind || (kind === 'Result' && !task.To)) continue
     items.push({

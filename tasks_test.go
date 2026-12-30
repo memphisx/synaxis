@@ -66,6 +66,8 @@ func TestTaskReview(t *testing.T) {
 		t.Fatal("unapproved task disclosed")
 	}
 	approve := taskRequest{Action: "approve", ID: id}
+	message := taskRequest{Action: "message", ID: id, Description: "Review under way"}
+	call("alpha", message, 409)
 	call("alpha", approve, 409)
 	call("beta", taskRequest{Action: "claim", ID: id}, 409)
 	call("", approve, 200)
@@ -86,9 +88,27 @@ func TestTaskReview(t *testing.T) {
 	if wins.Load() != 1 {
 		t.Fatal("non-exclusive claim", wins.Load())
 	}
+	call("third", message, 409)
+	call("alpha", taskRequest{Action: "message", ID: id, Description: strings.Repeat("a", 2049)}, 400)
+	call("beta", message, 200)
+	call("alpha", taskRequest{Action: "message", ID: id, Description: "Check headings too"}, 200)
+	call("", taskRequest{Action: "message", ID: id, Description: "Report when ready"}, 200)
+	load()
+	if strings.Contains(call("third", list, 200), message.Description) {
+		t.Fatal("unrelated participant can see notes")
+	}
+	var updated taskList
+	if err := json.Unmarshal([]byte(call("alpha", list, 200)), &updated); err != nil {
+		t.Fatal(err)
+	}
+	notes := updated.Tasks[0].Messages
+	if updated.Tasks[0].Status != "claimed" || len(notes) != 3 || notes[0].From != "beta" || notes[1].From != "alpha" || notes[2].From != "" || notes[2].At.IsZero() {
+		t.Fatal(notes)
+	}
 	finish := taskRequest{Action: "complete", ID: id, Result: "review finished"}
 	call("alpha", finish, 409)
 	call("beta", finish, 200)
+	call("alpha", message, 409)
 	call("beta", finish, 409)
 	load()
 	if !strings.Contains(call("alpha", list, 200), finish.Result) {

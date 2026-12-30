@@ -41,3 +41,17 @@ test('quiet alerts are specific to an online session and quiet interval', () => 
   lab.Online = false
   assert.deepEqual(inboxItems([], { lab }, true), [])
 })
+
+test('claimed task notes surface progress until an operator replies', () => {
+  const task = {
+    ID: '1',
+    Status: 'claimed',
+    Messages: [{ From: 'lab', Text: 'Review ready' }],
+  }
+  assert.equal(inboxItems([task], {}, true)[0].kind, 'Progress')
+  task.Messages.push({ From: '', Text: 'Thanks' })
+  assert.equal(inboxItems([task], {}, true).length, 0)
+  task.Status = 'completed'
+  task.To = 'lab'
+  assert.equal(inboxItems([task], {}, true)[0].kind, 'Result')
+})

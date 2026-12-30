@@ -28,7 +28,14 @@ type previousAttempt struct {
 	Reopened           time.Time
 }
 
+type taskMessage struct {
+	From string
+	Text string
+	At   time.Time
+}
+
 type task struct {
+	Messages      []taskMessage     `json:",omitempty"`
 	Previous      []previousAttempt `json:",omitempty"`
 	OlderAttempts int               `json:",omitempty"`
 
@@ -284,6 +291,17 @@ func (b *board) handle(w http.ResponseWriter, r *http.Request, actor, key string
 			t.Handoff = nil
 		case actor == "" && q.Action == "cancel" && slices.Contains([]string{"watching", "waiting", "ready", "claimed", "failed", "interrupted", "review"}, t.Status):
 			t.Status = "cancelled"
+		case q.Action == "message" && t.Supervisor == nil && t.Status == "claimed" && (actor == "" || actor == t.From || actor == t.To):
+			text := strings.TrimSpace(q.Description)
+			if text == "" || len(text) > 2048 || strings.ContainsRune(text, 0) {
+				w.WriteHeader(400)
+				return
+			}
+			if len(t.Messages) >= 32 {
+				w.WriteHeader(409)
+				return
+			}
+			t.Messages = append(slices.Clone(t.Messages), taskMessage{From: actor, Text: text, At: now})
 		case actor == t.To && q.Action == "claim" && t.Status == "ready":
 			t.Status = "claimed"
 		case actor == t.To && q.Action == "complete" && t.Status == "claimed" && len(q.Result) <= 8192 && strings.TrimSpace(q.Result) != "":
@@ -298,7 +316,9 @@ func (b *board) handle(w http.ResponseWriter, r *http.Request, actor, key string
 		}
 		t.Updated = now
 		updated = *t
-		advanceWorkflow(rows, updated, now)
+		if q.Action != "message" {
+			advanceWorkflow(rows, updated, now)
+		}
 	}
 	if err := b.commit(rows); err != nil {
 		w.WriteHeader(500)

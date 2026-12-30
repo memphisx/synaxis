@@ -54,6 +54,10 @@ type proposal struct {
 type claim struct {
 	ID string `json:"id"`
 }
+type messageInput struct {
+	ID   string `json:"id"`
+	Text string `json:"text" jsonschema:"Progress update, blocker or clarification for participants and operator. Up to 2048 bytes. Never include credentials."`
+}
 type completion struct {
 	ID     string `json:"id"`
 	Result string `json:"result" jsonschema:"Summary to share with the requester and operator (up to 8192 bytes)"`
@@ -76,6 +80,7 @@ func (b taskBridge) server() *mcp.Server {
 		for i := range list.Tasks {
 			t := &list.Tasks[i]
 			t.Result = ""
+			t.Messages = nil
 			if chars := []rune(t.Description); len(chars) > 120 {
 				t.Description = string(chars[:120]) + "…"
 			}
@@ -102,6 +107,9 @@ func (b taskBridge) server() *mcp.Server {
 	})
 	mcp.AddTool(s, &mcp.Tool{Name: "claim_task", Description: "Claim a ready task assigned to this client before starting work."}, func(ctx context.Context, _ *mcp.CallToolRequest, in claim) (*mcp.CallToolResult, task, error) {
 		return b.change(ctx, taskRequest{Action: "claim", ID: in.ID})
+	})
+	mcp.AddTool(s, &mcp.Tool{Name: "message_task", Description: "Post a note on a claimed task you requested or claimed. Up to 32 notes per task. Use get_task to check replies. Notes never approve or execute work."}, func(ctx context.Context, _ *mcp.CallToolRequest, in messageInput) (*mcp.CallToolResult, task, error) {
+		return b.change(ctx, taskRequest{Action: "message", ID: in.ID, Description: in.Text})
 	})
 	mcp.AddTool(s, &mcp.Tool{Name: "complete_task", Description: "Submit a result for a task this client claimed. Never include secrets."}, func(ctx context.Context, _ *mcp.CallToolRequest, in completion) (*mcp.CallToolResult, task, error) {
 		return b.change(ctx, taskRequest{Action: "complete", ID: in.ID, Result: in.Result})

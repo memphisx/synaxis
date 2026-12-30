@@ -81,7 +81,8 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 
 ### Collaboration
 - [x] Discover participating clients, task harnesses and availability across replicas with MCP list_agents.
-- [ ] Add scoped MCP tools for messages, reviews, assistance, progress, decisions and artifacts with audited permissions.
+- [x] Scoped progress messages and operator replies for claimed tasks, with sender and time retained on the board.
+- [ ] Additional scoped tools for reviews, assistance, decisions and artifacts with audited permissions.
 - [ ] Version shared artifacts and project instructions, decisions, documentation, Git context and handovers.
 
 ### Supervision

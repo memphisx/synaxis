@@ -239,6 +239,7 @@ const visible = computed(() =>
       t?.From,
       t?.Description,
       t?.Result,
+      t?.Messages?.map((m) => m.Text).join(' '),
       t?.Choices?.join(' '),
       t?.Supervisor?.Source,
       t?.Workflow?.Name,
@@ -442,6 +443,13 @@ async function refresh(signal) {
         tasks.value.map((task) => [task.ID, task.Status]),
       )
       for (const t of data.Tasks) {
+        if (
+          t.Status === 'claimed' &&
+          t.Messages?.at(-1)?.From &&
+          t.Messages.at(-1).At !==
+            tasks.value.find((old) => old.ID === t.ID)?.Messages?.at(-1)?.At
+        )
+          notices.add('tasks', t.Messages.at(-1).From + ' posted a task update')
         if (t.Status === previous.get(t.ID)) continue
         if (t.Status === 'question')
           notices.add('tasks', t.From + ' needs your input')
@@ -510,6 +518,28 @@ async function publishStage(task, requestID) {
     Notify.create(
       'Could not publish. Refresh Git and check the stage before retrying.',
     )
+  } finally {
+    await refresh()
+    busy.value = false
+  }
+}
+const taskNotes = ref({})
+function validNote(id) {
+  const value = taskNotes.value[id]?.trim()
+  return value && new TextEncoder().encode(value).length <= 2048
+}
+async function postNote(id) {
+  if (busy.value || !validNote(id)) return
+  busy.value = true
+  try {
+    await request({
+      Action: 'message',
+      ID: id,
+      Description: taskNotes.value[id].trim(),
+    })
+    delete taskNotes.value[id]
+  } catch (e) {
+    Notify.create(e.message)
   } finally {
     await refresh()
     busy.value = false
@@ -865,6 +895,47 @@ async function change(Action, ID, SessionID) {
             work.
           </p>
           <p>{{ task.Description }}</p>
+          <div
+            v-if="task.Messages?.length || task.Status === 'claimed'"
+            class="q-my-md"
+          >
+            <small
+              >TASK DISCUSSION · {{ task.Messages?.length || 0 }} / 32</small
+            >
+            <div
+              v-for="(note, index) in task.Messages"
+              :key="index"
+              class="q-my-sm"
+            >
+              <b>{{ note.From ? 'Client · ' + note.From : 'Operator' }}</b> ·
+              {{ new Date(note.At).toLocaleString() }}
+              <p style="white-space: pre-wrap; overflow-wrap: anywhere">
+                {{ note.Text }}
+              </p>
+            </div>
+            <template
+              v-if="task.Status === 'claimed' && !(task.Messages?.length >= 32)"
+            >
+              <q-input
+                outlined
+                dense
+                autogrow
+                label="Message participants"
+                hint="Visible to both clients and operators. Up to 2048 bytes."
+                v-model="taskNotes[task.ID]"
+                maxlength="2048"
+                :disable="busy || !connected"
+              />
+              <q-btn
+                no-caps
+                flat
+                color="primary"
+                label="Post message"
+                :disable="busy || !connected || !validNote(task.ID)"
+                @click="postNote(task.ID)"
+              />
+            </template>
+          </div>
           <q-btn
             v-if="task.Supervisor && task.Status === 'completed'"
             flat

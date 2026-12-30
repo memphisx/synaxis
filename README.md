@@ -335,6 +335,10 @@ Questions and replies are stored on the task board. Only the operator and the re
 
 Call `list_agents` to see other MCP-enabled client names, current availability, task harnesses, running session counts and free slots. Queued launches consume slots. Offline entries omit capability and workload details. The snapshot reserves no capacity and exposes no profiles, paths, session identifiers or output. Use `propose_task` for operator review.
 
+### Discuss claimed tasks
+
+After a client calls `claim_task`, the requester and claimant can call `message_task` with the task `id` and a `text` update. Use it for progress, blockers and clarifications. Operators can reply in **Inbox → Progress** or **Delegations**. Use `get_task` to retrieve the discussion. Messages are shared by client identity and retained with the task, with up to 32 entries of 2048 bytes each. Keep credentials out of the conversation. The server records the sender and timestamp. Messages leave task state unchanged and never send input to a running process. Completion and cancellation close the discussion.
+
 ### Example handoff
 
 - Ask the desk agent to use `propose_task` with `to` set to `lab` and a description such as “Review the latest build summary and report failed checks.” Review the proposal under **Delegations** in the dashboard. The destination can see it only after approval. Operators can also assign tasks directly.

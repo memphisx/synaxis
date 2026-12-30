@@ -387,6 +387,44 @@ try {
   await click('Cancel remaining work')
   await click('Confirm cancellation')
   await page.getByText(/Review component · Active/).waitFor({ state: 'hidden' })
+  await nav('Delegations')
+  await page.getByLabel('Destination', { exact: true }).click()
+  await page.getByRole('option', { name: 'Atlas', exact: true }).click()
+  await page.getByLabel('Task description').fill('Check the release notes')
+  const assigned = page.waitForResponse(
+    (r) =>
+      r.url().endsWith('/tasks') &&
+      r.request().postDataJSON()?.Action === 'propose',
+  )
+  await click('Assign task')
+  const assignedID = (await (await assigned).json()).ID
+  const agentTask = async (Action, Description) => {
+    const response = await page.request.post(
+      'http://127.0.0.1:29319/tasks/Atlas',
+      {
+        headers: { Authorization: 'Bearer test-only-mcp-1234567890123' },
+        data: { Action, Description, ID: assignedID },
+      },
+    )
+    assert.equal(response.status(), 200)
+    return response.json()
+  }
+  await agentTask('claim')
+  await agentTask('message', 'Checking published artifacts')
+  await nav('Inbox')
+  await page
+    .getByText('Checking published artifacts', { exact: true })
+    .waitFor()
+  await page.getByLabel('Message participants').fill('Include mobile')
+  await click('Post message')
+  await nav('Delegations')
+  await page.getByText('Include mobile', { exact: true }).waitFor()
+  assert.equal(
+    (await agentTask('list')).Tasks.find(
+      (t) => t.ID === assignedID,
+    ).Messages.at(-1).Text,
+    'Include mobile',
+  )
   await nav('Sessions')
   await click('+ New session')
   await page.getByLabel('Harness', { exact: true }).click()
