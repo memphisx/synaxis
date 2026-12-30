@@ -475,9 +475,14 @@ try {
     .getByRole('combobox', { name: 'Workflow digest (optional)' })
     .click()
   await page.getByRole('option', { name: /Review component/ }).click()
+  await page.getByText('Retry one rate-limited failure').click()
   await page.getByLabel('Total runs').fill('3')
   await click('Schedule 3 runs')
   await page.getByText(/Run 3 of 3/).waitFor()
+  await page
+    .getByText(/One rate-limit retry allowed/)
+    .first()
+    .waitFor()
   await page
     .getByText(/Workflow digest · Review component/)
     .first()

@@ -36,6 +36,7 @@ type taskMessage struct {
 }
 
 type scheduledRun struct {
+	RetryRateLimit  bool   `json:",omitempty"`
 	ReportWorkflow  string `json:",omitempty"`
 	MaxCPU          int    `json:",omitempty"`
 	MinAvailableMiB int    `json:",omitempty"`
@@ -46,6 +47,7 @@ type scheduledRun struct {
 	TimeoutMinutes  int
 }
 type task struct {
+	RetryAfter    time.Time         `json:",omitzero"`
 	SeriesID      string            `json:",omitempty"`
 	Occurrence    int               `json:",omitempty"`
 	TotalRuns     int               `json:",omitempty"`
@@ -248,7 +250,7 @@ func (b *board) handle(w http.ResponseWriter, r *http.Request, actor, key string
 			return
 		}
 		s := q.Schedule
-		if s == nil || s.MaxCPU < 0 || s.MaxCPU > 100 || s.MinAvailableMiB < 0 || s.MinAvailableMiB > 16777216 || s.Priority < -1 || s.Priority > 1 || s.MaxDelayMinutes < 0 || s.MaxDelayMinutes > maxRunMinutes || !s.At.After(now) || b.keys[q.To] == "" || !validInstruction(q.Description) || binaries[s.Tool] == "" || s.Tool == "Shell" || !valid.MatchString(s.Profile) || s.TimeoutMinutes < 0 || s.TimeoutMinutes > maxRunMinutes {
+		if s == nil || s.RetryRateLimit && s.MaxDelayMinutes <= 5 || s.MaxCPU < 0 || s.MaxCPU > 100 || s.MinAvailableMiB < 0 || s.MinAvailableMiB > 16777216 || s.Priority < -1 || s.Priority > 1 || s.MaxDelayMinutes < 0 || s.MaxDelayMinutes > maxRunMinutes || !s.At.After(now) || b.keys[q.To] == "" || !validInstruction(q.Description) || binaries[s.Tool] == "" || s.Tool == "Shell" || !valid.MatchString(s.Profile) || s.TimeoutMinutes < 0 || s.TimeoutMinutes > maxRunMinutes {
 			http.Error(w, "Invalid task or scheduled time", 400)
 			return
 		}
@@ -498,6 +500,7 @@ func (b *board) reconcile(name string, sessions []*Session, waiting []Command) e
 			continue
 		}
 		status := "interrupted"
+		rateLimited := false
 		for _, s := range sessions {
 			if s.ID != t.SessionID {
 				continue
@@ -509,6 +512,7 @@ func (b *board) reconcile(name string, sessions []*Session, waiting []Command) e
 				status = "review"
 			default:
 				status = "failed"
+				rateLimited = s.ProviderIssue == "rate" && strings.HasPrefix(s.Status, "exit status ")
 			}
 			break
 		}
@@ -518,8 +522,15 @@ func (b *board) reconcile(name string, sessions []*Session, waiting []Command) e
 		if rows == nil {
 			rows = slices.Clone(b.tasks)
 		}
+		now := time.Now().UTC()
+		if rateLimited && t.Schedule != nil && t.Schedule.RetryRateLimit && len(t.Previous) == 0 && now.Add(5*time.Minute).Before(t.Schedule.At.Add(time.Duration(t.Schedule.MaxDelayMinutes)*time.Minute)) {
+			rows[i].RetryAfter = now.Add(5 * time.Minute)
+			rows[i].Previous = []previousAttempt{{SessionID: t.SessionID, Status: status, Reopened: now}}
+			rows[i].SessionID = ""
+			status = "waiting"
+		}
 		rows[i].Status = status
-		rows[i].Updated = time.Now().UTC()
+		rows[i].Updated = now
 	}
 	if rows == nil {
 		return nil

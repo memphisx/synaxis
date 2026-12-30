@@ -355,3 +355,32 @@ func TestReportingSchedule(t *testing.T) {
 		t.Fatal(prompt)
 	}
 }
+
+func TestScheduledRateRetry(t *testing.T) {
+	b, _ := openBoard(t.TempDir(), map[string]string{"lab": "key"})
+	now := time.Now().UTC()
+	spec := &scheduledRun{Tool: "Codex", Profile: "work", At: now, MaxDelayMinutes: 30, RetryRateLimit: true}
+	b.tasks = []task{{ID: "job", Status: "waiting", To: "lab", Schedule: spec, Description: "Inspect only"}}
+	p := &peer{Node: Node{Seen: now, CanReportIssues: true, CanRunOnce: true, TaskTools: []string{"Codex"}, Tools: []string{"Codex"}}}
+	for i := range 2 {
+		out, err := b.advance("lab", p, nil)
+		if err != nil || len(out) != 1 || out[0].OneShot == nil {
+			t.Fatal(err, out)
+		}
+		if err := b.reconcile("lab", []*Session{{ID: out[0].ID, Status: "exit status 1", ProviderIssue: "rate"}}, nil); err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 {
+			if b.tasks[0].Status != "waiting" || b.tasks[0].Previous[0].SessionID != out[0].ID {
+				t.Fatal(b.tasks)
+			}
+			if early, err := b.advance("lab", p, nil); err != nil || len(early) > 0 {
+				t.Fatal("early retry")
+			}
+			p.Seen = b.tasks[0].RetryAfter
+		}
+	}
+	if b.tasks[0].Status != "failed" || len(b.tasks[0].Previous) != 1 {
+		t.Fatal(b.tasks)
+	}
+}

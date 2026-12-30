@@ -205,7 +205,7 @@ func (b *board) advance(name string, p *peer, history []record) ([]Command, erro
 					t.Status = "skipped"
 					break
 				}
-				if !schedule.resourcesReady(p) {
+				if p.Seen.Before(t.RetryAfter) || (schedule.RetryRateLimit && (!p.CanReportIssues || !p.CanRunOnce || schedule.Tool == "Hermes" && !p.HermesStream)) || !schedule.resourcesReady(p) {
 					continue
 				}
 				tool, profile, timeout = schedule.Tool, schedule.Profile, schedule.TimeoutMinutes
@@ -215,17 +215,23 @@ func (b *board) advance(name string, p *peer, history []record) ([]Command, erro
 			if (timeout > 0 && !p.CanTimeRuns) || b.keys[name] == "" || !p.supportsTask(tool) || len(p.queue)+len(launches) >= 64 || !p.canLaunch(tool, profile, launches) {
 				continue
 			}
+			input := t.Description
+			var structured *runOptions
+			if schedule != nil && schedule.RetryRateLimit {
+				structured = &runOptions{}
+			}
 			if schedule != nil && schedule.ReportWorkflow != "" {
 				prompt := reportPrompt(b.tasks, schedule.ReportWorkflow, t.Description, p.Seen)
 				if !validInstruction(prompt) {
 					t.Status = "skipped"
 					break
 				}
-				t.Description = prompt
+				input = prompt
 			}
 			t.Status = "dispatched"
+			t.RetryAfter = time.Time{}
 			t.SessionID = rand.Text()
-			launches = append(launches, Command{Action: "start", Node: name, Tool: tool, Profile: profile, TimeoutMinutes: timeout, TaskID: t.ID, ID: t.SessionID, Input: t.Description})
+			launches = append(launches, Command{Action: "start", Node: name, Tool: tool, Profile: profile, TimeoutMinutes: timeout, TaskID: t.ID, ID: t.SessionID, Input: input, OneShot: structured})
 		default:
 			continue
 		}

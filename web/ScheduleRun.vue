@@ -18,6 +18,13 @@ const runs = ref('1')
 const interval = ref(1440)
 const repeating = computed(() => Number(runs.value) > 1)
 const priority = ref(0)
+const retry = ref(false)
+const supportsRetry = computed(
+  () =>
+    props.node?.CanReportIssues &&
+    props.node.CanRunOnce &&
+    (tool.value !== 'Hermes' || props.node.HermesStream),
+)
 const report = ref(null)
 const reportValid = computed(
   () =>
@@ -41,6 +48,7 @@ const valid = computed(
       (Number(delay.value) > 0 && Number(delay.value) < interval.value)) &&
     threshold(cpu.value, 100) &&
     threshold(ram.value, 16777216) &&
+    (!retry.value || (supportsRetry.value && Number(delay.value) > 5)) &&
     reportValid.value &&
     tools.value.includes(tool.value) &&
     /^[a-zA-Z0-9_-]{1,48}$/.test(profile.value) &&
@@ -61,6 +69,7 @@ function schedule() {
   emit(
     'schedule',
     {
+      RetryRateLimit: retry.value,
       ReportWorkflow: report.value || undefined,
       MaxCPU: Number(cpu.value),
       MinAvailableMiB: Number(ram.value),
@@ -139,6 +148,17 @@ function schedule() {
         inputmode="numeric"
         v-model="minutes"
       />
+      <q-toggle
+        v-if="supportsRetry || retry"
+        v-model="retry"
+        label="Retry one rate-limited failure"
+      />
+      <p v-if="retry">
+        This enables structured output and allows one more attempt per
+        occurrence after five minutes. A retry can repeat earlier actions and
+        charges. Use repeatable tasks and set the maximum delay above five
+        minutes.
+      </p>
       <q-input
         dense
         outlined
