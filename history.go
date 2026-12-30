@@ -16,6 +16,7 @@ const historyLimit = 250
 // Only lifecycle metadata crosses the storage boundary. Never serialize Report
 // or Session directly: both can contain sensitive terminal data.
 type record struct {
+	WorkDir                   string    `json:",omitempty"`
 	Activity                  *activity `json:",omitempty"`
 	Limits                    Limits
 	Alert                     string     `json:",omitempty"`
@@ -92,7 +93,7 @@ func (h *history) observe(name string, sessions []*Session, now time.Time) error
 	old := h.rows[name]
 	rows := make([]record, 0, len(old)+len(sessions))
 	for _, s := range sessions {
-		r := record{Limits: s.Limits, Alert: s.Alert, ID: s.ID, Tool: s.Tool, Profile: s.Profile, Status: s.Status, FirstSeen: now}
+		r := record{WorkDir: s.WorkDir, Limits: s.Limits, Alert: s.Alert, ID: s.ID, Tool: s.Tool, Profile: s.Profile, Status: s.Status, FirstSeen: now}
 		for _, prev := range old {
 			if prev.ID == s.ID {
 				r.Alert, r.Attempts, r.RetryAt = prev.Alert, prev.Attempts, prev.RetryAt

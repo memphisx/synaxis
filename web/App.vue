@@ -2,6 +2,7 @@
 import { ref, computed, watch, nextTick } from 'vue'
 import { Notify } from 'quasar'
 import { Terminal } from '@xterm/xterm'
+import SessionHistory from './History.vue'
 import SessionUsage from './SessionUsage.vue'
 import { recordUsage } from './resources.js'
 import SessionChat from './SessionChat.vue'
@@ -38,6 +39,9 @@ async function openClient(client, session, launch) {
   if (launch) {
     tool.value = launch.tool
     profile.value = launch.profile
+    workDir.value = launch.workDir || ''
+    cpuLimit.value = String(launch.limits?.CPUPercent || '')
+    memoryLimit.value = String(launch.limits?.MemoryMiB || '')
     id.value = ''
   }
   if (launch) return navigate('New session')
@@ -169,7 +173,6 @@ const attention = computed(() =>
 )
 const expanded = computed(() => page.value === 'History'),
   history = ref({}),
-  query = ref(''),
   historyError = ref('')
 const rows = computed(() =>
   Object.entries(history.value)
@@ -182,12 +185,6 @@ const rows = computed(() =>
             ? 'unconfirmed'
             : row.Status,
       })),
-    )
-    .filter((r) =>
-      [r.client, r.Tool, r.Profile, r.status, r.ID]
-        .join(' ')
-        .toLowerCase()
-        .includes(query.value.trim().toLowerCase()),
     )
     .sort((a, b) => Date.parse(b.FirstSeen) - Date.parse(a.FirstSeen)),
 )
@@ -882,65 +879,15 @@ watch(
         :nodes="nodes"
         @inspect="inspectTask"
       />
-      <section v-if="expanded" class="history">
-        <h1>Session history</h1>
-        <q-input
-          outlined
-          dense
-          v-model="query"
-          label="Filter by client, harness, profile, status or ID"
-        />
-        <p v-if="historyError" class="text-negative">{{ historyError }}</p>
-        <p v-else-if="!rows.length">No matching sessions.</p>
-        <div v-else class="history-list">
-          <table>
-            <thead>
-              <tr>
-                <th>Client</th>
-                <th>Harness / profile</th>
-                <th>Session</th>
-                <th>Status</th>
-                <th>Pushover</th>
-                <th>Activity</th>
-                <th>Requested limits</th>
-                <th>First seen</th>
-                <th>End observed</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="r in rows" :key="r.client + '/' + r.ID">
-                <td>{{ r.client }}</td>
-                <td>{{ r.Tool }} / {{ r.Profile }}</td>
-                <td :title="r.ID">{{ r.ID.slice(-8) }}</td>
-                <td>{{ r.status }}</td>
-                <td>{{ r.Alert || '—' }}</td>
-                <td>
-                  <details v-if="r.Activity?.Summaries?.length">
-                    <summary>
-                      {{ r.Activity.Summaries.length }} intervals
-                    </summary>
-                    <div
-                      v-for="sample in r.Activity.Summaries"
-                      :key="sample.End"
-                    >
-                      {{ new Date(sample.End).toLocaleString() }} ·
-                      {{ sample.Bytes }} bytes ·
-                      {{ sample.PeakCPU.toFixed(1) }}% peak CPU ·
-                      {{ Math.round(sample.PeakRSS / 1024) }} MiB peak RSS
-                    </div>
-                  </details>
-                  <span v-else>—</span>
-                </td>
-                <td>{{ describeLimits(r.Limits) }}</td>
-                <td>{{ new Date(r.FirstSeen).toLocaleString() }}</td>
-                <td>
-                  {{ r.Ended ? new Date(r.Ended).toLocaleString() : '—' }}
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
+      <SessionHistory
+        v-if="expanded"
+        :rows="rows"
+        :connected="connected"
+        :nodes="nodes"
+        :error="historyError"
+        :describe-limits="describeLimits"
+        @open="openClient"
+      />
     </main>
   </div>
 </template>
@@ -1198,33 +1145,6 @@ h1 {
 }
 .xterm {
   min-width: 800px;
-}
-.history {
-  grid-column: 1/-1;
-  min-width: 0;
-}
-.history-list {
-  max-height: 380px;
-  overflow: auto;
-}
-.history .q-field {
-  margin: 12px 0;
-}
-.history table {
-  width: 100%;
-  border-collapse: collapse;
-  text-align: left;
-  white-space: nowrap;
-}
-.history th,
-.history td {
-  padding: 12px;
-  border-bottom: 1px solid var(--hd-c-divider);
-}
-.history th {
-  position: sticky;
-  top: 0;
-  background: var(--hd-c-surface);
 }
 @media (max-width: 1080px) {
   main {

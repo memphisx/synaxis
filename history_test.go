@@ -23,7 +23,7 @@ func TestHistoryRestart(t *testing.T) {
 	}
 	h := open()
 	start := time.Now().UTC()
-	session := &Session{ID: "one", Tool: "Codex", Profile: "work", Status: "running", Output: []byte("private transcript")}
+	session := &Session{ID: "one", WorkDir: "/project", Tool: "Codex", Profile: "work", Status: "running", Output: []byte("private transcript")}
 	observe := func(at time.Time, s ...*Session) {
 		if err := h.observe("desk", s, at); err != nil {
 			t.Fatal(err)
@@ -36,7 +36,7 @@ func TestHistoryRestart(t *testing.T) {
 	}
 	h = open()
 	observe(start.Add(time.Second), session)
-	if r := h.rows["desk"][0]; !r.FirstSeen.Equal(start) || r.Ended != nil {
+	if r := h.rows["desk"][0]; r.WorkDir != "/project" || !r.FirstSeen.Equal(start) || r.Ended != nil {
 		t.Fatal(r)
 	}
 	session.Status = "exited"
