@@ -156,6 +156,9 @@ func (a *agent) workspaceGit(c Command) *gitResult {
 	r.Status = run(8192, "status", "--short", "--untracked-files=normal", "--ignore-submodules=all")
 	r.Branches = run(4096, "for-each-ref", "--sort=-committerdate", "--format=%(refname:short)", "refs/heads/")
 	r.History = run(4096, "log", "-8", "--format=%h %s", "HEAD")
+	r.Conflicts = run(4096, "diff", "--name-only", "--diff-filter=U", "--no-ext-diff", "--no-textconv", "--")
+	raw := run(32768, "worktree", "list", "--porcelain", "-z")
+	r.Checkouts = a.otherCheckouts(raw, c.WorkDir)
 	if c.Operation == "diff" {
 		r.Diff = run(32768, "diff", "--no-ext-diff", "--no-textconv", "--ignore-submodules=all", "--no-color", r.Head, "--")
 	}
@@ -180,4 +183,45 @@ func insideRoot(root, path string) bool {
 	}
 	rel, err := filepath.Rel(root, actual)
 	return err == nil && filepath.IsLocal(rel)
+}
+
+// Porcelain -z separates fields with NUL and worktrees with an extra
+// NUL. Ignore a truncated last record and paths outside the client root.
+func (a *agent) otherCheckouts(raw, selected string) []gitCheckout {
+	var rows []gitCheckout
+	for len(rows) < 32 {
+		block, rest, ok := strings.Cut(raw, "\x00\x00")
+		if !ok {
+			break
+		}
+		raw = rest
+		var item gitCheckout
+		stale := false
+		for _, field := range strings.Split(block, "\x00") {
+			key, value, _ := strings.Cut(field, " ")
+			switch key {
+			case "worktree":
+				item.Path = value
+			case "branch":
+				item.Branch = strings.TrimPrefix(value, "refs/heads/")
+			case "HEAD":
+				item.Head = value
+			case "bare", "prunable":
+				stale = true
+			}
+		}
+		if stale || item.Path == "" || item.Path == selected || !commitID.MatchString(item.Head) {
+			continue
+		}
+		dir, err := openLaunchDir(a.launchRoot, a.workspaceRoot, item.Path)
+		if err != nil {
+			continue
+		}
+		valid := sameDirectory(dir, item.Path)
+		dir.Close()
+		if valid {
+			rows = append(rows, item)
+		}
+	}
+	return rows
 }

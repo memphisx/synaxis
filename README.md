@@ -167,7 +167,7 @@ This setting governs the initial working directory only. A process can subsequen
 
 Git access is disabled by default. Enable it on a client with Git installed, strict workspace mode enabled and a root containing **trusted repositories only**. Set `SYNAXIS_WORKSPACE_GIT=read` for inspection or `SYNAXIS_WORKSPACE_GIT=worktree` to also allow creating branches and checkouts. Set the variable before starting the client or installing its service.
 
-1. Under **New session → Browse workspaces**, open a repository and choose **Inspect Git**. Check the current branch, short status, local branches and last eight commits.
+1. Under **New session → Browse workspaces**, open a repository and choose **Inspect Git**. Check the current branch, short status, local branches and last eight commits. Conflicted files appear in a separate warning. **Other worktrees** lets you select a different existing checkout inside the configured root.
 2. **Show tracked diff** compares the working tree to the displayed commit, including staged and unstaged changes. The preview is limited to 32 KiB. Untracked files appear by name in status. Submodule changes are excluded.
 3. In worktree mode, choose **New worktree** on a main checkout below the workspace root. For example, naming the worktree `review` in `projects/app` creates the branch `synaxis/review` and sibling directory `projects/app-review`. It starts from the inspected commit. The original checkout keeps its changes.
 4. Choose **Use new worktree**, review the launch settings and start a session. Repeat with a different name for another agent. Worktrees share Git history and refs. Commit or preserve changes before cleaning them up locally. Synaxis does not remove worktrees automatically.

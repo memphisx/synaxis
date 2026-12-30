@@ -102,7 +102,7 @@ func TestWorkspaceGit(t *testing.T) {
 	}
 	c.Operation = "status"
 	c.WorkDir = created.Created
-	if w := a.workspaceGit(c); w.Error != "" || w.Branch != "synaxis/review" || w.CanCreate || w.Status != "" {
+	if w := a.workspaceGit(c); w.Error != "" || w.Branch != "synaxis/review" || w.CanCreate || w.Status != "" || len(w.Checkouts) != 1 || w.Checkouts[0].Path != folder || w.Checkouts[0].Branch != "main" {
 		t.Fatal(w)
 	}
 	c.WorkDir = folder
@@ -110,6 +110,26 @@ func TestWorkspaceGit(t *testing.T) {
 	write("test.txt", strings.Repeat("very long diff\n", 5000))
 	if d := a.workspaceGit(c); !d.Partial || len(d.Diff) > 32768 {
 		t.Fatal("missing diff cap", len(d.Diff))
+	}
+	// Make a real merge conflict between the two disposable branches.
+	write("test.txt", "one\n")
+	git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-am", "one")
+	folder = created.Created
+	write("test.txt", "two\n")
+	git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-am", "two")
+	folder = c.WorkDir
+	merge := exec.Command("git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "merge", "--no-commit", "synaxis/review")
+	merge.Dir = folder
+	merge.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + root, "GIT_CONFIG_NOSYSTEM=1"}
+	if merge.Run() == nil {
+		t.Fatal("expected conflict")
+	}
+	if d := a.workspaceGit(c); d.Conflicts != "test.txt" || d.Error != "" {
+		t.Fatalf("%+v", d)
+	}
+	fake := "worktree " + t.TempDir() + "\x00HEAD " + status.Head + "\x00\x00worktree " + created.Created + "\x00HEAD " + status.Head
+	if len(a.otherCheckouts(fake, folder)) > 0 {
+		t.Fatal("exposed external or incomplete checkout")
 	}
 	c.WorkDir = filepath.Join(root, "outside")
 	if err := os.Symlink(folder, c.WorkDir); err != nil {

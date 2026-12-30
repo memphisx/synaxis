@@ -108,6 +108,30 @@ async function request(action) {
         <strong>{{ result.Branch || 'Detached HEAD' }}</strong> ·
         <code>{{ result.Head.slice(0, 12) }}</code>
       </div>
+      <div v-if="result.Conflicts" class="conflicts" role="alert">
+        <strong>Unresolved merge conflicts</strong>
+        <pre>{{ result.Conflicts }}</pre>
+        Review these files before continuing work in this checkout.
+      </div>
+      <details v-if="result.Checkouts?.length">
+        <summary>Other worktrees ({{ result.Checkouts.length }})</summary>
+        <div v-for="tree in result.Checkouts" :key="tree.Path" class="checkout">
+          <div>
+            <b>{{ tree.Branch || 'Detached HEAD' }}</b> ·
+            <code>{{ tree.Head.slice(0, 12) }}</code>
+          </div>
+          <div>{{ tree.Path }}</div>
+          <q-btn
+            flat
+            dense
+            no-caps
+            color="primary"
+            label="Use worktree"
+            :disable="!online || !!pending"
+            @click="emit('choose', tree.Path)"
+          />
+        </div>
+      </details>
       <pre v-if="result.Status">{{ result.Status }}</pre>
       <p v-else>No changes reported</p>
       <details>
@@ -170,6 +194,14 @@ async function request(action) {
   </section>
 </template>
 <style scoped>
+.checkout,
+.conflicts {
+  padding: 10px;
+  border-top: 1px solid var(--hd-c-divider);
+}
+.conflicts {
+  border-left: 3px solid var(--q-negative);
+}
 .repository {
   margin: 10px 0;
   padding: 12px;

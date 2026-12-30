@@ -126,7 +126,12 @@ type workspaceEntry struct {
 	Name string
 	Git  bool
 }
+type gitCheckout struct {
+	Path, Branch, Head string
+}
 type gitResult struct {
+	Checkouts                                                                    []gitCheckout `json:",omitempty"`
+	Conflicts                                                                    string        `json:",omitempty"`
 	Request, Path, Error, Head, Branch, Status, Branches, History, Diff, Created string
 	Partial, CanCreate                                                           bool
 }

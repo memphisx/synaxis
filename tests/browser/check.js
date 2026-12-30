@@ -54,6 +54,15 @@ try {
     await page.getByLabel('Working directory', { exact: true }).inputValue(),
     /Review project-test-task$/,
   )
+  await click('Browse workspaces')
+  await page
+    .getByRole('button', { name: /Review project/ })
+    .first()
+    .click()
+  await click('Inspect Git')
+  await page.getByText('Other worktrees (1)').click()
+  await click('Use worktree')
+  assert.match(await directory.inputValue(), /Review project-test-task$/)
   await click('Bookmark in browser')
   await page.getByText('Structured chat').click()
   await page.getByLabel('Prompt', { exact: true }).fill('Review the tests')

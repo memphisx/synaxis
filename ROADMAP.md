@@ -56,8 +56,8 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [x] Opt-in directory browsing, Git project markers and per-client browser bookmarks.
 - [x] Optional client-enforced launch directory restrictions for sessions, continuations and delegated work.
 - [x] Recent client workspaces and project roles with profile bindings, goals and instructions in New session.
-- [x] Inspect local Git branches, status, tracked diffs and recent history. Create and select isolated worktrees from a reviewed commit.
-- [ ] Repository cloning, branch management, review, conflict reporting and pull requests.
+- [x] Inspect local Git branches, status, tracked diffs and recent history. Create worktrees from a reviewed commit, reopen existing checkouts and flag unresolved merge conflicts.
+- [ ] Repository cloning, branch management, review and pull requests.
 
 ### Durable conversations
 - [ ] Opt-in transcript storage with retention, encryption, redaction, export, deletion and search. Include structured events, provider IDs, approvals and optional terminal recording.
