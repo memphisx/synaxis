@@ -29,6 +29,7 @@ unset SYNAXIS_ADMIN_FILE SYNAXIS_CLIENTS_FILE SYNAXIS_DATABASE_URL SYNAXIS_DATAB
 cat >"$tmp/codex" <<'FAKE'
 #!/bin/sh
 if [ "$1" = --version ]; then echo 'Codex 1.2.3';exit 0;fi
+if [ "$1" = --remote ] && [ "$2" = unix:// ] && [ "$3" = resume ] && [ "$CODEX_HOME" -ef "$HOME/.codex" ];then echo "Joined $4";exit 0;fi
 if [ "$*" = 'login --device-auth' ];then
  echo 'https://auth.openai.com/codex/device'
  read -r answer

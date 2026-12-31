@@ -48,7 +48,31 @@ import ProfileLogin from './ProfileLogin.vue'
 import Clients from './Clients.vue'
 syncAppearance()
 const fleetUsage = ref([])
+function readConversation() {
+  const match = /^#sessions\/([a-zA-Z0-9_-]+)\/([a-zA-Z0-9_-]+)$/.exec(
+    location.hash,
+  )
+  return match ? { client: match[1], id: match[2] } : null
+}
+const focusRoute = ref(readConversation())
+const focused = computed(() => !!focusRoute.value && !!nodes.value)
+function followRoute() {
+  const target = focusRoute.value
+  if (!target || !nodes.value) return
+  if (nodes.value[target.client] && name.value !== target.client)
+    choose(nodes.value[target.client])
+  name.value = target.client
+  id.value = target.id
+}
+function showConversation(client, session) {
+  location.hash = 'sessions/' + client + '/' + session
+  focusRoute.value = { client, id: session }
+  page.value = 'Sessions'
+  split.value = false
+  followRoute()
+}
 function readPage() {
+  if (readConversation()) return 'Sessions'
   if (location.hash === '#new-session') return 'New session'
   return (
     links.find(([label]) => location.hash === '#' + label.toLowerCase())?.[0] ||
@@ -58,10 +82,13 @@ function readPage() {
 const page = ref(readPage())
 const inSessions = computed(() => page.value === 'Sessions')
 window.addEventListener('hashchange', () => {
+  focusRoute.value = readConversation()
   page.value = readPage()
+  followRoute()
 })
 watch(page, () => window.scrollTo(0, 0))
 function navigate(label) {
+  focusRoute.value = null
   page.value = label
   location.hash = label.toLowerCase().replace(' ', '-')
 }
@@ -83,7 +110,7 @@ function supervise() {
 }
 async function openClient(client, session, launch) {
   choose(nodes.value[client])
-  if (session) id.value = session
+  if (session && !launch) return showConversation(client, session)
   if (launch) {
     tool.value = launch.tool
     profile.value = launch.profile
@@ -463,14 +490,42 @@ async function preparePrompt(text) {
   effort.value = s.OneShot.Effort || 'Default'
   prompt.value = text
 }
+const captions = ref({})
+function codexLabel(client, j) {
+  return captions.value[client]?.[j?.Profile + '/' + j?.CodexThread]
+}
+const opening = ref(false)
 async function prepareCodex(row, client = name.value) {
-  if (!online(nodes.value[client])) return
-  await openClient(client, null, { tool: 'Codex', profile: row.Profile })
-  await nextTick()
-  if (name.value !== client || profile.value !== row.Profile) return
-  openMode.value = row.State === 'idle' ? 'resume' : 'agents'
-  await nextTick()
-  if (openMode.value === 'resume') providerID.value = row.ID
+  const machine = nodes.value[client]
+  if (!online(machine) || opening.value) return
+  const existing = machine.Sessions?.find(
+    (s) =>
+      s.CodexThread === row.ID &&
+      s.Profile === row.Profile &&
+      s.Status === 'running',
+  )
+  if (existing) return showConversation(client, existing.ID)
+  if (!machine.CanJoinCodex)
+    return Notify.create(
+      'Update the Synaxis client to open this conversation directly.',
+    )
+  opening.value = true
+  try {
+    const session = await api({
+      Action: 'start',
+      Node: client,
+      Tool: 'Codex',
+      Profile: row.Profile,
+      Open: 'join',
+      Conversation: row.ID,
+    })
+    view.value = 'Terminal'
+    showConversation(client, session)
+  } catch (e) {
+    Notify.create(e.message)
+  } finally {
+    opening.value = false
+  }
 }
 function newSession() {
   if (node.value) choose(node.value)
@@ -586,6 +641,39 @@ watch(
   },
 )
 const accessRole = ref('owner')
+watch(
+  () =>
+    JSON.stringify(
+      Object.values(nodes.value || {})
+        .filter(
+          (n) => n.Online && n.CanJoinCodex && n.LoadedCodex?.Threads?.length,
+        )
+        .map((n) => [
+          n.Name,
+          n.LoadedCodex.Threads.map((t) => [t.Profile, t.ID, t.Updated]),
+        ]),
+    ),
+  async (raw, _, cleanup) => {
+    let stale = false
+    cleanup(() => {
+      stale = true
+    })
+    const next = {}
+    if (accessRole.value === 'owner')
+      await Promise.all(
+        JSON.parse(raw).map(async ([client]) => {
+          try {
+            next[client] = JSON.parse(
+              await api({ Action: 'codex-captions', Node: client }),
+            )
+          } catch {
+            /* Offline or an older server. */
+          }
+        }),
+      )
+    if (!stale) captions.value = next
+  },
+)
 function signIn(token, role = 'owner') {
   accessRole.value = role
   if (connecting) return
@@ -647,22 +735,20 @@ function adjust(Field, Value) {
   send('adjust', '', { Field, Value })
 }
 const split = ref(false)
-const sessionWork = ref()
-const fullscreenAvailable = !!document.fullscreenEnabled
-const fullscreen = ref(false)
-function syncFullscreen() {
-  fullscreen.value = document.fullscreenElement === sessionWork.value
-}
-async function toggleFullscreen() {
-  try {
-    if (fullscreen.value) await document.exitFullscreen()
-    else await sessionWork.value.requestFullscreen()
-  } catch {
-    Notify.create('Fullscreen is unavailable in this browser.')
+watch(id, (newID) => {
+  if (
+    focused.value &&
+    newID &&
+    name.value === focusRoute.value.client &&
+    newID !== focusRoute.value.id
+  ) {
+    focusRoute.value = { client: name.value, id: newID }
+    window.history.replaceState(
+      null,
+      '',
+      '#sessions/' + name.value + '/' + newID,
+    )
   }
-}
-watch([inSessions, () => !!job.value], ([visible, selected]) => {
-  if (fullscreen.value && (!visible || !selected)) toggleFullscreen()
 })
 const touchKeys = [
   ['Esc', 'Escape', '\x1b'],
@@ -825,7 +911,7 @@ function send(Action, Input = '', Adjustment) {
       }
       if (command.Open && !command.OneShot) view.value = 'Terminal'
       openMode.value = ''
-      navigate('Sessions')
+      showConversation(command.Node, result)
       watchNext.value = false
     }
   })
@@ -987,7 +1073,9 @@ function receive(data) {
       Seen: new Date(latest).toISOString(),
     })
   nodes.value = data
-  if (!node.value && Object.keys(data).length) choose(Object.values(data)[0])
+  if (focusRoute.value) followRoute()
+  else if (!node.value && Object.keys(data).length)
+    choose(Object.values(data)[0])
 }
 
 function connect() {
@@ -1122,14 +1210,14 @@ watch(
 )
 </script>
 <template>
-  <div :class="{ workspace: nodes, 'access-screen': !nodes }">
+  <div :class="{ workspace: nodes, focused, 'access-screen': !nodes }">
     <WorkspaceNav
-      v-if="nodes"
+      v-if="nodes && !focused"
       :page="page === 'New session' ? 'Sessions' : page"
       :connected="connected"
       :pending="delegations?.pending"
     />
-    <header>
+    <header v-if="!focused">
       <template v-if="nodes">
         <strong v-if="accessRole !== 'owner'">{{ accessRole }}</strong>
         <div class="crumb">
@@ -1170,6 +1258,7 @@ watch(
       Session history could not be saved. Check the server storage.
     </p>
     <Overview
+      :captions="captions"
       @prepare-codex="(r) => prepareCodex(r, r.client)"
       v-if="nodes && page === 'Overview'"
       :nodes="nodes"
@@ -1649,7 +1738,7 @@ watch(
         class="session-panel"
         :class="{ comparing: split && job }"
       >
-        <div class="session-head">
+        <div class="session-head" v-if="!focused">
           <div class="session-title">
             <small
               >{{ name || 'Workspace' }}{{ job ? ' / ' + job.Tool : '' }}</small
@@ -1658,6 +1747,7 @@ watch(
               {{
                 job
                   ? node.Labels?.[job.ID]?.Title ||
+                    codexLabel(name, job)?.Title ||
                     job.Tool + ' · ' + job.Profile
                   : 'Sessions'
               }}
@@ -1680,13 +1770,16 @@ watch(
           />
         </div>
         <CodexThreads
-          v-if="online(node) && node.LoadedCodex"
+          v-if="!focused && online(node) && node.LoadedCodex"
           :key="name"
           :inventory="node.LoadedCodex"
+          :captions="captions[name]"
+          :busy="opening"
+          :client="name"
           :open="!job && !!node.LoadedCodex.Threads?.length"
           @prepare="prepareCodex"
         />
-        <div v-if="attention.length" class="quiet-links">
+        <div v-if="!focused && attention.length" class="quiet-links">
           <small>NEEDS ATTENTION</small>
           <q-btn
             v-for="a in attention"
@@ -1705,13 +1798,23 @@ watch(
         <section
           class="session-work"
           :class="{
-            split: split && job,
+            split: !focused && split && job,
             terminalView: job && !chat,
             noSession: !job,
           }"
-          ref="sessionWork"
-          @fullscreenchange="syncFullscreen"
         >
+          <div v-if="focused" class="conversation-bar">
+            <a href="#sessions">← Sessions</a>
+            <div>
+              <strong>{{
+                node?.Labels?.[id]?.Title ||
+                codexLabel(name, job)?.Title ||
+                job?.Tool ||
+                'Conversation'
+              }}</strong
+              ><span>{{ name }} · {{ job?.Profile }}</span>
+            </div>
+          </div>
           <div v-if="job" class="session-toolbar">
             <div
               v-if="job.Tool !== 'Shell'"
@@ -1729,7 +1832,13 @@ watch(
               </button>
             </div>
             <span v-else>Terminal</span>
-            <div class="pane-tools">
+            <a
+              class="open-conversation"
+              v-if="!focused"
+              :href="'#sessions/' + name + '/' + id"
+              >Open conversation →</a
+            >
+            <div v-if="!focused" class="pane-tools">
               <button
                 v-if="!chat && node?.CanAdjust && job.Status === 'running'"
                 title="Fit width"
@@ -1752,22 +1861,6 @@ watch(
                   <path d="M12 4v16" />
                 </svg>
               </button>
-              <button
-                v-if="fullscreenAvailable"
-                :aria-label="fullscreen ? 'Exit fullscreen' : 'Fullscreen'"
-                :title="fullscreen ? 'Exit fullscreen' : 'Fullscreen'"
-                @click="toggleFullscreen"
-              >
-                <svg viewBox="0 0 24 24">
-                  <path
-                    :d="
-                      fullscreen
-                        ? 'M3 8h5V3m8 0v5h5M3 16h5v5m8 0v-5h5'
-                        : 'M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5'
-                    "
-                  />
-                </svg>
-              </button>
             </div>
             <strong
               :class="{ running: online(node) && job.Status === 'running' }"
@@ -1775,6 +1868,7 @@ watch(
             >
           </div>
           <div
+            v-if="!focused"
             class="session-tabs"
             role="group"
             aria-label="Client sessions"
@@ -1784,10 +1878,15 @@ watch(
               v-for="s in node?.Sessions"
               :key="s.ID"
               :aria-pressed="s.ID === id"
-              @click="id = s.ID"
+              @click="showConversation(name, s.ID)"
             >
               <i :class="{ up: online(node) && s.Status === 'running' }"></i
-              >{{ node.Labels?.[s.ID]?.Title || s.Tool + ' / ' + s.Profile }} ·
+              >{{
+                node.Labels?.[s.ID]?.Title ||
+                codexLabel(name, s)?.Title ||
+                s.Tool + ' / ' + s.Profile
+              }}
+              ·
               {{ s.ID.slice(-4) }}
             </button>
           </div>
@@ -1874,7 +1973,11 @@ watch(
               @send="submitChat"
               @restart="preparePrompt"
             />
-            <div v-if="!job" class="session-empty">
+            <div v-if="!job && focused" class="session-empty">
+              <p>This conversation is not currently reported by {{ name }}.</p>
+              <a href="#sessions">Return to Sessions</a>
+            </div>
+            <div v-else-if="!job" class="session-empty">
               <h2>
                 {{
                   node?.LoadedCodex?.Threads?.length
@@ -1904,7 +2007,7 @@ watch(
             </div>
           </div>
           <component
-            v-if="runtime && split && job && inSessions"
+            v-if="!focused && runtime && split && job && inSessions"
             :is="runtime.SessionMonitor"
             :nodes="nodes"
             :connected="connected"
@@ -1912,7 +2015,7 @@ watch(
             :session="job.ID"
           />
         </section>
-        <section class="details" v-if="job">
+        <section class="details" v-if="job && !focused">
           <h2>Session details</h2>
           <div
             class="pair"
@@ -2162,15 +2265,6 @@ watch(
   .session-work.split {
     grid-template-columns: minmax(0, 1fr);
   }
-}
-.session-work:fullscreen {
-  overflow: auto;
-  background: var(--hd-c-surface);
-  padding: env(safe-area-inset-top) env(safe-area-inset-right)
-    env(safe-area-inset-bottom) env(safe-area-inset-left);
-}
-.session-work:fullscreen .feed {
-  height: max(240px, calc(100dvh - 320px));
 }
 .session-work:only-of-type {
   grid-column: 1/-1;

@@ -71,7 +71,7 @@ func TestCodexInventory(t *testing.T) {
 					t.Error("unexpected inventory filter")
 				}
 				result = map[string]any{"data": []any{
-					map[string]any{"id": id, "status": map[string]any{"type": "active", "activeFlags": []string{"waitingOnUserInput"}}, "preview": "PRIVATE", "cwd": "PRIVATE", "name": "PRIVATE", "updatedAt": 123},
+					map[string]any{"id": id, "status": map[string]any{"type": "active", "activeFlags": []string{"waitingOnUserInput"}}, "preview": "PRIVATE", "cwd": "/PRIVATE/Harbour", "name": "Fix retries", "updatedAt": 123},
 					map[string]any{"id": other, "status": map[string]string{"type": "idle"}},
 				}}
 			}
@@ -86,7 +86,7 @@ func TestCodexInventory(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 	defer cancel()
 	got := a.codexInventory(ctx)
-	if got == nil || len(got.Threads) != 1 || !got.Partial || got.Threads[0] != (codexThread{ID: id, Profile: "work", State: "input", Updated: 123}) {
+	if got == nil || len(got.Threads) != 1 || !got.Partial || got.Threads[0] != (codexThread{title: "Fix retries", dir: "/PRIVATE/Harbour", ID: id, Profile: "work", State: "input", Updated: 123}) {
 		t.Fatal("unexpected inventory", got)
 	}
 	raw, _ := json.Marshal(got)
@@ -101,5 +101,35 @@ func TestCodexInventory(t *testing.T) {
 	server.Close()
 	if got := a.codexInventory(ctx); got != nil {
 		t.Fatal("stale inventory after daemon exit")
+	}
+}
+
+func TestJoinCodexThread(t *testing.T) {
+	id := "01912345-aaaa-4444-bbbb-123456789012"
+	c := Command{Action: "start", Tool: "Codex", Open: "join", Profile: "work", Conversation: id}
+	args, err := runArgs(c, "")
+	if err != nil || strings.Join(args, " ") != "--remote unix:// resume "+id || durable(c) {
+		t.Fatal("expected a targeted, interactive, non-replayed connection", args, err)
+	}
+	c.Tool = "Claude Code"
+	if c.validOpen() {
+		t.Fatal("Codex join allowed on a different provider")
+	}
+	c.Tool = "Codex"
+	c.Conversation = ""
+	if c.validOpen() {
+		t.Fatal("join must never open a picker")
+	}
+	inv := &codexInventory{Threads: []codexThread{{ID: id, Profile: "work", title: "Review changes", dir: "/private/example/Harbour"}}}
+	if inv.find("other", id) != nil || inv.find("work", id) == nil {
+		t.Fatal("thread lookup crossed a profile")
+	}
+	caption := inv.captions()["work/"+id]
+	if caption.Title != "Review changes" || caption.Folder != "Harbour" {
+		t.Fatal(caption)
+	}
+	payload, _ := json.Marshal(Node{LoadedCodex: inv})
+	if strings.Contains(string(payload), "Review changes") || strings.Contains(string(payload), "Harbour") {
+		t.Fatal("caption leaked into shared snapshots")
 	}
 }

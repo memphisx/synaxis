@@ -53,6 +53,7 @@ func (d *daemonClient) call(method string, params any, result any) error {
 }
 
 type daemonThread struct {
+	Name, Cwd string
 	ID        string
 	UpdatedAt int64
 	Status    struct {
@@ -142,7 +143,7 @@ func readCodex(ctx context.Context, path, profile string, limit int) ([]codexThr
 	for i, r := range rows {
 		ids[i] = r.ID
 	}
-	// Restrict metadata to loaded IDs. Discard provider titles, previews and paths.
+	// Only loaded threads can supply labels. Never request turns or retain previews.
 	var meta struct {
 		Data       []daemonThread
 		NextCursor string
@@ -153,6 +154,14 @@ func readCodex(ctx context.Context, path, profile string, limit int) ([]codexThr
 	for _, t := range meta.Data {
 		if i, ok := index[t.ID]; ok {
 			rows[i].State = t.state()
+			if validWorkspace(t.Cwd) {
+				rows[i].dir = t.Cwd
+			}
+			title := strings.Join(strings.Fields(t.Name), " ")
+			if len([]rune(title)) > 96 {
+				title = string([]rune(title)[:96]) + "…"
+			}
+			rows[i].title = title
 			rows[i].Updated = t.UpdatedAt
 		}
 	}
@@ -235,4 +244,20 @@ func (a *agent) monitorCodex(ctx context.Context) {
 		case <-ticker.C:
 		}
 	}
+}
+
+// The worker keeps absolute paths local. Only the owner can fetch captions.
+func (i *codexInventory) captions() map[string]codexCaption {
+	if i == nil {
+		return nil
+	}
+	labels := make(map[string]codexCaption)
+	for _, r := range i.Threads {
+		folder := ""
+		if r.dir != "" {
+			folder = filepath.Base(r.dir)
+		}
+		labels[r.Profile+"/"+r.ID] = codexCaption{Title: r.title, Folder: folder}
+	}
+	return labels
 }

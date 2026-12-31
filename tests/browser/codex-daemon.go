@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 
 	"github.com/gorilla/websocket"
 )
@@ -40,6 +41,7 @@ func main() {
 				return
 			}
 			var result any
+			folder, _ := filepath.EvalSymlinks(filepath.Join(filepath.Dir(os.Args[1]), "work"))
 			switch req.Method {
 			case "initialize":
 				result = map[string]string{"userAgent": "test"}
@@ -56,8 +58,8 @@ func main() {
 					log.Fatal("missing loaded thread filter")
 				}
 				result = map[string]any{"data": []any{
-					map[string]any{"id": active, "status": map[string]any{"type": "active", "activeFlags": []string{"waitingOnApproval"}}, "preview": "private preview"},
-					map[string]any{"id": idle, "status": map[string]string{"type": "idle"}, "name": "private title"},
+					map[string]any{"id": active, "status": map[string]any{"type": "active", "activeFlags": []string{"waitingOnApproval"}}, "name": "Check release notes", "cwd": folder, "preview": "private preview"},
+					map[string]any{"id": idle, "status": map[string]string{"type": "idle"}, "name": "Fix retry logic", "cwd": folder},
 					map[string]any{"id": "01912345-aaaa-4444-bbbb-123456789014", "status": map[string]string{"type": "idle"}},
 				}}
 			default:

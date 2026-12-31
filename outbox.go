@@ -18,7 +18,7 @@ type outbox struct {
 }
 
 func durable(c Command) bool {
-	return (c.Action == "capacity" && c.Capacity.valid()) || c.Action == "stop" || c.Action == "graceful-stop" || (c.Action == "start" && (c.TaskID != "" || c.OneShot == nil))
+	return (c.Action == "capacity" && c.Capacity.valid()) || c.Action == "stop" || c.Action == "graceful-stop" || (c.Action == "start" && c.Open != "join" && (c.TaskID != "" || c.OneShot == nil))
 }
 func (h *history) loadOutbox(name string, raw []byte) error {
 	var saved outbox

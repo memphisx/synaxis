@@ -493,9 +493,7 @@
   scrollbar-width: thin;
   scrollbar-color: #456378 #101e29;
 }
-.workspace .session-work:fullscreen:not(.terminalView) {
-  overflow-y: auto;
-}
+
 @media (max-width: 850px) {
   .session-panel.comparing .details {
     display: block;
@@ -575,4 +573,92 @@
   padding: 28px;
   border-radius: 20px;
   background: var(--hd-c-surface);
+}
+.workspace .open-conversation,
+.conversation-bar a {
+  color: var(--link);
+  font-weight: 600;
+  text-decoration: none;
+}
+.workspace.focused {
+  margin: 0;
+  padding: 0;
+  background: var(--hd-c-surface);
+}
+.workspace.focused > main {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  display: block;
+}
+.workspace.focused .session-panel {
+  display: block;
+}
+.workspace.focused .session-work {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  height: 100dvh;
+  overflow: auto;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+}
+.conversation-bar {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 12px 4%;
+  border-bottom: 1px solid var(--line);
+  flex: none;
+}
+.conversation-bar div {
+  min-width: 0;
+  flex: 1;
+}
+.conversation-bar strong,
+.conversation-bar span {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.conversation-bar span {
+  font-size: 13px;
+  color: var(--muted);
+}
+.workspace.focused .session-toolbar {
+  padding: 10px 4%;
+  border-bottom: 1px solid var(--line);
+}
+.workspace.focused .session-body {
+  flex: 1;
+  display: flex;
+  min-height: 280px;
+  flex-direction: column;
+  padding: 12px 4%;
+  padding-bottom: max(16px, env(safe-area-inset-bottom));
+}
+.workspace.focused .conversation {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 200px;
+  width: 100%;
+  max-width: 850px;
+  margin: auto;
+}
+.workspace.focused .feed {
+  height: auto;
+  flex: 1;
+  min-height: 120px;
+}
+.workspace.focused .console {
+  flex: 1;
+  min-height: 160px;
+  margin: 0;
+}
+.workspace.focused .terminalView .session-body {
+  background: #101e29;
+  padding: 10px 16px;
 }

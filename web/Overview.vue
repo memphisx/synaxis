@@ -8,6 +8,7 @@ import { chart } from './resources.js'
 import { fleetSnapshot } from './fleet.js'
 const props = defineProps({
   nodes: Object,
+  captions: Object,
   connected: Boolean,
   samples: Array,
   pending: Number,
@@ -244,8 +245,12 @@ function spark(samples, key) {
             @click="$emit('prepare-codex', r)"
           >
             <ProviderAvatar tool="Codex" /><span class="rowtext"
-              ><b>{{ r.Profile }} · {{ r.ID.slice(-8) }}</b
-              >{{ r.client }}</span
+              ><b>{{
+                captions?.[r.client]?.[r.Profile + '/' + r.ID]?.Title ||
+                captions?.[r.client]?.[r.Profile + '/' + r.ID]?.Folder ||
+                'Codex conversation'
+              }}</b
+              >{{ r.client }} · {{ r.Profile }}</span
             ><em
               class="state-pill"
               :class="{

@@ -243,6 +243,17 @@ func (a *agent) applyLocked(c Command) {
 		p.Output = []byte("Requested limits unavailable on this client.")
 		return
 	}
+	if c.Open == "join" {
+		r := a.loadedCodex.find(c.Profile, c.Conversation)
+		if c.WorkDir != "" || r == nil || (a.launchRoot != nil && (r.dir == "" || !workspaceAllowed(a.workspaceRoot, r.dir))) {
+			p.Output = []byte("This thread is no longer loaded or its folder is outside the allowed workspace.")
+			return
+		}
+		if a.launchRoot != nil {
+			c.WorkDir = r.dir
+		}
+		p.CodexThread = c.Conversation
+	}
 	if !validWorkspace(c.WorkDir) {
 		p.Output = []byte("Expected an absolute working directory.")
 		return
@@ -646,7 +657,7 @@ func worker(name, server, key string, shell, local bool) {
 	if err := a.restore(); err != nil {
 		log.Fatal(err)
 	}
-	rep := Report{Node: Node{LocalTerminal: local, CanOpenProvider: true, CanSetBudgets: true, CanReportIssues: true, ClientBuild: buildRevision, CanScheduleMaintenance: true, CanLimitProfiles: true, CanHandoff: a.gitMode != "", GitMode: a.gitMode, LaunchRoot: launchRoot, CanReview: true, Recovery: a.recovery != nil, CanTimeRuns: true, CanSetDefaults: true, CanEditProfiles: true, CanPurge: true, CanBrowse: a.workspaceRoot != "", HermesStream: a.hermes.stream, CanCheckProfile: true, CanProfileLogin: true, CanAdjust: true, CanRunOnce: true, CanSetWorkDir: true, Name: name, Tools: a.tools, TaskTools: taskTools, LimitMode: a.mode}, Instance: rand.Text()}
+	rep := Report{Node: Node{LocalTerminal: local, CanOpenProvider: true, CanJoinCodex: true, CanSetBudgets: true, CanReportIssues: true, ClientBuild: buildRevision, CanScheduleMaintenance: true, CanLimitProfiles: true, CanHandoff: a.gitMode != "", GitMode: a.gitMode, LaunchRoot: launchRoot, CanReview: true, Recovery: a.recovery != nil, CanTimeRuns: true, CanSetDefaults: true, CanEditProfiles: true, CanPurge: true, CanBrowse: a.workspaceRoot != "", HermesStream: a.hermes.stream, CanCheckProfile: true, CanProfileLogin: true, CanAdjust: true, CanRunOnce: true, CanSetWorkDir: true, Name: name, Tools: a.tools, TaskTools: taskTools, LimitMode: a.mode}, Instance: rand.Text()}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	var closeBroker func()
@@ -768,6 +779,7 @@ func (a *agent) stream(ctx context.Context, url, key string, rep *Report) error 
 			n.Sessions = append(n.Sessions, p.Session)
 		}
 		frame := *rep
+		frame.CodexCaptions = n.LoadedCodex.captions()
 		if a.login != nil {
 			f := a.login.frame
 			frame.Login = &f
@@ -816,6 +828,8 @@ func clientArgs(c Command, thread string, stream bool, costDir string) ([]string
 	}
 	if c.Open != "" && c.OneShot == nil {
 		switch c.Open {
+		case "join":
+			return []string{"--remote", "unix://", "resume", c.Conversation}, nil
 		case "agents":
 			return []string{"agents"}, nil
 		case "attach":

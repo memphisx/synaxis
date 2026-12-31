@@ -77,6 +77,7 @@ function fixtures(mode, i) {
           Tools: providers,
           TaskTools: providers,
           CanOpenProvider: true,
+          CanJoinCodex: true,
           CanSetWorkDir: true,
           CanAdjust: true,
           CanCheckProfile: true,
@@ -182,6 +183,23 @@ async function capture(theme, width, height) {
     if (path === '/' || path.startsWith('/assets/')) {
       const file = resolve(root, path === '/' ? 'index.html' : path.slice(1))
       if (file.startsWith(root + sep)) return route.fulfill({ path: file })
+    }
+    if (
+      path === '/api' &&
+      route.request().postDataJSON()?.Action === 'codex-captions'
+    ) {
+      return route.fulfill({
+        json: Object.fromEntries(
+          [
+            'Investigate build cache',
+            'Review compiler changes',
+            'Refactor receipt totals',
+          ].map((Title, k) => [
+            'ext-personal/01912345-aaaa-4444-bbbb-12345678901' + k,
+            { Title, Folder: k === 1 ? 'Beacon' : 'Harbour' },
+          ]),
+        ),
+      })
     }
     const data = {
       '/auth/status': { setup: false },
@@ -326,6 +344,15 @@ async function capture(theme, width, height) {
         await click('Terminal')
         await shot('Terminal split')
         await click('Close split')
+        await p.locator('.codex-live summary').first().click()
+        await shot('Discovered')
+        await p.locator('.open-conversation').click()
+        await p.locator('.focused .xterm').waitFor()
+        await shot('Conversation terminal')
+        await click('Chat')
+        await p.locator('.focused .feed').waitFor()
+        await shot('Conversation chat')
+        await p.getByRole('link', { name: '← Sessions' }).click()
       }
     }
     await p.evaluate(() => (location.hash = 'overview'))

@@ -164,6 +164,8 @@ try {
   await click('Add to draft')
   assert.equal(await promptField.inputValue(), 'Review the tests')
   await click('Start session')
+  await page.locator('.focused .conversation-bar').waitFor()
+  await page.getByRole('link', { name: '← Sessions' }).click()
   await page.locator('.feed strong').getByText('All tests passed.').waitFor()
   await page.getByText(/120 input tokens/).waitFor()
   await page.getByText('Review workspace changes').click()
@@ -226,15 +228,24 @@ try {
   await page.locator('.mine').filter({ hasText: 'Review the tests' }).waitFor()
   await click('Dictate')
   await click('Start microphone')
-  await click('Fullscreen')
-  await page.locator('.session-work:fullscreen .feed').waitFor()
+  await page.getByRole('link', { name: /Open conversation/ }).click()
+  await page.locator('.focused .feed').waitFor()
+  assert.match(page.url(), /#sessions\/Atlas\//)
+  assert.equal(
+    await page.locator('.session-panel .details,.session-tabs').count(),
+    0,
+  )
   await click('Terminal')
-  await page.locator('.session-work:fullscreen .xterm').waitFor()
+  await page.locator('.focused .xterm').waitFor()
   assert.equal(await terminalResources(), 1)
   assert(await page.evaluate(() => window.recognizer.aborted))
-  await click('Exit fullscreen')
-  await page.locator('.session-work:fullscreen').waitFor({ state: 'hidden' })
-  const nav = (name) => page.getByRole('link', { name, exact: true }).click()
+  await page.getByRole('link', { name: '← Sessions' }).click()
+  await page.locator('.session-tabs').waitFor()
+  const nav = async (name) => {
+    if (await page.locator('.focused .conversation-bar').isVisible())
+      await page.getByRole('link', { name: '← Sessions' }).click()
+    await page.getByRole('link', { name, exact: true }).click()
+  }
   await nav('Approvals')
   await page.getByLabel('Answer for Atlas').click()
   await page.getByRole('option', { name: 'Debug' }).click()
@@ -292,21 +303,33 @@ try {
     .first()
     .waitFor()
   await nav('Sessions')
-  await page.getByText(/Codex · 2 loaded/).click()
+  await page.getByText(/Codex on Atlas · 2 conversations/).click()
   await page
-    .getByText(/Waiting for approval/)
+    .getByRole('button', { name: /Check release notes.*Waiting for approval/ })
+    .click()
+  await page.locator('.focused .xterm').waitFor()
+  await page
+    .locator('.focused .conversation-bar')
+    .getByText('Check release notes')
+    .waitFor()
+  await page
+    .locator('.focused .xterm-rows')
+    .getByText(/Joined 01912345-aaaa-4444-bbbb-123456789012/)
     .first()
     .waitFor()
-  await click('Prepare resume')
-  assert.equal(
-    await page.getByLabel('Conversation UUID (optional)').inputValue(),
-    '01912345-aaaa-4444-bbbb-123456789013',
-  )
-  assert.equal(
-    await page.getByLabel('Profile', { exact: true }).inputValue(),
-    'ext-fixture',
-  )
-  await nav('Sessions')
+  await page.getByRole('link', { name: '← Sessions' }).click()
+  await page.getByText(/Codex on Atlas · 2 conversations/).click()
+  await page.getByRole('button', { name: /Fix retry logic.*Resume/ }).click()
+  await page
+    .locator('.focused .conversation-bar')
+    .getByText('Fix retry logic')
+    .waitFor()
+  await page
+    .locator('.focused .xterm-rows')
+    .getByText(/Joined 01912345-aaaa-4444-bbbb-123456789013/)
+    .first()
+    .waitFor()
+  await page.getByRole('link', { name: '← Sessions' }).click()
   await click('+ New session')
   await click('ext-fixture')
   await page
@@ -315,6 +338,8 @@ try {
   await page.getByRole('option', { name: 'Resume conversation' }).click()
   await page.getByLabel('Conversation UUID (optional)').waitFor()
   await click('Start session')
+  await page.locator('.focused .conversation-bar').waitFor()
+  await page.getByRole('link', { name: '← Sessions' }).click()
   await page.locator('.session-work .xterm').waitFor()
   assert(
     (await page.locator('.session-work').boundingBox()).width >
@@ -458,6 +483,8 @@ try {
     /Read docs[\s\S]*File notes.md[\s\S]*Test notes/,
   )
   await click('Start session')
+  await page.locator('.focused .conversation-bar').waitFor()
+  await page.getByRole('link', { name: '← Sessions' }).click()
   await page.getByText('First reply', { exact: true }).waitFor()
   await click('Retry last prompt')
   await click('Cancel retry')
@@ -703,6 +730,8 @@ try {
   await page.getByText('Review Claude permission requests').click()
   await page.getByLabel('Prompt', { exact: true }).fill('Run tests')
   await click('Start session')
+  await page.locator('.focused .conversation-bar').waitFor()
+  await page.getByRole('link', { name: '← Sessions' }).click()
   await page.getByText('Permission requested · Bash').waitFor()
   await page.getByText('Waiting for review', { exact: true }).waitFor()
   await page

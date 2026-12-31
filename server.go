@@ -95,6 +95,8 @@ type permissionDecision struct {
 const maxRunMinutes = 7 * 24 * 60
 
 type Session struct {
+	CodexThread string `json:",omitempty"`
+
 	ProviderIssue             string              `json:",omitempty"`
 	TimeoutMinutes            int                 `json:",omitempty"`
 	Deadline                  *time.Time          `json:",omitempty"`
@@ -251,14 +253,32 @@ func (l *launchPolicy) blockedAt(now time.Time) bool {
 
 // Loaded provider threads are observations, not worker jobs or admission slots.
 type codexThread struct {
+	title, dir string
+
 	ID, Profile, State string
 	Updated            int64 `json:",omitempty"`
 }
+type codexCaption struct{ Title, Folder string }
+
+func (i *codexInventory) find(profile, id string) *codexThread {
+	if i != nil {
+		for n := range i.Threads {
+			r := &i.Threads[n]
+			if r.Profile == profile && r.ID == id {
+				return r
+			}
+		}
+	}
+	return nil
+}
+
 type codexInventory struct {
 	Threads []codexThread
 	Partial bool `json:",omitempty"`
 }
 type Node struct {
+	CanJoinCodex bool `json:",omitempty"`
+
 	LoadedCodex            *codexInventory `json:",omitempty"`
 	LocalTerminal          bool            `json:",omitempty"`
 	CanOpenProvider        bool            `json:",omitempty"`
@@ -346,6 +366,8 @@ func (c Command) validOpen() bool {
 		return false
 	}
 	switch c.Open {
+	case "join":
+		return c.Tool == "Codex" && c.OneShot == nil && threadID.MatchString(c.Conversation)
 	case "resume":
 		return (c.Conversation == "" && c.OneShot == nil) || threadID.MatchString(c.Conversation)
 	case "agents":
@@ -391,6 +413,8 @@ type loginFrame struct {
 	Output    []byte `json:",omitempty"`
 }
 type Report struct {
+	CodexCaptions map[string]codexCaption `json:",omitempty"`
+
 	Login *loginFrame `json:",omitempty"`
 
 	Node
@@ -398,6 +422,8 @@ type Report struct {
 	Instance string
 }
 type peer struct {
+	captions map[string]codexCaption
+
 	login      *loginFrame
 	loginUntil time.Time
 
@@ -573,6 +599,7 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 				}
 			}
 		}
+		p.captions = report.CodexCaptions
 		p.Node = report.Node
 		p.Name = name
 		p.Seen = time.Now()
@@ -746,7 +773,19 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 			changed = make(chan struct{})
 			w.WriteHeader(http.StatusNoContent)
 			return
+		case "codex-captions":
+			if !p.CanJoinCodex {
+				w.WriteHeader(409)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			json.NewEncoder(w).Encode(p.captions)
+			return
 		case "start":
+			if c.Open == "join" && (c.WorkDir != "" || !p.CanJoinCodex || p.LoadedCodex.find(c.Profile, c.Conversation) == nil) {
+				http.Error(w, "Conversation no longer loaded", 409)
+				return
+			}
 			if !c.validOpen() || c.Open != "" && !p.CanOpenProvider {
 				http.Error(w, "Unsupported conversation mode or invalid session identifier", 400)
 				return
