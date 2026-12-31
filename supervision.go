@@ -9,6 +9,11 @@ import (
 	"time"
 )
 
+type reviewEvent struct {
+	At             time.Time
+	Status, Client string
+}
+
 // A one-shot authorization, bound to one source session and one destination
 // harness. No terminal contents are part of the persisted watch or prompt.
 type supervision struct {
@@ -240,6 +245,7 @@ func (b *board) advance(name string, p *peer, history []record) ([]Command, erro
 					}
 				}
 			}
+			t.Trigger = outcome
 			t.Status = "waiting"
 			if w.FailuresOnly && outcome == "exited" {
 				t.Status = "skipped"

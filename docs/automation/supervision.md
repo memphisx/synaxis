@@ -28,3 +28,9 @@ Select a running session and choose **Supervise**. The destination must be a dif
 - **View session** opens the supervisor output. **Save review** records your own summary privately on the operator board. **Draft follow-up** copies the summary into an editable assignment form. Verify the recipient and text before assigning. Supervisor tasks and reviews are excluded from MCP inboxes.
 
 Watches survive control plane restarts. Synaxis records a dispatch before sending it. If dispatch was recorded but queue storage failed or the worker was replaced, the next destination report marks the absent run interrupted. It does not automatically retry a potentially billable run. Use activity monitoring below to configure quiet alerts.
+
+## Review history and next steps
+
+Open **Supervision → Review history** to see the client and time for each transition, including queueing, backup dispatch, review and publication. The task keeps up to 16 transitions. **Review prompt** expands the normalized trigger and the instructions sent to the reviewer.
+
+When a review triggers, the dashboard suggests a next step using the original reason and the latest source report. A pending permission opens Approvals. A sign-in failure can open the affected profile. Other suggestions lead to the session, client or history. Opening a suggestion cannot type into the terminal, approve a request or restart a session. A generated review never selects the action.

@@ -102,6 +102,15 @@ func TestSupervisionLifecycle(t *testing.T) {
 	if len(sync("dst", dst)) != 0 || b.tasks[0].Status != "completed" {
 		t.Fatal("duplicate after restart")
 	}
+	row := b.tasks[0]
+	if row.Trigger != "ended abnormally" || len(row.ReviewLog) != 5 {
+		t.Fatal(row.Trigger, row.ReviewLog)
+	}
+	for i, status := range []string{"watching", "waiting", "dispatched", "review", "completed"} {
+		if row.ReviewLog[i].Status != status || row.ReviewLog[i].Client != "dst" || row.ReviewLog[i].At.IsZero() {
+			t.Fatal(row.ReviewLog)
+		}
+	}
 }
 
 func TestSupervisionTriggers(t *testing.T) {

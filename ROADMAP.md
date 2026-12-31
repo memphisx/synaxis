@@ -145,7 +145,7 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [x] Classify model access, provider overload, connection failures and turn limits. Distinguish idle output from CPU activity and possible confirmation prompts.
 - [x] Choose a backup supervisor and grace period for queued reviews. Enforce admission budgets, preserve the selected destination and block recursive supervision.
 - [x] Offer one owner-confirmed retry for a failed review on the same destination and retain its previous attempt.
-- [ ] Suggested interventions, controlled responses and extended audit history. Support observation through explicitly bounded autonomy.
+- [x] Suggest interventions from normalized triggers and live state, record the supervisor lifecycle and route operators to the source, profile or approval. One-shot reviews and one owner-confirmed retry bound each watch.
 
 ### Software factory
 - [x] Discover projects on paired clients, preview repository metadata and review agent-drafted descriptions.

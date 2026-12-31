@@ -56,6 +56,8 @@ type stageRetry struct {
 	Watch          bool
 }
 type task struct {
+	ReviewLog     []reviewEvent     `json:",omitempty"`
+	Trigger       string            `json:",omitempty"`
 	SourceTask    string            `json:",omitempty"`
 	RequestKind   string            `json:",omitempty"`
 	StageRetry    *stageRetry       `json:",omitempty"`
@@ -592,6 +594,17 @@ func (b *board) reserve(c *Command) error {
 }
 
 func (b *board) commit(rows []task) error {
+	for i := range rows {
+		t := &rows[i]
+		if t.Supervisor == nil {
+			continue
+		}
+		n := len(t.ReviewLog)
+		if n > 0 && t.ReviewLog[n-1].Status == t.Status && t.ReviewLog[n-1].Client == t.To {
+			continue
+		}
+		t.ReviewLog = append(slices.Clone(t.ReviewLog[max(0, n-15):]), reviewEvent{At: t.Updated, Status: t.Status, Client: t.To})
+	}
 	var err error
 	if b.store != nil {
 		err = b.store.save("tasks", rows)

@@ -1,4 +1,5 @@
 <script setup>
+import ReviewHistory from './ReviewHistory.vue'
 import { apiFetch } from './access.js'
 import EmptyState from './EmptyState.vue'
 import RunVitals from './RunVitals.vue'
@@ -1651,7 +1652,34 @@ const hasDecisions = computed(() =>
                 <b>Paused</b> · Resume this workflow in Factory before starting
                 work.
               </p>
-              <p v-if="!reader">{{ task.Description }}</p>
+              <template v-if="supervision && task.Supervisor">
+                <ReviewHistory
+                  :task="task"
+                  :source="nodes[task.Supervisor.Source]"
+                  @open="
+                    emit(
+                      'open-session',
+                      task.Supervisor.Source,
+                      task.Supervisor.Session,
+                    )
+                  "
+                  @navigate="emit('navigate', $event)"
+                  @profile="
+                    emit(
+                      'profile-issue',
+                      task.Supervisor.Source,
+                      $event.Tool,
+                      $event.Profile,
+                    )
+                  "
+                />
+                <details v-if="task.Trigger">
+                  <summary>Review prompt · {{ task.Trigger }}</summary>
+                  <p>{{ task.Description }}</p>
+                </details>
+                <p v-else-if="task.Description">{{ task.Description }}</p>
+              </template>
+              <p v-else-if="!reader">{{ task.Description }}</p>
               <p v-if="task.Workflow?.RequireCommit">
                 Requires a published commit from at least one dependency.
               </p>
