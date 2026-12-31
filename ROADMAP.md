@@ -7,9 +7,11 @@
 - Continue successful Codex, Claude Code and Hermes conversations from structured chat.
 - Filter reported token and cost totals for completed structured Codex, Claude Code and Hermes runs.
 - Review history and notifications, supervise sessions, and coordinate staged work across clients with approvals.
-- Install the dashboard as a PWA. Background notifications require a connected browser or a separately configured delivery service.
+- Install the dashboard as a PWA. Configure Web Push for alerts while the dashboard is closed. Native Android alerts require a connected dashboard.
 
 ## Release validation
+
+- [x] On one Docker host, upgraded three replicas from v0.17.0 to 5355d2c, rolled back and upgraded again with a pending command. All replicas served the original session within four seconds of PostgreSQL standby promotion. Verified command delivery, task and history recovery and a separate backup restore. The two-minute load check delivered 6,874 batches across eight sessions to two viewers at 22.9 ms p95 latency.
 
 - [x] Tested 2608551 on one Docker host. Eight sessions delivered 32,659 batches to two viewers in ten minutes with 23.6 ms p95 latency. Rolled three replicas back to v0.15.0 and forward again. All three served the original session three seconds after PostgreSQL standby promotion. Verified a separate backup restore, recovered tasks and history, and issued a command after failover.
 
