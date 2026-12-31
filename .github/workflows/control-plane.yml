@@ -167,6 +167,16 @@ jobs:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: scripts/package-android.sh "$TAG" release
+      - name: Check Android update compatibility with v0.11.0
+        if: steps.version.outputs.tag != ''
+        run: |
+          expected=$(cat android/release-cert.sha256)
+          signer="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          actual=$("$signer" verify --print-certs release/synaxis-android.apk | sed -n 's/^Signer #[0-9]* certificate SHA-256 digest: //p')
+          if [[ ! "$expected" =~ ^[a-f0-9]{64}$ || "$actual" != "$expected" ]]; then
+            echo "::error::Android signer differs from the pinned release certificate. Check the release keystore."
+            exit 1
+          fi
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:

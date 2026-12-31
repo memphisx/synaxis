@@ -104,7 +104,7 @@ The main workflow publishes the versioned image alongside latest and the SHA tag
 
 Download `synaxis-android.apk` and `SHA256SUMS` from the same GitHub release. Verify the checksum and install the APK on Android 11 or newer. Enter the control plane's LAN address, including the scheme and port. The app displays the server's Quasar dashboard in Android WebView. **Servers** changes the address and **Browser** opens the same server in your browser for features such as file transfers. Use HTTP only on a trusted network. The app needs a running server.
 
-The automatic release workflow builds a universal APK with the release version. Releases require both GitHub Actions repository secrets `ANDROID_KEYSTORE_BASE64` (single-line Base64 PKCS12 keystore with alias `synaxis`) and `ANDROID_KEYSTORE_PASSWORD` (same password for store and key). Missing or invalid credentials stop publication. CI checks the APK signer against the supplied certificate. Keep a private backup and reuse the same key for every release.
+The automatic release workflow builds a universal APK with the release version. Releases require both GitHub Actions repository secrets `ANDROID_KEYSTORE_BASE64` (single-line Base64 PKCS12 keystore with alias `synaxis`) and `ANDROID_KEYSTORE_PASSWORD` (same password for store and key). Missing or invalid credentials stop publication. CI checks the APK signer against the supplied certificate and the public v0.11.0 signer fingerprint in `android/release-cert.sha256`. Independent forks publishing their own app must set their own fingerprint. Keep a private backup and reuse the same key for every release.
 
 Switching from a preview certificate requires uninstalling the old app once, which clears app-local data.
 
