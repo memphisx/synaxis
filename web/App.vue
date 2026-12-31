@@ -559,6 +559,29 @@ function advanceConversation(client, previous, next) {
     return
   id.value = next
 }
+async function resumeHermesTerminal() {
+  if (!job.value?.CanResumeTerminal || launchBlocked.value || starting.value)
+    return
+  const client = name.value,
+    parent = id.value
+  starting.value = true
+  try {
+    const next = await api({
+      Action: 'start',
+      Node: client,
+      Parent: parent,
+      Open: 'interactive',
+    })
+    if (name.value === client && id.value === parent && inSessions.value) {
+      advanceConversation(client, parent, next)
+      switchView('Terminal')
+    }
+  } catch (e) {
+    Notify.create(e.message)
+  } finally {
+    starting.value = false
+  }
+}
 async function retryPrompt() {
   if (!canRetry.value) return
   const { ID, Tool, Profile, WorkDir, OneShot, Limits } = job.value
@@ -1429,7 +1452,8 @@ watch(
       href="#workspace-content"
       class="skip-navigation"
       @click.prevent="skipNavigation"
-    >Skip to content</a>
+      >Skip to content</a
+    >
     <WorkspaceNav
       v-if="nodes && !focused"
       :page="page === 'New session' ? 'Sessions' : page"
@@ -1469,7 +1493,9 @@ watch(
       <SavedConnections />
       <OfflineSummary />
     </section>
-    <p v-if="error" class="text-negative text-center" role="alert">{{ error }}</p>
+    <p v-if="error" class="text-negative text-center" role="alert">
+      {{ error }}
+    </p>
     <p
       class="text-negative text-center"
       v-if="Object.values(nodes || {}).some((n) => n.HistoryError)"
@@ -2375,7 +2401,30 @@ watch(
                 @click="pressKey(key)"
               />
             </div>
-            <p v-if="job?.CanContinue && launchBlocked" role="status">
+            <div
+              v-if="job?.CanResumeTerminal"
+              class="row items-center q-gutter-sm"
+            >
+              <q-btn
+                flat
+                color="primary"
+                no-caps
+                label="Resume in Terminal"
+                :loading="starting"
+                :disable="!!launchBlocked || !connected"
+                @click="resumeHermesTerminal"
+              />
+              <span v-if="!job.CanContinue"
+                >Review any pending prompts in Hermes. Your message won’t be
+                sent again.</span
+              >
+            </div>
+            <p
+              v-if="
+                (job?.CanContinue || job?.CanResumeTerminal) && launchBlocked
+              "
+              role="status"
+            >
               {{ launchBlocked }}
             </p>
             <div v-if="chat && pickingConversation" class="picker-notice">

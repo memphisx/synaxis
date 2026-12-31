@@ -391,7 +391,8 @@ func (a *agent) applyLocked(c Command) {
 	p.Status = "running"
 	if parent != nil {
 		parent.CanContinue = false
-		if a.recovery != nil {
+		parent.CanResumeTerminal = false
+		if a.recovery != nil && c.OneShot != nil {
 			p.saved = time.Now().UTC()
 		}
 		a.checkpoint()
@@ -493,6 +494,16 @@ func (a *agent) applyLocked(c Command) {
 		}
 		if p.HermesStream && p.Status == "exited" && !usage.hermesSuccess {
 			p.Status = "incomplete"
+		}
+		if p.HermesStream && a.hermes.resume && c.TaskID == "" && p.stopped == "" {
+			id := usage.thread
+			if !usage.hermesSuccess {
+				id = usage.hermesTerminal
+			}
+			if id != "" && (thread == "" || thread == id) {
+				p.thread = id
+				p.CanResumeTerminal = true
+			}
 		}
 		if p.Status == "exited" && (!p.HermesStream || a.hermes.resume) && c.TaskID == "" && usage.thread != "" && (thread == "" || thread == usage.thread) {
 			p.saved = time.Now().UTC()
@@ -928,6 +939,11 @@ func clientArgs(c Command, thread string, stream bool, costDir string) ([]string
 	}
 	if c.Open != "" && c.OneShot == nil {
 		switch c.Open {
+		case "interactive":
+			if c.Tool != "Hermes" || !validThread(c.Tool, thread) {
+				return nil, fmt.Errorf("invalid interactive resume")
+			}
+			return []string{"chat", "--resume", thread}, nil
 		case "join":
 			return []string{"--remote", "unix://", "resume", c.Conversation}, nil
 		case "agents":

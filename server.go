@@ -109,6 +109,7 @@ type Session struct {
 	Recovered                 bool                `json:",omitempty"`
 	HermesStream              bool                `json:",omitempty"`
 	Parent                    string              `json:",omitempty"`
+	CanResumeTerminal         bool                `json:",omitempty"`
 	CanContinue               bool                `json:",omitempty"`
 	Usage                     *runUsage           `json:",omitempty"`
 	Columns                   int                 `json:",omitempty"`
@@ -432,6 +433,12 @@ type Node struct {
 }
 
 func (s *Session) followUp(c Command) (Command, bool) {
+	if c.Open == "interactive" {
+		if !c.validOpen() || !s.CanResumeTerminal || s.Tool != "Hermes" || !s.HermesStream || s.OneShot == nil || s.Status == "running" || s.ID != c.Parent {
+			return Command{}, false
+		}
+		return Command{Action: "start", Open: c.Open, Node: c.Node, ID: c.ID, Parent: s.ID, Tool: s.Tool, Profile: s.Profile, WorkDir: s.WorkDir, Limits: s.Limits, TimeoutMinutes: s.TimeoutMinutes}, true
+	}
 	if c.Image != "" && (s.OneShot == nil || (s.Tool != "Claude Code" && (!s.OneShot.Native || s.Tool != "Codex"))) {
 		return Command{}, false
 	}
@@ -465,6 +472,9 @@ func (c Command) validProfileEdit() bool {
 var threadID = regexp.MustCompile(`^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$`)
 
 func (c Command) validOpen() bool {
+	if c.Open == "interactive" {
+		return valid.MatchString(c.Parent) && c.Conversation == "" && c.Input == "" && c.Image == "" && c.OneShot == nil && c.TaskID == ""
+	}
 	if c.Open == "" {
 		return c.Conversation == ""
 	}

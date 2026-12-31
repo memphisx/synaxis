@@ -67,3 +67,9 @@ Use this only on trusted connections. Arguments can include sensitive file conte
 Provider configuration and CLI version determine which requests generate hooks. Already permitted tools may run without review, and other prompts may still require Terminal. The cards are an optional interaction channel, not a sandbox. Synaxis does not change the provider's permission mode.
 
 For snapshots and restart recovery, see [resume a conversation](resume.md).
+
+## Review a Hermes prompt in Terminal
+
+When a structured turn ends with a recognized Hermes session ID, choose **Resume in Terminal** to open the same conversation interactively. This also works for failed turns that returned a valid ID. Review any pending question or approval inside Hermes. Synaxis does not submit the original message again or answer the prompt automatically.
+
+The interactive session inherits the profile, working directory, resource limits and runtime limit. After the terminal starts, continue there. The earlier chat remains available for reading. This action is available only while the client retains the turn and its installed CLI supports resume.

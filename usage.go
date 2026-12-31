@@ -11,14 +11,15 @@ import (
 // Assemble bounded JSON lines independently of the rolling terminal replay.
 // A long line is discarded through its delimiter, including any JSON suffix.
 type usageReader struct {
-	limits        map[string]claudeLimit
-	issue         string
-	failures      int
-	hermesSuccess bool
-	thread        string
-	line          []byte
-	skip          bool
-	totals        runUsage
+	limits         map[string]claudeLimit
+	issue          string
+	failures       int
+	hermesTerminal string
+	hermesSuccess  bool
+	thread         string
+	line           []byte
+	skip           bool
+	totals         runUsage
 }
 
 const usageLineLimit = 256 << 10
@@ -105,6 +106,10 @@ func (r *usageReader) event(tool string) {
 	switch {
 	case tool == "Hermes" && event.Type == "result":
 		r.hermesSuccess = event.Exit != nil && *event.Exit == 0
+		r.hermesTerminal = ""
+		if !r.hermesSuccess && event.Exit != nil && validThread(tool, event.Session) {
+			r.hermesTerminal = event.Session
+		}
 		if r.hermesSuccess && validThread(tool, event.Session) {
 			r.thread = event.Session
 		}

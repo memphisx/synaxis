@@ -112,3 +112,29 @@ func TestHermesSignIn(t *testing.T) {
 		t.Fatal("invalid status provider")
 	}
 }
+
+func TestHermesInteractiveReview(t *testing.T) {
+	id := "local-" + strings.Repeat("b", 64)
+	var r usageReader
+	r.read("Hermes", []byte(`{"type":"result","exit_code":1,"session_id":"`+id+`"}`), true)
+	if r.thread != "" || r.hermesTerminal != id {
+		t.Fatal("failed turn must only permit interactive review")
+	}
+	s := Session{ID: "old", Tool: "Hermes", Profile: "work", OneShot: &runOptions{}, HermesStream: true, CanResumeTerminal: true, Status: "exit status 1"}
+	c := Command{Action: "start", Parent: "old", Open: "interactive", Profile: "other", Tool: "Shell"}
+	next, ok := s.followUp(c)
+	if !ok || next.Profile != "work" || next.Tool != "Hermes" {
+		t.Fatal(next)
+	}
+	args, err := clientArgs(next, id, false, "")
+	if err != nil || strings.Join(args, " ") != "chat --resume "+id {
+		t.Fatal(args, err)
+	}
+	if _, err := clientArgs(next, "latest", false, ""); err == nil {
+		t.Fatal("unbound conversation")
+	}
+	c.Input = "repeat"
+	if _, ok := s.followUp(c); ok {
+		t.Fatal("unexpected prompt")
+	}
+}
