@@ -89,6 +89,12 @@ function fixtures(mode, i) {
           LimitMode: 'watchdog',
           Capacity: { Limit: 12 },
           Host: {
+            Sampled: time(30 - i),
+            Trend: Array.from({ length: 45 }, (_, k) => ({
+              Stamp: time((45 - k) * 60),
+              CPU: 32 - j * 6 + 12 * Math.sin(k + j) + (k % 7) * 3,
+              RAM: 50 + 15 * Math.sin(k / 6 + j) + (k % 5),
+            })),
             CPU: 32 - j * 6,
             Memory: 24 * 2 ** 30,
             Available: 11 * 2 ** 30,
@@ -339,6 +345,13 @@ async function capture(theme, width, height, mode = 'busy') {
       console.log('layout', name, report)
     }
     await p.screenshot({
+      // Measurements above use the real viewport. For the full document
+      // capture, anchor the navigation to the end of the image so it
+      // doesn't cover the content below the first screen.
+      style:
+        report.height > height
+          ? `nav[aria-label="Workspace"]{bottom:${height - report.height}px!important}`
+          : undefined,
       path: join(out, name + '.png'),
       animations: 'disabled',
       fullPage: true,
@@ -371,6 +384,62 @@ async function capture(theme, width, height, mode = 'busy') {
         )
         if (name === 'Sessions') await p.locator('.xterm').first().waitFor()
         await shot(name)
+        if (name === 'Clients') {
+          const measured = await p
+            .locator('.machine-list button:has(.mini-trends)')
+            .evaluateAll((rows) =>
+              rows.map((row) => {
+                const graph = row.querySelector('.mini-trends')
+                const height = row.offsetHeight
+                graph.style.display = 'none'
+                const before = row.offsetHeight
+                graph.style.display = ''
+                return [
+                  before,
+                  height,
+                  graph.querySelectorAll('svg path').length,
+                ]
+              }),
+            )
+          console.log('Machine rows', width, JSON.stringify(measured))
+          if (
+            measured.length !== 3 ||
+            measured.some(([a, b, n]) => a !== b || n !== 2)
+          )
+            throw Error('Machine trend layout')
+        }
+        if (name === 'New session') {
+          if (await p.locator('.launch .q-select:visible').count())
+            throw Error('Unexpected dropdown on launch')
+          await p
+            .getByRole('button', { name: 'Structured chat', exact: true })
+            .click()
+          await p
+            .getByLabel('Prompt', { exact: true })
+            .fill('Review the API retry changes and run the integration tests.')
+          await shot('Start chat')
+          const draft = p.getByLabel('Prompt', { exact: true })
+          const initial = await draft.inputValue()
+          for (const target of ['Claude Code', 'Orion']) {
+            await p
+              .locator('.launch .pick button')
+              .filter({ hasText: target })
+              .click()
+            if (
+              !(await draft.isVisible()) ||
+              (await draft.inputValue()) !== initial
+            )
+              throw Error('Lost prompt on ' + target)
+          }
+        }
+        if (['Inbox', 'Approvals'].includes(name)) {
+          await p.locator('.task-row').first().click()
+          await p
+            .locator('.destinations')
+            .getByRole('button', { name: 'Local' })
+            .click()
+          await shot(name + ' detail')
+        }
         if (name === 'Delegations') {
           const back = async () => {
             const b = p.getByRole('button', { name: 'Back to tasks' })

@@ -49,8 +49,13 @@ covers the populated dashboard, an empty installation and the first task
 on a paired machine. It uses both themes at phone width, tablets at 820 and
 1024 pixels, a 1440-pixel light desktop and a 1554-pixel dark desktop. Check the session
 switch, split monitor, chat composer, charts, pairing actions and empty and
-offline states. Fixed navigation appears at its initial viewport position in
-full-page captures.
+offline states. Full-page screenshots extend the navigation rail or move the bottom bar
+to the end of the image after measuring the unmodified viewport.
+
+The audit also checks that machine rows keep their height with CPU and RAM
+trends visible. It starts a chat draft and changes both the harness and
+machine to verify that the prompt survives. It opens individual requests in
+Inbox and Approvals and selects a reply without sending it.
 
 The packaged dashboard workflow checks page overflow, session controls,
 desktop pane proportions, usage chart height, phone composer visibility and
