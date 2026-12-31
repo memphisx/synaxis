@@ -48,8 +48,8 @@ Compare the eight characters printed in the terminal with the request in **Clien
 
 1. In **Profiles**, select **desk**, choose a tool and [sign in or link an existing profile](workspace/profiles.md).
 2. Choose **New session**. Select the machine, tool and profile. Set the working directory to an existing absolute path on the client.
-3. Select **Start session**. Try asking, “What does this project do, and how do I run its tests? Please leave the files unchanged.”
-4. Switch between **Chat** and **Terminal**. Use Terminal for interactive menus. When finished, stop the session before closing the client.
+3. In **Structured chat**, enter a prompt and select **Start session**. Try asking, “What does this project do, and how do I run its tests? Please leave the files unchanged.”
+4. Send a follow-up when the conversation shows **Ready**. For native menus and keyboard input, choose **Terminal** when starting a session.
 
 ## Where to go next
 

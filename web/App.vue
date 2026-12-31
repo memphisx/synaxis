@@ -158,6 +158,20 @@ const key = ref(''),
   screen = ref()
 const node = computed(() => nodes.value?.[name.value])
 const job = computed(() => node.value?.Sessions?.find((s) => s.ID === id.value))
+watch(
+  () => job.value?.ID,
+  () => {
+    if (job.value?.OneShot) view.value = 'Chat'
+  },
+)
+// Show the newest turn of each branch, keeping a directly opened ancestor accessible.
+const sessionTabs = computed(() => {
+  const sessions = node.value?.Sessions || []
+  const parents = new Set(
+    sessions.filter((s) => s.OneShot && s.Parent).map((s) => s.Parent),
+  )
+  return sessions.filter((s) => s.ID === id.value || !parents.has(s.ID))
+})
 const strip = ref()
 watch(
   [name, id, inSessions, () => job.value?.ID],
@@ -287,7 +301,7 @@ async function inspectTask(task, launch) {
   }
 }
 const reviewTools = ref(false)
-const oneShot = ref(false),
+const modeChoice = ref(null),
   prompt = ref(''),
   model = ref(''),
   effort = ref('Default')
@@ -297,6 +311,19 @@ const canRunOnce = computed(
     node.value.TaskTools?.includes(tool.value) &&
     tool.value !== 'Shell',
 )
+// Keep delegated launches opt-in. Older clients and non-streaming Hermes
+// still need their native terminal unless a single prompt is requested.
+const oneShot = computed({
+  get: () =>
+    modeChoice.value ??
+    (!runTask.value &&
+      !!canRunOnce.value &&
+      (['Codex', 'Claude Code'].includes(tool.value) ||
+        (tool.value === 'Hermes' && !!node.value?.HermesStream))),
+  set: (value) => {
+    modeChoice.value = value
+  },
+})
 const openMode = ref(''),
   providerID = ref('')
 const canOpen = computed(
@@ -392,7 +419,7 @@ function recoverText(text) {
 }
 function resetRun() {
   reviewTools.value = false
-  oneShot.value = false
+  modeChoice.value = null
   prompt.value = ''
   model.value = ''
   effort.value = 'Default'
@@ -481,6 +508,11 @@ const canRetry = computed(() => {
     (!session.OneShot.Review || node.value.CanReview)
   )
 })
+function advanceConversation(client, previous, next) {
+  if (name.value !== client || id.value !== previous || !inSessions.value)
+    return
+  id.value = next
+}
 async function retryPrompt() {
   if (!canRetry.value) return
   const { ID, Tool, Profile, WorkDir, OneShot, Limits } = job.value
@@ -501,8 +533,7 @@ async function retryPrompt() {
       Input,
     })
     rememberPrompt(client, next, Input)
-    if (name.value === client && id.value === ID && inSessions.value)
-      id.value = next
+    advanceConversation(client, ID, next)
   } catch (e) {
     Notify.create(e.message)
   } finally {
@@ -781,7 +812,7 @@ watch(id, (newID) => {
   ) {
     focusRoute.value = { client: name.value, id: newID }
     window.history.replaceState(
-      null,
+      window.history.state,
       '',
       '#sessions/' + name.value + '/' + newID,
     )
@@ -946,7 +977,7 @@ function send(Action, Input = '', Adjustment) {
         view.value = 'Chat'
         resetRun()
       }
-      if (command.Open && !command.OneShot) view.value = 'Terminal'
+      if (!command.OneShot) view.value = 'Terminal'
       openMode.value = ''
       showConversation(command.Node, result)
       watchNext.value = false
@@ -991,8 +1022,7 @@ async function submitChat() {
       })
       rememberPrompt(client, next, text)
       state.draft = ''
-      if (name.value === client && id.value === parent && inSessions.value)
-        id.value = next
+      advanceConversation(client, parent, next)
     } catch (e) {
       Notify.create(e.message)
     } finally {
@@ -1026,7 +1056,7 @@ const suggested = computed(() => {
     starting.value ||
     prompt.value ||
     workDir.value ||
-    oneShot.value ||
+    modeChoice.value === true ||
     timeoutMinutes.value ||
     cpuLimit.value ||
     memoryLimit.value
@@ -1047,12 +1077,12 @@ function chooseSuggested() {
 async function changeLaunchTarget(n, t) {
   if (starting.value) return
   const draft = prompt.value
-  const structured = oneShot.value
+  const structured = modeChoice.value
   if (n !== node.value) choose(n)
   if (t && tools.value.includes(t)) tool.value = t
   await nextTick()
   prompt.value = draft
-  oneShot.value = structured && !!canRunOnce.value
+  modeChoice.value = canRunOnce.value ? structured : null
 }
 function choose(n) {
   resetRun()
@@ -1176,7 +1206,7 @@ function connect() {
 }
 
 watch(
-  [job, name, id, inSessions, runtime],
+  [job, name, id, inSessions, runtime, chat],
   () => {
     const s = job.value
     const sessionKey = s ? JSON.stringify([name.value, s.ID]) : ''
@@ -1192,6 +1222,7 @@ watch(
       terminal = null
       selected = sessionKey
     }
+    if (s?.OneShot && chat.value && !terminal) return
     if (s && (inSessions.value || terminal)) {
       if (!runtime.value) {
         if (!terminalError.value) loadTerminal()
@@ -1211,7 +1242,7 @@ watch(
         terminal.open(screen.value)
         scheduleFit()
         const instance = terminal
-        if (s.Tool !== 'Shell')
+        if (s.Tool !== 'Shell' && !s.OneShot)
           terminal.onWriteParsed(() => {
             if (instance !== terminal) return
             const buffer = instance.buffer.active
@@ -1233,6 +1264,7 @@ watch(
         const owner = name.value
         terminal.onData((input) => {
           if (
+            !s.OneShot &&
             name.value === owner &&
             job.value?.ID === s.ID &&
             job.value.Status === 'running'
@@ -1496,15 +1528,15 @@ watch(
             >
               <b>Start in</b>
               <div>
-                <button :aria-pressed="!oneShot" @click="oneShot = false">
-                  Terminal
-                </button>
                 <button :aria-pressed="oneShot" @click="oneShot = true">
                   {{
                     tool === 'Hermes' && !node.HermesStream
                       ? 'Run one prompt and exit'
                       : 'Structured chat'
                   }}
+                </button>
+                <button :aria-pressed="!oneShot" @click="oneShot = false">
+                  Terminal
                 </button>
               </div>
             </div>
@@ -2009,7 +2041,12 @@ watch(
               >
               <div v-if="!focused" class="pane-tools">
                 <button
-                  v-if="!chat && node?.CanAdjust && job.Status === 'running'"
+                  v-if="
+                    !chat &&
+                    !job.OneShot &&
+                    node?.CanAdjust &&
+                    job.Status === 'running'
+                  "
                   title="Fit width"
                   aria-label="Fit width"
                   :disabled="!online(node)"
@@ -2035,7 +2072,13 @@ watch(
               </div>
               <strong
                 :class="{ running: online(node) && job.Status === 'running' }"
-                >{{ online(node) ? job.Status : 'Offline' }}</strong
+                >{{
+                  !online(node)
+                    ? 'Offline'
+                    : job.CanContinue && job.Status === 'exited'
+                      ? 'Ready'
+                      : job.Status
+                }}</strong
               >
             </template>
           </div>
@@ -2047,7 +2090,7 @@ watch(
             ref="strip"
           >
             <button
-              v-for="s in node?.Sessions"
+              v-for="s in sessionTabs"
               :key="s.ID"
               :aria-pressed="s.ID === id"
               @click="id = s.ID"
@@ -2074,7 +2117,7 @@ watch(
             <p role="status" v-if="providerIssue(job?.ProviderIssue)">
               Possible provider issue · {{ providerIssue(job.ProviderIssue) }}
             </p>
-            <div v-if="job && !runtime" role="status">
+            <div v-if="job && !runtime && !(chat && job.OneShot)" role="status">
               <template v-if="terminalError">
                 Could not load the terminal.
                 <q-btn

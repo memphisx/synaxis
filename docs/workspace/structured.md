@@ -10,7 +10,7 @@ Run prompts with typed tool events and follow-up turns on supported CLI versions
 
 At startup the client checks CLI help in a temporary home. New session shows quoted model examples from the model option and recent successful model selections on the same client, harness and profile. You can type a model ID or leave it blank. These hints cannot verify account access. Restart the client after upgrading a CLI. Synaxis uses standard effort levels when a CLI advertises the flag without enumerating levels, and keeps legacy options when help is unavailable. Extended effort levels require an explicit client report.
 
-On an updated client, choose **Structured chat** in New session. Older Hermes versions offer **Run one prompt and exit**. Enter one prompt of at most 4096 UTF-8 bytes and optionally select a model. The model and reasoning effort must be supported by the installed CLI and provider. The client passes the prompt as a process argument, so keep secrets out of it. Existing interactive launches keep their terminal behavior.
+On the web and Android, **New session** selects **Structured chat** for Codex, Claude Code and streaming Hermes on supported clients. Older Hermes versions offer **Run one prompt and exit**. Enter one prompt of at most 4096 UTF-8 bytes and optionally select a model. The model and reasoning effort must be supported by the installed CLI and provider. The client passes the prompt as a process argument, so keep secrets out of it. Existing interactive launches keep their terminal behavior.
 
 - [Codex](https://developers.openai.com/codex/noninteractive/) uses JSON events for messages, command output, file changes and available token totals.
 - [Claude Code](https://code.claude.com/docs/en/headless) uses streaming JSON for assistant messages, tools and available token and cost reports.
@@ -20,7 +20,7 @@ On an updated client, choose **Structured chat** in New session. Older Hermes ve
 
 Use **Find in chat** to filter retained messages and tool output. **Export chat** downloads plain text, including tool details and prompts that may be sensitive. With a filter applied, **Export matches** includes only the matching messages. **Reuse prompt** fills an empty draft. **Edit as new** prepares a separate launch for review without sending it.
 
-Chat renders supported records from the retained terminal window. Unsupported events, partial records and records larger than that window may be absent. Switch to Terminal to inspect raw output. Reported usage is per run and is not a billing ledger. Dashboard-launched delegated tasks can also opt into these output options.
+Chat decodes JSON records directly from the retained 32 KiB output window for each turn. Unsupported events, partial records and records larger than that window may be absent. Switch to Terminal to inspect raw output. Reported usage is per run and is not a billing ledger. Dashboard-launched delegated tasks can also opt into these output options.
 
 When Claude Code advertises partial messages, Chat displays text as it arrives and replaces the preview with the complete response. Claude edit and write requests are proposals. Check the tool result and Git diff before assuming a change applied. Codex file events show each reported path and any supplied patch. Switch to Terminal for the raw stream.
 
@@ -32,7 +32,9 @@ After a successful structured turn, send a follow-up from Chat if the client rec
 
 In a new structured prompt or a resumable follow-up, choose **Attach text file** to preview a local UTF-8 file. **Insert into prompt** includes its filename and text in the editable draft. Review the contents for secrets before sending. Tabs expand to four spaces. The entire message including formatting must fit within 4096 UTF-8 bytes. Files are sent inline as part of the CLI prompt. This feature does not copy files into a remote workspace.
 
-Chat shows retained turns together. Terminal and History show each turn separately. Only the latest resumable turn accepts a follow-up. The browser keeps the last 30 submitted structured prompts in tab memory. Refreshing clears them. Eviction removes a continuation link. By default restarting the client removes all links. Provider CLIs may store conversations in their own profile directories.
+While the provider works you can draft the next message. Send it when the conversation is **Ready**. On touchscreens Enter inserts a line break and the arrow sends. On desktop use Enter to send or Shift+Enter for a new line. If you scroll up, **↓ Latest** returns to live output.
+
+Chat keeps retained turns together in one session tab. The dedicated conversation link updates to the latest turn when you send a follow-up. Terminal and History show each turn separately. Only the latest resumable turn accepts a follow-up. The browser keeps the last 30 submitted structured prompts in tab memory. Refreshing clears them. Eviction removes a continuation link. By default restarting the client removes all links. Provider CLIs may store conversations in their own profile directories.
 
 ## Forking chat
 

@@ -20,7 +20,7 @@ This requires a shared local [Codex app server](https://learn.chatgpt.com/docs/a
 
 In **New session**, choose Codex or Claude Code, the original profile and the original project directory. Under **Conversation**, choose one of these options.
 
-- **Resume conversation** opens the provider's interactive picker. Supply a conversation UUID to resume directly. With **Structured chat**, supply both the UUID and your next prompt. Prior messages remain with the provider.
+- In **Terminal** mode, **Resume conversation** opens the provider's interactive picker. Supply a conversation UUID to resume directly. With **Structured chat**, supply both the UUID and your next prompt. Prior messages remain with the provider.
 - **Browse provider sessions** launches `codex agents` or `claude agents` in the terminal. Available sessions and actions depend on the installed CLI.
 - **Attach background session** runs `claude attach ID` on versions supporting Claude background sessions. Use the background ID, which can differ from a conversation UUID.
 

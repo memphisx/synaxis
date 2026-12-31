@@ -153,7 +153,12 @@ try {
   assert.match(await directory.inputValue(), /Review project-test-task$/)
   const mainCheckout = (await directory.inputValue()).replace(/-test-task$/, '')
   await click('Bookmark in browser')
-  await page.getByText('Structured chat').click()
+  assert.equal(
+    await page
+      .getByRole('button', { name: 'Structured chat' })
+      .getAttribute('aria-pressed'),
+    'true',
+  )
   const promptField = page.getByLabel('Prompt', { exact: true })
   await promptField.fill('Review')
   await click('Dictate')
@@ -221,8 +226,16 @@ try {
   await speech.fill('why')
   await click('Add to draft')
   assert.equal(await composer.inputValue(), 'Explain why')
+  await page.getByRole('link', { name: /Open conversation/ }).click()
+  await page.locator('.focused .feed').waitFor()
+  const firstTurn = page.url()
   await click('Send')
   await page.getByText('The assertions passed.').waitFor()
+  assert.notEqual(page.url(), firstTurn)
+  assert.equal(await terminalResources(), 0)
+  await page.getByRole('link', { name: '← Sessions' }).click()
+  await page.locator('.session-tabs').waitFor()
+  assert.equal(await page.locator('.session-tabs button').count(), 1)
   await page.locator('.feed strong').getByText('All tests passed.').waitFor()
   await page.locator('.mine').filter({ hasText: 'Explain why' }).waitFor()
   await page.locator('.mine').filter({ hasText: 'Review the tests' }).waitFor()
@@ -331,6 +344,7 @@ try {
   await page.getByRole('link', { name: '← Sessions' }).click()
   await click('+ New session')
   await click('ext-fixture')
+  await click('Terminal')
   await click('Resume conversation')
   await page.getByLabel('Conversation UUID (optional)').waitFor()
   await click('Start session')

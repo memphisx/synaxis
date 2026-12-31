@@ -45,6 +45,10 @@ watch(
 )
 const feed = ref()
 const following = ref(true)
+function latest() {
+  following.value = true
+  if (feed.value) feed.value.scrollTop = feed.value.scrollHeight
+}
 
 const messages = computed(() => {
   if (props.oneShot && (props.tool !== 'Hermes' || props.hermesStream))
@@ -116,8 +120,19 @@ watch(
   },
   { flush: 'post' },
 )
+watch(
+  [draft, editor],
+  () => {
+    const field = editor.value
+    if (!field) return
+    field.style.height = 'auto'
+    field.style.height = field.scrollHeight + 'px'
+  },
+  { flush: 'post' },
+)
 function enter(event) {
-  if (event.isComposing) return
+  if (event.isComposing || window.matchMedia('(pointer: coarse)').matches)
+    return
   event.preventDefault()
   if (!props.disabled && !event.repeat) emit('send')
 }
@@ -125,35 +140,45 @@ function enter(event) {
 
 <template>
   <div class="conversation">
-    <details class="chat-utilities">
-      <summary>Search and export{{ query ? ' · Filter active' : '' }}</summary>
-      <div class="chat-tools">
-        <q-input
-          v-model="query"
-          dense
-          outlined
-          type="search"
-          label="Find in chat"
-          maxlength="256"
-        />
-        <small v-if="query" role="status"
-          >{{ visible.length }} / {{ messages.length }}</small
-        >
-        <q-btn
-          dense
-          flat
-          no-caps
-          color="primary"
-          :disable="!visible.length"
-          :label="query.trim() ? 'Export matches' : 'Export chat'"
-          @click="download"
-        />
-        <TranscriptDialog
-          v-if="visible.length"
-          :source="() => chatExport(visible, tool)"
-        />
-      </div>
-    </details>
+    <div class="chat-header">
+      <span v-if="oneShot && !finished" class="working" role="status"
+        >{{ tool }} is working…</span
+      >
+      <span v-else-if="oneShot && thread.length > 1"
+        >{{ thread.length }} turns</span
+      >
+      <details class="chat-utilities">
+        <summary>
+          Search and export{{ query ? ' · Filter active' : '' }}
+        </summary>
+        <div class="chat-tools">
+          <q-input
+            v-model="query"
+            dense
+            outlined
+            type="search"
+            label="Find in chat"
+            maxlength="256"
+          />
+          <small v-if="query" role="status"
+            >{{ visible.length }} / {{ messages.length }}</small
+          >
+          <q-btn
+            dense
+            flat
+            no-caps
+            color="primary"
+            :disable="!visible.length"
+            :label="query.trim() ? 'Export matches' : 'Export chat'"
+            @click="download"
+          />
+          <TranscriptDialog
+            v-if="visible.length"
+            :source="() => chatExport(visible, tool)"
+          />
+        </div>
+      </details>
+    </div>
     <div v-if="retryLabel && thread.at(-1)?.prompt" class="q-mt-sm">
       <q-btn
         v-if="!confirmRetry"
@@ -200,7 +225,10 @@ function enter(event) {
         :key="i"
         :class="{ mine: message.mine }"
       >
-        <details v-if="message.detail" :open="!!query.trim()">
+        <div v-if="message.label === 'Reported usage'" class="usage">
+          {{ message.text }}
+        </div>
+        <details v-else-if="message.detail" :open="!!query.trim()">
           <summary>{{ message.label }}</summary>
           <ChangePreview v-if="message.patch" :text="message.text" />
           <pre v-else>{{ message.text }}</pre>
@@ -264,6 +292,9 @@ function enter(event) {
         </template>
       </article>
     </div>
+    <button v-if="!following && !query" class="latest" @click="latest">
+      ↓ Latest
+    </button>
     <q-dialog v-model="editingFork" @hide="fork = ''">
       <q-card style="width: 620px; max-width: 96vw">
         <q-card-section>
@@ -295,23 +326,25 @@ function enter(event) {
         </q-card-actions>
       </q-card>
     </q-dialog>
-    <PromptFile
-      v-if="oneShot && canContinue"
-      v-model="draft"
-      :disabled="disabled"
-    />
-    <Dictation
-      v-if="active && (!oneShot || canContinue)"
-      v-model="draft"
-      :disabled="disabled"
-    />
-    <div class="composer" v-if="!oneShot || canContinue">
+    <div class="composer-tools">
+      <PromptFile
+        v-if="oneShot && canContinue"
+        v-model="draft"
+        :disabled="disabled"
+      />
+      <Dictation
+        v-if="active && (!oneShot || canContinue)"
+        v-model="draft"
+        :disabled="disabled"
+      />
+    </div>
+    <div class="composer" v-if="!oneShot || canContinue || !finished || draft">
       <textarea
         ref="editor"
         v-model="draft"
-        rows="2"
+        rows="1"
         :placeholder="'Message ' + tool + '…'"
-        :disabled="disabled"
+        :disabled="disabled && !(oneShot && (!finished || draft))"
         aria-label="Message the session"
         @keydown.enter.exact="enter"
       />
@@ -337,17 +370,10 @@ function enter(event) {
         ></HdSquircle>
       </button>
     </div>
-    <div v-if="oneShot" class="text-caption">
-      {{
-        canContinue
-          ? 'Follow-ups reuse this profile and workspace. Prompts are passed as CLI arguments.'
-          : finished
-            ? 'This turn is closed.'
-            : 'Waiting for the client to finish…'
-      }}
-      Terminal shows the selected turn only.
+    <div v-if="oneShot && finished && !canContinue" class="source-note">
+      This turn is closed.
     </div>
-    <div v-else class="source-note">
+    <div v-else-if="!oneShot" class="source-note">
       Live terminal output · Switch to Terminal for interactive prompts.
     </div>
   </div>
@@ -460,7 +486,56 @@ textarea {
   color: inherit;
   font: inherit;
   font-size: 16px;
-  resize: vertical;
+  resize: none;
+  max-height: min(200px, 25dvh);
+  line-height: 1.5;
+  padding: 7px 4px;
+}
+.chat-header,
+.composer-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.composer-tools :deep(.prompt-file) {
+  flex: 1 1 210px;
+}
+.chat-header .chat-utilities {
+  margin-left: auto;
+}
+.chat-header .chat-utilities[open] {
+  width: 100%;
+}
+.usage {
+  font-size: 12px;
+  color: var(--muted);
+}
+.working {
+  color: var(--hd-c-link);
+}
+.latest {
+  display: block;
+  margin: 0 auto 6px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 5px 14px;
+  color: var(--ink);
+  background: var(--hd-c-pressed);
+  cursor: pointer;
+}
+@media (pointer: coarse) {
+  .message-actions .q-btn {
+    min-height: 40px;
+  }
+  .feed {
+    padding-inline: 4px;
+  }
+  .composer {
+    padding: 8px;
+  }
 }
 
 .chat-utilities {

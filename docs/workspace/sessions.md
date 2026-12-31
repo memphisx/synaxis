@@ -12,11 +12,13 @@ Launch a session, switch views and monitor a second run alongside it.
 
 Choose **New session** from Overview or Sessions to review the client, harness, isolated profile, resource limits and available exit alerts. On updated clients, **Working directory** accepts an existing absolute path on that machine, including spaces. Leave it blank to inherit the client's launch directory. Paths are passed directly to the process without shell expansion. Missing or inaccessible directories fail the launch. The working directory is independent of profile storage and does not restrict filesystem access.
 
-Select **Start session**. Use **Open conversation** for a dedicated page or stay in Sessions to keep the resource panel visible.
+New Codex and Claude Code sessions default to [Structured chat](structured.md) on supported clients. Enter your first message and select **Start session**. Use **Open conversation** for a dedicated page or stay in Sessions to keep the resource panel visible.
 
 ## Switch views
 
-For Codex, Claude Code and Hermes, switch between **Terminal** and **Chat** without restarting the session. Terminal is the default. The browser remembers the view preference. Chat shows recent rendered terminal output, so redraws or echoed prompts can repeat text. Use Terminal for interactive menus and sensitive input. Shell sessions always use Terminal.
+**Structured chat** reads provider JSON directly. Expand a tool call to inspect its output. **Terminal** shows the raw event stream for the selected turn. Switching views leaves the provider process running.
+
+Choose **Terminal** at launch for interactive provider menus or an existing live terminal. On these sessions Chat mirrors rendered output, so redraws or echoed prompts can repeat text. Shell sessions always use Terminal.
 
 On **Sessions**, select a client and switch between its sessions using the horizontal tabs. The details panel shows CPU and resident memory with independent scales and peak values. Charts keep the last two minutes of reports in browser memory, grouped into two-second intervals. Offline and completed sessions retain their last samples until reload or session removal. On phones the panel appears below the conversation or terminal.
 

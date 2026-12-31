@@ -150,3 +150,16 @@ test('Codex renders paths separately and uses only provided diffs', () => {
   )
   assert.equal(rows[1].patch, true)
 })
+
+test('Codex live commands resolve into one expandable result', () => {
+  const item = { id: 'run1', type: 'command_execution', command: 'go test' }
+  const start = { type: 'item.started', item }
+  assert.equal(runEvents(raw([start]), 'Codex')[0].label, 'Running command')
+  const end = {
+    type: 'item.completed',
+    item: { ...item, status: 'completed', aggregated_output: 'ok' },
+  }
+  assert.deepEqual(runEvents(raw([start, end]), 'Codex'), [
+    { label: 'Command · completed', text: 'go test\nok', detail: true },
+  ])
+})

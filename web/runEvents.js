@@ -36,6 +36,7 @@ export function runEvents(raw, tool, finished = false) {
   }
   // A Claude stream can contain both deltas and authoritative full blocks.
   // Track provisional text by block so no tool or thinking deltas enter Chat.
+  const running = new Map()
   const partial = new Map()
   function dropPartial(index) {
     const row = partial.get(index)
@@ -96,6 +97,21 @@ export function runEvents(raw, tool, finished = false) {
       if (e.type === 'error' || e.type === 'turn.failed')
         add('Error', e.message || e.error?.message)
       const item = e.item
+      if (item?.type === 'command_execution' && typeof item.id === 'string') {
+        if (e.type === 'item.started' && !finished && !running.has(item.id)) {
+          const row = {
+            label: 'Running command',
+            text: item.command || 'Command',
+            detail: true,
+          }
+          running.set(item.id, row)
+          rows.push(row)
+        }
+        if (e.type === 'item.completed' && running.has(item.id)) {
+          rows.splice(rows.indexOf(running.get(item.id)), 1)
+          running.delete(item.id)
+        }
+      }
       if (e.type !== 'item.completed' || !item) continue
       if (item.type === 'agent_message') add(tool, item.text)
       else if (item.type === 'command_execution')

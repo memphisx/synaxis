@@ -18,6 +18,7 @@ const titles = [
   'Run integration tests',
   'Update changelog',
   'Check release notes',
+  'Audit retry policy',
 ]
 const ids = titles.map((_, i) => 'synaxis-fixture-000' + i)
 const labels = Object.fromEntries(
@@ -47,6 +48,31 @@ const text = [
   '• Checking the change against',
   '  the API contract now.',
 ].join('\r\n')
+const structured =
+  [
+    {
+      type: 'item.completed',
+      item: {
+        type: 'command_execution',
+        status: 'completed',
+        command: 'go test ./...',
+        aggregated_output: 'ok  retry  1.84s',
+      },
+    },
+    {
+      type: 'item.completed',
+      item: {
+        type: 'agent_message',
+        text: '**28 tests passed.** The retry delay is now capped at 30 seconds.\n\n`retry.ts` still retries all status codes. I recommend excluding non-retryable client errors.',
+      },
+    },
+    {
+      type: 'turn.completed',
+      usage: { input_tokens: 2304, output_tokens: 352 },
+    },
+  ]
+    .map((e) => JSON.stringify(e))
+    .join('\r\n') + '\r\n'
 const picker =
   '\r\n'.repeat(24) +
   '──── 0 / 0 · 100% ─\r\n enter resume  esc start new  ^c quit  tab focus sort/filter\r\n^o comfortable view  ^t transcript  ^e expand  ↑/↓ browse'
@@ -55,18 +81,21 @@ function fixtures(mode, i) {
   return Object.fromEntries(
     names.map((Name, j) => {
       const online = mode !== 'offline' && j !== 3
-      const list = [[3, 0], [1, 4], [2], []][j]
+      const list = [[3, 5, 0], [1, 4], [2], []][j]
       const Sessions = list.map((k) => ({
         ID: ids[k],
-        Profile: ['work', 'release', 'ci', 'docs', 'work'][k],
-        Tool: providers[k % 3],
+        Profile: ['work', 'release', 'ci', 'docs', 'work', 'work'][k],
+        Tool: k === 5 ? 'Codex' : providers[k % 3],
         WorkDir: k === 0 ? '/workspace/harbour' : '~/Git/harbour',
-        Status: 'running',
+        Status: k === 5 ? 'exited' : 'running',
+        ...(k === 5 ? { OneShot: {}, CanContinue: true } : {}),
         CPU: Math.round(
           24 + 13 * Math.cos(i * 0.8 + k) + 9 * Math.sin(i * 2.5),
         ),
         RSS: 1024 * (620 + Math.round(125 * Math.cos(i * 0.4)) + k * 100),
-        Output: Buffer.from(k === 3 ? picker : text).toString('base64'),
+        Output: Buffer.from(
+          k === 5 ? structured : k === 3 ? picker : text,
+        ).toString('base64'),
         Offset: 0,
         Columns: 72,
       }))
@@ -207,6 +236,7 @@ async function capture(theme, width, height, mode = 'busy') {
   const context = await browser.newContext({
     viewport: { width, height },
     colorScheme: theme,
+    hasTouch: width === 390,
     serviceWorkers: 'block',
   })
   const p = await context.newPage()
@@ -569,9 +599,12 @@ async function capture(theme, width, height, mode = 'busy') {
         if (name === 'New session') {
           if (await p.locator('.launch .q-select:visible').count())
             throw Error('Unexpected dropdown on launch')
-          await p
-            .getByRole('button', { name: 'Structured chat', exact: true })
-            .click()
+          const mode = p.getByRole('button', {
+            name: 'Structured chat',
+            exact: true,
+          })
+          if ((await mode.getAttribute('aria-pressed')) !== 'true')
+            throw Error('Codex should start in Chat')
           await p
             .getByLabel('Prompt', { exact: true })
             .fill('Review the API retry changes and run the integration tests.')
@@ -646,6 +679,28 @@ async function capture(theme, width, height, mode = 'busy') {
             .getByText(/enter resume/)
             .first()
             .waitFor()
+          await tabs.nth(1).click()
+          await p
+            .locator('.feed strong')
+            .filter({ hasText: '28 tests passed.' })
+            .waitFor()
+          await p.locator('.open-conversation').click()
+          await p.locator('.focused .composer').waitFor()
+          await shot('Structured conversation')
+          if (width === 390) {
+            await draft.fill('First line')
+            await draft.press('Enter')
+            if ((await draft.inputValue()) !== 'First line\n')
+              throw Error('Touch Enter sent the draft')
+            await p.setViewportSize({ width, height: 480 })
+            await shot('Chat keyboard')
+            const box = await draft.boundingBox()
+            if (!box || box.y + box.height > 480)
+              throw Error('Keyboard covered composer')
+            await p.setViewportSize({ width, height })
+            await draft.fill('')
+          }
+          await p.getByRole('link', { name: '← Sessions' }).click()
           await tabs.last().click()
           await click('Chat')
           await draft.waitFor()
