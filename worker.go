@@ -172,7 +172,7 @@ func (a *agent) applyLocked(c Command) {
 		}
 		return
 	}
-	if !c.validOpen() {
+	if !c.validOpen() || !c.validImage() {
 		return
 	}
 	var parent *proc
@@ -870,7 +870,7 @@ func (a *agent) stream(ctx context.Context, url, key string, rep *Report) error 
 func taskArgs(c Command) ([]string, error)               { return runArgs(c, "") }
 func runArgs(c Command, thread string) ([]string, error) { return clientArgs(c, thread, false, "") }
 func clientArgs(c Command, thread string, stream bool, costDir string) ([]string, error) {
-	if !c.validOpen() {
+	if !c.validOpen() || !c.validImage() {
 		return nil, fmt.Errorf("invalid conversation mode")
 	}
 	if c.Open != "" && c.OneShot == nil {

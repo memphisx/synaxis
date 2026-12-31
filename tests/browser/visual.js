@@ -88,7 +88,7 @@ function fixtures(mode, i) {
         Tool: k === 5 ? 'Codex' : providers[k % 3],
         WorkDir: k === 0 ? '/workspace/harbour' : '~/Git/harbour',
         Status: k === 5 ? 'exited' : 'running',
-        ...(k === 5 ? { OneShot: {}, CanContinue: true } : {}),
+        ...(k === 5 ? { OneShot: { Native: true }, CanContinue: true } : {}),
         CPU: Math.round(
           24 + 13 * Math.cos(i * 0.8 + k) + 9 * Math.sin(i * 2.5),
         ),
@@ -660,6 +660,18 @@ async function capture(theme, width, height, mode = 'busy') {
             .getByLabel('Prompt', { exact: true })
             .fill('Review the API retry changes and run the integration tests.')
           await shot('Start chat')
+          const png = await p.screenshot({
+            clip: { x: 0, y: 0, width: 80, height: 80 },
+          })
+          await p.getByLabel('Choose an image').setInputFiles({
+            name: 'sample.png',
+            mimeType: 'image/png',
+            buffer: png,
+          })
+          await p.getByAltText('Image prepared for Codex').waitFor()
+          await p.getByRole('button', { name: 'Remove image' }).click()
+          if (await p.getByAltText('Image prepared for Codex').count())
+            throw Error('Image not removed')
           const draft = p.getByLabel('Prompt', { exact: true })
           const initial = await draft.inputValue()
           for (const target of ['Claude Code', 'Orion']) {

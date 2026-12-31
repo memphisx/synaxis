@@ -110,7 +110,11 @@ func runCodexTurn(reader io.Reader, input, output io.Writer, c Command, resume s
 				}
 				thread = r.Thread.ID
 				emit.Encode(rpcMap{"type": "thread.started", "thread_id": thread})
-				params := rpcMap{"threadId": thread, "input": []rpcMap{{"type": "text", "text": c.Input}}}
+				items := []rpcMap{{"type": "text", "text": c.Input}}
+				if c.Image != "" {
+					items = append(items, rpcMap{"type": "image", "url": c.Image})
+				}
+				params := rpcMap{"threadId": thread, "input": items}
 				if c.OneShot.Effort != "" {
 					params["effort"] = c.OneShot.Effort
 				}

@@ -310,6 +310,9 @@ func (p *pool) request(w http.ResponseWriter, r *http.Request) {
 	scan := r.Pattern == scanRoute
 	key := p.admin
 	limit := int64(64 << 10)
+	if imageUpload(r) {
+		limit = imageCommandLimit
+	}
 	if name != "" {
 		key = p.keys[name]
 		limit = 8 << 20

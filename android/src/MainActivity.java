@@ -19,6 +19,9 @@ import android.widget.*;
 public final class MainActivity extends Activity {
     private LinearLayout root;
     private WebView dashboard;
+    private ValueCallback<Uri[]> selection;
+    private int pickerRequest = 1000;
+    private boolean selectingImage;
     private AlertDialog browserPrompt;
     private static final int NAVY = 0xff172634;
 
@@ -168,7 +171,36 @@ public final class MainActivity extends Activity {
         settings.setDomStorageEnabled(true);
         settings.setJavaScriptEnabled(true);
         web.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
+                                                       FileChooserParams params) {
+                if (view != dashboard || selection != null || params.getMode() != FileChooserParams.MODE_OPEN)
+                    return false;
+                Uri current = Uri.parse(view.getUrl() == null ? "" : view.getUrl());
+                if (!origin.equals(ServerAddress.origin(current.getScheme() + "://" + current.getEncodedAuthority())))
+                    return false;
+                selectingImage = false;
+                for (String type : params.getAcceptTypes())
+                    if (type.startsWith("image/")) selectingImage = true;
+                Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType(selectingImage ? "image/*" : "text/*");
+                if (selectingImage)
+                    intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"image/png", "image/jpeg"});
+                selection = callback;
+                try {
+                    startActivityForResult(intent, ++pickerRequest);
+                } catch (android.content.ActivityNotFoundException e) {
+                    finishSelection(null);
+                    Toast.makeText(MainActivity.this, "No file picker available.", Toast.LENGTH_SHORT).show();
+                }
+                return true;
+            }
+        });
         web.setWebViewClient(new WebViewClient() {
+            @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap icon) {
+                if (view == dashboard) finishSelection(null);
+            }
+
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri url = request.getUrl();
                 String target = ServerAddress.origin(url.getScheme() + "://" + url.getEncodedAuthority());
@@ -186,7 +218,33 @@ public final class MainActivity extends Activity {
         web.loadUrl(origin + "/");
     }
 
+    private void finishSelection(Uri uri) {
+        ValueCallback<Uri[]> callback = selection;
+        selection = null;
+        if (callback != null) callback.onReceiveValue(uri == null ? null : new Uri[]{uri});
+    }
+
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request != pickerRequest || selection == null) return;
+        Uri uri = result == RESULT_OK && data != null ? data.getData() : null;
+        if (uri != null && "content".equals(uri.getScheme())) {
+            try {
+                String type = getContentResolver().getType(uri);
+                if (selectingImage ? "image/jpeg".equals(type) || "image/png".equals(type)
+                                   : type != null && type.startsWith("text/")) {
+                    finishSelection(uri);
+                    return;
+                }
+            } catch (SecurityException ignored) {
+                // The document provider withdrew access.
+            }
+        }
+        finishSelection(null);
+    }
+
     private void clearDashboard() {
+        finishSelection(null);
         if (browserPrompt != null) browserPrompt.dismiss();
         root.removeAllViews();
         if (dashboard != null) {

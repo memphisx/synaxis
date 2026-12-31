@@ -64,10 +64,17 @@ func TestLocalCodexProvider(t *testing.T) {
 	if os.Getenv("SYNAXIS_TEST_CODEX") != "1" {
 		t.Skip("requires installed Codex")
 	}
+	picture := testImage(t)
+	received := make(chan bool, 2)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != "POST" {
 			http.NotFound(w, r)
 			return
+		}
+		data, _ := io.ReadAll(r.Body)
+		select {
+		case received <- bytes.Contains(data, []byte(picture)):
+		default:
 		}
 		w.Header().Set("Content-Type", "text/event-stream")
 		for _, line := range []string{
@@ -102,7 +109,11 @@ requires_openai_auth = false
 		cmd.Dir = dir
 		cmd.Env = []string{"HOME=" + dir, "CODEX_HOME=" + dir, "PATH=" + os.Getenv("PATH")}
 		a := &agent{}
-		read, res, err := a.startCodexTurn(cmd, &proc{}, Command{Tool: "Codex", WorkDir: dir, Input: "hello", OneShot: &runOptions{Native: true}}, thread)
+		photo := ""
+		if i == 0 {
+			photo = picture
+		}
+		read, res, err := a.startCodexTurn(cmd, &proc{}, Command{Image: photo, Tool: "Codex", WorkDir: dir, Input: "hello", OneShot: &runOptions{Native: true}}, thread)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -112,6 +123,9 @@ requires_openai_auth = false
 		usage.read("Codex", b, true)
 		if err != nil || finishCodex(res) != nil || !bytes.Contains(b, []byte("agent.delta")) || !bytes.Contains(b, []byte(`"input_tokens":12`)) || usage.thread == "" {
 			t.Fatalf("turn %d: %s %v", i, b, err)
+		}
+		if i == 0 && (!<-received || bytes.Contains(b, []byte(picture))) {
+			t.Fatal("image routing")
 		}
 		thread = usage.thread
 	}

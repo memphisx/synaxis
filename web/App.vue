@@ -24,6 +24,7 @@ import Dictation from './Dictation.vue'
 import { profileDefaults } from './profileDefaults.js'
 import { harnessOptions } from './harnessOptions.js'
 import TranscriptDialog from './TranscriptDialog.vue'
+import PromptImage from './PromptImage.vue'
 import PromptFile from './PromptFile.vue'
 import { ref, computed, watch, nextTick, shallowRef } from 'vue'
 import { Notify } from 'quasar'
@@ -202,9 +203,9 @@ const conversation = computed(() =>
 )
 // Prompt text is tab-local. Do not persist it with session settings.
 const prompts = ref(new Map())
-function rememberPrompt(client, session, text) {
+function rememberPrompt(client, session, text, image) {
   const cache = prompts.value
-  cache.set(JSON.stringify([client, session]), text)
+  cache.set(JSON.stringify([client, session]), { text, attached: !!image })
   if (cache.size > 30) cache.delete(cache.keys().next().value)
 }
 const thread = computed(() => {
@@ -215,7 +216,7 @@ const thread = computed(() => {
     seen.add(s.ID)
     rows.unshift({
       id: s.ID,
-      prompt: prompts.value.get(JSON.stringify([name.value, s.ID])),
+      prompt: prompts.value.get(JSON.stringify([name.value, s.ID]))?.text,
       raw: s.Output,
       recovered: s.Recovered && s.CanContinue,
       interrupted: s.Status === 'interrupted',
@@ -404,8 +405,18 @@ function applyDefaults() {
 const options = computed(() =>
   harnessOptions(node.value, tool.value, profile.value),
 )
+const picture = ref('')
+const readingImage = ref(false)
+const imageEnabled = computed(
+  () => oneShot.value && canStreamCodex.value && nativeCodex.value,
+)
+watch([name, tool, profile, page, imageEnabled], () => {
+  picture.value = ''
+  readingImage.value = false
+})
 const validRun = computed(
   () =>
+    !readingImage.value &&
     validOpen.value &&
     (!oneShot.value ||
       (canRunOnce.value &&
@@ -428,6 +439,8 @@ function recoverText(text) {
   prompt.value = draft
 }
 function resetRun() {
+  picture.value = ''
+  readingImage.value = false
   nativeCodex.value = true
   reviewTools.value = false
   modeChoice.value = null
@@ -511,6 +524,7 @@ const canRetry = computed(() => {
     online(node.value) &&
     !launchBlocked.value &&
     !!session?.OneShot &&
+    !prompts.value.get(JSON.stringify([name.value, session.ID]))?.attached &&
     session.Status !== 'running' &&
     !starting.value &&
     !conversation.value?.pending &&
@@ -528,7 +542,7 @@ async function retryPrompt() {
   if (!canRetry.value) return
   const { ID, Tool, Profile, WorkDir, OneShot, Limits } = job.value
   const client = name.value
-  const Input = prompts.value.get(JSON.stringify([client, ID]))
+  const Input = prompts.value.get(JSON.stringify([client, ID]))?.text
   if (!Input) return
   starting.value = true
   try {
@@ -805,7 +819,10 @@ async function api(command) {
   if (accessRole.value !== 'owner')
     throw Error('This action requires the owner account.')
   const res = await apiFetch('/api', {
-    headers: { Authorization: 'Bearer ' + key.value },
+    headers: {
+      Authorization: 'Bearer ' + key.value,
+      ...(command.Image ? { 'X-Synaxis-Image': '1' } : {}),
+    },
     method: 'POST',
     body: JSON.stringify(command),
   })
@@ -959,6 +976,8 @@ function send(Action, Input = '', Adjustment) {
       Action === 'watch'
         ? alertState.value !== 'watching'
         : Action === 'start' && node.value.Pushover && watchNext.value,
+    Image:
+      (Action === 'start' && imageEnabled.value && picture.value) || undefined,
     OneShot:
       Action === 'start' && oneShot.value
         ? {
@@ -987,7 +1006,7 @@ function send(Action, Input = '', Adjustment) {
   const request = queue.then(async () => {
     const result = await api(command)
     if (command.OneShot && !command.TaskID)
-      rememberPrompt(command.Node, result, command.Input)
+      rememberPrompt(command.Node, result, command.Input, command.Image)
     if (
       Action === 'start' &&
       name.value === command.Node &&
@@ -1040,9 +1059,11 @@ async function submitChat() {
         Action: 'start',
         Node: client,
         Parent: parent,
+        Image: state.picture || undefined,
         Input: text,
       })
-      rememberPrompt(client, next, text)
+      rememberPrompt(client, next, text, state.picture)
+      state.picture = ''
       state.draft = ''
       advanceConversation(client, parent, next)
     } catch (e) {
@@ -1278,6 +1299,7 @@ watch(
       if (s && s.Tool !== 'Shell' && !conversations.value.has(sessionKey))
         conversations.value.set(sessionKey, {
           draft: '',
+          picture: '',
           turns: [],
           pending: false,
         })
@@ -1949,6 +1971,13 @@ watch(
                   :key="JSON.stringify(['snapshot', name, tool, profile])"
                   @restore="recoverText"
                 />
+                <PromptImage
+                  v-if="imageEnabled"
+                  :key="JSON.stringify(['image', name, tool, profile])"
+                  v-model="picture"
+                  :disabled="starting || readingImage"
+                  @reading="readingImage = $event"
+                />
                 <PromptFile
                   :key="JSON.stringify([name, tool, profile])"
                   v-model="prompt"
@@ -2314,6 +2343,8 @@ watch(
                   : job.Status !== 'running') ||
                 conversation.pending
               "
+              :native-codex="!!job.OneShot?.Native"
+              v-model:picture="conversation.picture"
               v-model="conversation.draft"
               @send="submitChat"
               @restart="preparePrompt"

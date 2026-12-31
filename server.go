@@ -382,10 +382,13 @@ type Node struct {
 }
 
 func (s *Session) followUp(c Command) (Command, bool) {
+	if c.Image != "" && (s.OneShot == nil || !s.OneShot.Native || s.Tool != "Codex") {
+		return Command{}, false
+	}
 	if !s.CanContinue || (s.Status != "exited" && !(s.Recovered && s.Status == "interrupted")) || s.OneShot == nil || (s.Tool != "Codex" && s.Tool != "Claude Code" && !(s.Tool == "Hermes" && s.HermesStream)) || c.Parent != s.ID || c.TaskID != "" || !validInstruction(c.Input) {
 		return Command{}, false
 	}
-	return Command{Action: "start", Node: c.Node, ID: c.ID, Parent: s.ID, Input: c.Input, Tool: s.Tool, Profile: s.Profile, WorkDir: s.WorkDir, Limits: s.Limits, TimeoutMinutes: s.TimeoutMinutes, OneShot: s.OneShot}, true
+	return Command{Action: "start", Node: c.Node, ID: c.ID, Parent: s.ID, Image: c.Image, Input: c.Input, Tool: s.Tool, Profile: s.Profile, WorkDir: s.WorkDir, Limits: s.Limits, TimeoutMinutes: s.TimeoutMinutes, OneShot: s.OneShot}, true
 }
 
 func (c Command) validProfileEdit() bool {
@@ -432,6 +435,7 @@ func (c Command) validOpen() bool {
 }
 
 type Command struct {
+	Image                                  string           `json:",omitempty"`
 	Open                                   string           `json:",omitempty"`
 	Conversation                           string           `json:",omitempty"`
 	RetryStage                             bool             `json:",omitempty"`
@@ -774,7 +778,7 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 			return
 		}
 		var c Command
-		if r.Method != "POST" || json.NewDecoder(http.MaxBytesReader(w, r.Body, 16384)).Decode(&c) != nil {
+		if !decodeCommand(w, r, &c) {
 			w.WriteHeader(400)
 			return
 		}
@@ -858,6 +862,10 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 			json.NewEncoder(w).Encode(p.captions)
 			return
 		case "start":
+			if c.Image != "" && slices.ContainsFunc(p.queue, func(q Command) bool { return q.Image != "" }) {
+				http.Error(w, "An image is already awaiting delivery", 409)
+				return
+			}
 			if c.Open == "join" && (c.WorkDir != "" || !p.CanJoinCodex || p.LoadedCodex.find(c.Profile, c.Conversation) == nil) {
 				http.Error(w, "Conversation no longer loaded", 409)
 				return

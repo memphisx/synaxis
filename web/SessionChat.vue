@@ -4,6 +4,7 @@ import ProviderAvatar from './ProviderAvatar.vue'
 import TranscriptDialog from './TranscriptDialog.vue'
 import ChangePreview from './ChangePreview.vue'
 import Dictation from './Dictation.vue'
+import PromptImage from './PromptImage.vue'
 import PromptFile from './PromptFile.vue'
 import { computed, ref, watch, defineAsyncComponent } from 'vue'
 import { exportFile, Notify } from 'quasar'
@@ -22,6 +23,7 @@ const props = defineProps({
   profile: String,
   active: Boolean,
   oneShot: Boolean,
+  nativeCodex: Boolean,
   hermesStream: Boolean,
   thread: Array,
   canContinue: Boolean,
@@ -33,6 +35,8 @@ const props = defineProps({
   disabled: Boolean,
 })
 const draft = defineModel()
+const picture = defineModel('picture')
+const reading = ref(false)
 const emit = defineEmits(['send', 'restart', 'retry'])
 const confirmRetry = ref(false)
 function retry() {
@@ -140,7 +144,7 @@ function enter(event) {
   if (event.isComposing || window.matchMedia('(pointer: coarse)').matches)
     return
   event.preventDefault()
-  if (!props.disabled && !event.repeat) emit('send')
+  if (!props.disabled && !reading.value && !event.repeat) emit('send')
 }
 </script>
 
@@ -333,6 +337,12 @@ function enter(event) {
       </q-card>
     </q-dialog>
     <div class="composer-tools">
+      <PromptImage
+        v-if="nativeCodex && canContinue"
+        v-model="picture"
+        :disabled="disabled || reading"
+        @reading="reading = $event"
+      />
       <PromptFile
         v-if="oneShot && canContinue"
         v-model="draft"
@@ -359,7 +369,7 @@ function enter(event) {
         type="button"
         aria-label="Send"
         title="Send"
-        :disabled="disabled || !draft.trim()"
+        :disabled="disabled || reading || !draft.trim()"
         @click="emit('send')"
       >
         <HdSquircle :size="38" color="#097bcc" lighting="lit">

@@ -53,7 +53,8 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [x] Confirm and rerun the last available structured prompt as an independent session.
 - [x] Stream Codex partial answers, provider summaries and reported context usage through App Server.
 - [x] Route Codex command and patch approval requests to the operator.
-- [ ] Native provider attachments.
+- [x] Attach images to new and resumed Codex App Server turns on web and Android.
+- [ ] Native attachments for other providers where supported.
 - [x] Central review of MCP questions, multiple-choice answers, proposals, results and operator decisions.
 - [x] Opt-in Claude Code permission cards, single-use decisions, notification and limited decision history, verified with a fixture.
 - [ ] Validate live provider hooks, add Hermes permission integration where supported, provider questions and scoped policies. Preserve interactive fallback.
