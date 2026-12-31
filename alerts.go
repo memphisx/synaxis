@@ -21,6 +21,7 @@ type alertAttempt struct {
 }
 
 type alertSender struct {
+	plainText             bool
 	push                  *browserPush
 	routes                map[string]string
 	priority              map[string]string
@@ -33,6 +34,18 @@ func newPushover(token, user string) *alertSender {
 		Timeout:       10 * time.Second,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}}
+}
+
+func defaultText(endpoint string, existing *alertSender) (*alertSender, error) {
+	if endpoint == "" {
+		return existing, nil
+	}
+	sender, err := exitSender("", "", endpoint)
+	if existing != nil || err != nil {
+		return nil, fmt.Errorf("SYNAXIS_TEXT_WEBHOOK requires HTTPS and a single default notification channel")
+	}
+	sender.plainText = true
+	return sender, nil
 }
 
 func exitSender(token, user, hook string) (*alertSender, error) {
@@ -127,7 +140,22 @@ func (p *alertSender) post(ctx context.Context, msg string, event map[string]str
 		}
 	}
 	body, content := "", "application/x-www-form-urlencoded"
-	if hook {
+	if p.plainText && p.routes[kind] == "" {
+		content = "text/plain; charset=utf-8"
+		switch kind {
+		case "session.exit":
+			body = "Synaxis · A watched session ended. Open History for details."
+		case "project.budget":
+			body = "Synaxis · A project reached its spending threshold. Open Projects for details."
+		case "host.pressure":
+			body = "Synaxis · A machine reported high resource usage. Open Clients for details."
+		default:
+			return false, false
+		}
+		if level != "" {
+			body = "[" + level + "] " + body
+		}
+	} else if hook {
 		data, err := json.Marshal(event)
 		if err != nil {
 			return false, false

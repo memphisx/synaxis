@@ -1183,6 +1183,10 @@ func serve(listen string) {
 	if err != nil {
 		log.Fatal(err)
 	}
+	sender, err = defaultText(mustSetting("SYNAXIS_TEXT_WEBHOOK"), sender)
+	if err != nil {
+		log.Fatal(err)
+	}
 	sender, err = defaultPush(mustSetting("SYNAXIS_WEB_PUSH_CONTACT"), sender)
 	if err != nil {
 		log.Fatal(err)

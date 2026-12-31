@@ -14,11 +14,15 @@ When multiple events of the same type arrive together, the dashboard shows one p
 
 Under **Settings → Quiet hours**, set a daily interval in this device’s local time. The default interval runs from 22:00 through the night until 07:00. Muting is off by default. During the interval, Synaxis skips dashboard pop-ups and background alerts without replaying them later. Tool permission requests can still interrupt you unless you turn off the exception. Check Approvals, Inbox and Projects for current activity. Quiet hours leave Pushover watches unchanged.
 
+## Plain-text alerts
+
+Set `SYNAXIS_TEXT_WEBHOOK` to an HTTPS endpoint accepting a plain-text POST, such as a private ntfy topic URL. Use it as the only default alert destination. Protect the topic from public access and keep its URL private. Send a test by ending a watched session. The message gives the event category, any configured priority and the page to open. It omits names, identifiers and session content. Budget and pressure webhook overrides still receive JSON at their own destinations.
+
 ## Web Push
 
 Use this when you want watched session exits, project budget warnings and host pressure alerts after closing the dashboard.
 
-1. Serve Synaxis over HTTPS. Set `SYNAXIS_WEB_PUSH_CONTACT` to an operator-controlled public HTTPS contact page on all replicas. Browsers’ delivery services receive this URL. Leave the default exit webhook and Pushover credentials unset. Event-specific webhooks still take precedence.
+1. Serve Synaxis over HTTPS. Set `SYNAXIS_WEB_PUSH_CONTACT` to an operator-controlled public HTTPS contact page on all replicas. Browsers’ delivery services receive this URL. Leave both default webhooks and Pushover credentials unset. Event-specific webhooks still take precedence.
 2. Sign in as the owner in a browser that supports Push API and service workers. Open **Settings → Web Push**, choose **Enable Web Push** and grant notification permission. In the Android app choose **Use browser sign-in** to use the browser for this feature.
 3. Enable an exit watch on a test session and close the dashboard. End the session and check the notification. Select it to open History. Delivery depends on browser and operating system settings.
 4. Use **Disable on this browser** before giving up a shared device. For a lost device choose **Remove all browsers** and enroll your remaining devices again. Signing out leaves registrations active.

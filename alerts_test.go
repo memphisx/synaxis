@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -301,5 +302,39 @@ func TestNotificationRoutes(t *testing.T) {
 	}
 	if p.configure("http://example.org", "", "") == nil || (*alertSender)(nil).configure(mock.URL, "", "") == nil {
 		t.Fatal("accepted unavailable route")
+	}
+}
+
+func TestTextAlerts(t *testing.T) {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		data, _ := io.ReadAll(r.Body)
+		if r.URL.Path == "/override" {
+			if r.Header.Get("Content-Type") != "application/json" || !strings.Contains(string(data), "project.budget") {
+				t.Error("override")
+			}
+		} else if r.Method != "POST" || !strings.HasPrefix(r.Header.Get("Content-Type"), "text/plain") || strings.Contains(string(data), "private") || !strings.HasPrefix(string(data), "[high] Synaxis") {
+			t.Error("text alert")
+		}
+		w.WriteHeader(202)
+	}))
+	defer server.Close()
+	sender, err := defaultText(server.URL, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sender.client = server.Client()
+	if err := sender.configure(server.URL+"/override", "", "session.exit=high,host.pressure=high"); err != nil {
+		t.Fatal(err)
+	}
+	for _, kind := range []string{"session.exit", "host.pressure", "project.budget", "unknown"} {
+		if ok, retry := sender.post(t.Context(), "private", map[string]string{"event": kind, "client": "private"}); ok != (kind != "unknown") || retry {
+			t.Fatal(kind)
+		}
+	}
+	if _, err := defaultText(server.URL, sender); err == nil {
+		t.Fatal("multiple channels")
+	}
+	if _, err := defaultText("http://example.org", nil); err == nil {
+		t.Fatal("http accepted")
 	}
 }
