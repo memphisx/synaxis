@@ -1087,6 +1087,7 @@ func serve(listen string) {
 		}
 		routes := http.NewServeMux()
 		b.register(routes, admin)
+		routes.HandleFunc(scanRoute, func(w http.ResponseWriter, r *http.Request) { b.scanProjects(w, r, keys) })
 		routes.Handle("/", hubWithBoard(admin, keys, h, b))
 		return routes
 	}

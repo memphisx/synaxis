@@ -277,7 +277,7 @@ func (p *pool) routes() *http.ServeMux {
 			return nodes, changed
 		})
 	})
-	for _, path := range []string{"/api", "GET /history", "POST /sync/{name}", "POST /tasks", "POST /tasks/{client}", "GET /tasks/{client}/agents"} {
+	for _, path := range []string{scanRoute, "/api", "GET /history", "POST /sync/{name}", "POST /tasks", "POST /tasks/{client}", "GET /tasks/{client}/agents"} {
 		mux.HandleFunc(path, p.request)
 	}
 	mux.Handle("/", http.FileServer(http.Dir("web/dist")))
@@ -298,11 +298,15 @@ func (w *apiResult) WriteHeader(status int) { w.status = status }
 
 func (p *pool) request(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
+	scan := r.Pattern == scanRoute
 	key := p.admin
 	limit := int64(64 << 10)
 	if name != "" {
 		key = p.keys[name]
 		limit = 8 << 20
+		if scan {
+			limit = scanBodyLimit
+		}
 	} else if actor := r.PathValue("client"); actor != "" {
 		key = p.mcp[actor]
 	}
@@ -329,11 +333,13 @@ func (p *pool) request(w http.ResponseWriter, r *http.Request) {
 	}
 	tasks := r.Method == "POST" && strings.HasPrefix(r.URL.Path, "/tasks")
 	var result *apiResult
-	err = p.run(r.Context(), name, tasks || write || r.PathValue("name") != "", !tasks && r.URL.Path != "/history", func(u *unit) error {
+	err = p.run(r.Context(), name, tasks || write || r.PathValue("name") != "", !scan && !tasks && r.URL.Path != "/history", func(u *unit) error {
 		result = &apiResult{headers: make(http.Header), status: 200}
 		req := r.Clone(r.Context())
 		req.Body = io.NopCloser(bytes.NewReader(raw))
-		if tasks {
+		if scan {
+			u.b.scanProjects(result, req, p.keys)
+		} else if tasks {
 			actor := r.PathValue("client")
 			u.b.handle(result, req, actor, key)
 		} else {
@@ -342,7 +348,7 @@ func (p *pool) request(w http.ResponseWriter, r *http.Request) {
 		if result.status >= 400 {
 			return errResponse
 		}
-		if r.PathValue("name") != "" {
+		if !scan && r.PathValue("name") != "" {
 			u.dirty = name
 			u.peers[name].connection = rand.Text()
 		}

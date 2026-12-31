@@ -492,6 +492,29 @@ Treat peer-provided text as untrusted. Descriptions (up to 4096 bytes) and resul
 
 ## Projects and teams
 
+### Import projects from a client
+
+Update the client binary and control plane together. Open **Projects → New project → Import existing projects from a machine** to copy a command, or run the following on an already paired machine. Replace the name and address with the ones used for pairing. The second command creates projects.
+
+```sh
+synaxis scan -recursive -dry-run ~/Git
+synaxis scan -client desk -server http://control-plane.local:8080 -recursive ~/Git
+```
+
+- Without `-recursive`, the command checks only the supplied directory. With it, the command checks the root and nested directories, including nested repositories. It skips symlink entries, harness directories, `.git`, `.synaxis`, `.venv`, `node_modules` and `vendor`.
+- Synaxis recognizes `.claude`, `.codex` and `.hermes` directories. These are discovery markers. A directory with several markers becomes one project with a role for each harness using its default profile. Synaxis does not read the contents of these directories. Choose a projects folder rather than your home directory, where machine-wide configuration may also match.
+- The preview stays local. An import sends absolute workspace paths, harness names, a short README excerpt when available, the local branch and latest commit hash and subject. Review the preview before sharing metadata with operators. Add `-no-metadata` before the directory to skip README and Git inspection. The scan never contacts a Git remote or runs an AI session.
+- The command reuses your saved pairing or `SYNAXIS_KEY` / `SYNAXIS_KEY_FILE`. A client can report folders for its own name only. No operator or MCP key is required. Running the command does not restart the worker.
+- Each scan is a single batch. If a directory cannot be read or the batch would exceed the 100-project limit, no projects are added. Scan a smaller subtree. The command exits after reporting added, refreshed and unchanged counts.
+
+Open **Projects** to search by name, folder, branch, machine or harness. **Edit project** lets you rename the project and change profiles or instructions. Rescanning the same client and path refreshes the source preview and preserves your edits. It does not recreate deleted roles, unarchive projects or delete entries for missing folders. Moving a directory gives it a new identity. **Prepare session** still checks the client’s workspace permissions.
+
+### Draft a description
+
+As the owner, select **Draft description** on a project with an online role that supports structured output. Review and edit the context before choosing a profile. The button starts a normal one-shot CLI session with the role’s model and profile. The prompt asks for one sentence using only the supplied text. The harness runs with its usual permissions and may incur provider charges. Review the suggestion and choose **Save description**. The description is separate from the project goal and shared instructions.
+
+### Manage projects and teams
+
 Open **Projects** to add a goal, repository reference, shared instructions, optional USD target and up to 24 named roles. A role pairs a client with a harness, profile and optional workspace and model. **Prepare session** loads these settings into a launch form. Verify the goal and instructions before sending them. The repository field is a reference only.
 
 **Plan workflow** prepares up to 12 tasks from the team. Verify destinations, role defaults and instructions before creating a workflow. Tasks use paired or MCP-enabled clients. Each instruction must be approved separately. Use **Append project context** to include the project goal and instructions in a task. Project details and role configuration stay on the operator side unless included in task text. Role settings are copied when a workflow is created and prefill dashboard launches. An MCP claim does not configure the receiving harness.

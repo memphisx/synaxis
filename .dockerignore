@@ -28,6 +28,7 @@ web/*.test.js
 !cluster.go
 !outbox.go
 !projects.go
+!project_scan.go
 
 !database.go
 !pool.go

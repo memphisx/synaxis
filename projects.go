@@ -34,6 +34,8 @@ type projectBrief struct {
 	At                             time.Time
 }
 type project struct {
+	Description                              string         `json:",omitempty"`
+	Folder                                   *projectFolder `json:",omitempty"`
 	PriorBriefs                              []projectBrief `json:",omitempty"`
 	EnforceBudget                            bool           `json:",omitempty"`
 	Notes                                    []projectNote  `json:",omitempty"`
@@ -46,7 +48,7 @@ type project struct {
 }
 
 func (p project) valid() bool {
-	if strings.TrimSpace(p.Name) == "" || len(p.Name) > 100 || strings.ContainsAny(p.Name, "\n\r\x00") || !validInstruction(p.Goal) || len(p.Repository) > 512 || strings.ContainsAny(p.Repository, "\n\r\x00") || len(p.Instructions) > 4096 || (p.EnforceBudget && p.BudgetUSD <= 0) || p.BudgetUSD < 0 || p.BudgetUSD > 1e9 || len(p.Team) > 24 {
+	if len(p.Description) > 1024 || strings.ContainsRune(p.Description, 0) || strings.TrimSpace(p.Name) == "" || len(p.Name) > 100 || strings.ContainsAny(p.Name, "\n\r\x00") || (!validInstruction(p.Goal) && !(p.Folder != nil && p.Goal == "")) || len(p.Repository) > 512 || strings.ContainsAny(p.Repository, "\n\r\x00") || len(p.Instructions) > 4096 || (p.EnforceBudget && p.BudgetUSD <= 0) || p.BudgetUSD < 0 || p.BudgetUSD > 1e9 || len(p.Team) > 24 {
 		return false
 	}
 	for i, r := range p.Team {
@@ -71,12 +73,9 @@ func (b *board) loadProjects() error {
 }
 func (b *board) saveProject(p project) (project, error) {
 	p.Name = strings.TrimSpace(p.Name)
-	if !p.valid() {
-		return project{}, errors.New("invalid project")
-	}
 	rows := slices.Clone(b.projects)
 	if p.ID == "" {
-		if p.Revision != 0 || len(rows) >= 100 {
+		if p.Revision != 0 || len(rows) >= projectLimit {
 			return project{}, errors.New("invalid revision or project limit reached")
 		}
 		p.ID = rand.Text()
@@ -88,6 +87,10 @@ func (b *board) saveProject(p project) (project, error) {
 	}
 	// Project edits cannot replace or forge the independently versioned notes.
 	previous := rows[i]
+	p.Folder = previous.Folder
+	if !p.valid() {
+		return project{}, errors.New("invalid project")
+	}
 	p.Notes = previous.Notes
 	p.PriorBriefs = previous.PriorBriefs
 	if previous.Revision > 0 && (previous.Goal != p.Goal || previous.Instructions != p.Instructions || previous.Repository != p.Repository) {
@@ -100,6 +103,12 @@ func (b *board) commitProject(rows []project, i int, p project) (project, error)
 	p.Revision++
 	p.Updated = time.Now().UTC()
 	rows[i] = p
+	if err := b.commitProjects(rows); err != nil {
+		return project{}, err
+	}
+	return p, nil
+}
+func (b *board) commitProjects(rows []project) error {
 	var err error
 	if b.store != nil {
 		err = b.store.save("projects", rows)
@@ -107,11 +116,11 @@ func (b *board) commitProject(rows []project, i int, p project) (project, error)
 		err = saveJSON(filepath.Join(filepath.Dir(b.path), ".projects.json"), rows)
 	}
 	if err != nil {
-		return project{}, err
+		return err
 	}
 	b.projects = rows
 	b.revision = rand.Text()
-	return p, nil
+	return nil
 }
 
 // Updates use the latest version of the selected title for conflict detection.

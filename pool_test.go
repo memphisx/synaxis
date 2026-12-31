@@ -96,6 +96,22 @@ func TestSharedReplicas(t *testing.T) {
 		}
 		return w.Body.Bytes()
 	}
+	t.Run("project scan across replicas", func(t *testing.T) {
+		for i := range 2 {
+			r := httptest.NewRequest("POST", "/projects/scan/desk", strings.NewReader(`[{"Path":"/projects/scan-example","Tools":["Codex"]}]`))
+			r.Header.Set("Authorization", "Bearer "+client)
+			w := httptest.NewRecorder()
+			servers[i].Config.Handler.ServeHTTP(w, r)
+			var result scanResult
+			if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &result) != nil || result.Added != 1-i || result.Existing != i {
+				t.Fatal(w.Code, w.Body.String())
+			}
+		}
+		var list taskList
+		if json.Unmarshal(post(2, "/tasks", `{"Action":"list"}`), &list) != nil || len(list.Projects) != 1 || list.Projects[0].Name != "scan-example" {
+			t.Fatal(list.Projects)
+		}
+	})
 	socket := func(i int, path string) *websocket.Conn {
 		c, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(servers[i].URL, "http")+path, http.Header{"Authorization": []string{"Bearer " + client}})
 		if err != nil {

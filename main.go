@@ -12,6 +12,12 @@ import (
 )
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "scan" {
+		if err := scanCommand(os.Args[2:], os.Stdout); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	if len(os.Args) > 1 && (os.Args[1] == "run" || os.Args[1] == "attach") {
 		if err := localCommand(os.Args[1], os.Args[2:]); err != nil {
 			log.Fatal(err)
