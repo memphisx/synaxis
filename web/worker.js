@@ -42,7 +42,7 @@ self.addEventListener('fetch', (event) => {
 })
 self.addEventListener('notificationclick', (event) => {
   const page =
-    ['overview', 'history', 'approvals', 'projects'].find(
+    ['overview', 'clients', 'history', 'approvals', 'projects'].find(
       (name) => event.notification.tag === 'synaxis-' + name,
     ) || 'inbox'
   event.notification.close()

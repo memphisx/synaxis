@@ -92,6 +92,7 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [x] Configurable age and count limits for encrypted recovery checkpoints.
 
 ### Fleet
+- [x] Retain host peaks for 24 hours and alert on sustained CPU, memory and GPU pressure with the dashboard closed.
 - [x] Generate, install, inspect and remove systemd user services and launchd agents.
 - [x] Compare client and connected replica build revisions and show the harness capability matrix.
 - [x] Owner-approved client pairing with matching codes, saved credentials, cross-replica reconnects and revocation.

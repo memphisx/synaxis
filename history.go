@@ -37,6 +37,7 @@ type record struct {
 }
 
 type history struct {
+	sender   *alertSender
 	metrics  map[string]metricHours
 	pairs    *pairings
 	outboxes map[string]outbox

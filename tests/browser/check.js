@@ -287,6 +287,7 @@ try {
   await page.getByRole('columnheader', { name: 'RAM %' }).waitFor()
   await page.getByText(/Recent host usage/).click()
   await capacitySummary.click()
+  await page.getByLabel('CPU warning (%)').fill('95')
   await page.getByLabel('Concurrent sessions').fill('10')
   await page.getByLabel('Sessions per profile').fill('8')
   await page.getByLabel('Client budget (USD)').fill('200')
@@ -302,6 +303,7 @@ try {
   await click('Drain client')
   await page.getByText(/Session capacity .*Drain/).waitFor()
   await click('Resume launches')
+  assert.equal(await page.getByLabel('CPU warning (%)').inputValue(), '95')
   assert.equal(await page.getByLabel('Client budget (USD)').inputValue(), '200')
   assert.equal(
     await page.getByLabel('Budget per profile (USD)').inputValue(),

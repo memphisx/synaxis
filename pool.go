@@ -264,7 +264,12 @@ func (p *pool) attempt(ctx context.Context, name string, board, live bool, fn fu
 			return err
 		}
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	// Serialization retries must never dispatch an uncommitted warning.
+	p.push.notifyPressure(st.pressure)
+	return nil
 }
 
 func (p *pool) routes() *http.ServeMux {
@@ -404,7 +409,7 @@ func (p *pool) stream(w http.ResponseWriter, r *http.Request) {
 				// Restore only replay-safe work. Preserve the sequence high
 				// water mark even if a volatile command was dropped.
 				if a != nil {
-					u.peers[name] = &peer{recent: a.recent}
+					u.peers[name] = &peer{recent: a.recent, Node: Node{HostWarnings: a.HostWarnings}}
 				}
 			}
 			if !p.view(u).accept(name, copy, !first) {

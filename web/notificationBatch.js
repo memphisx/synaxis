@@ -6,6 +6,7 @@ const groups = [
   ['tasks', 'Inbox', 'task updates'],
   ['quiet', 'Inbox', 'sessions need attention'],
   ['exits', 'History', 'sessions ended'],
+  ['pressure', 'Clients', 'host resource warnings'],
   ['connections', 'Overview', 'client connectivity changes'],
 ]
 

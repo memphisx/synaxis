@@ -20,6 +20,12 @@ The control plane records peaks for CPU, RAM and the busiest GPU per minute by r
 
 Standalone installations need a persistent history directory. The server reuses 25 hourly file slots per machine, so older files may remain on disk when reporting stops. PostgreSQL installations share a logged metrics table across replicas and prune rows older than 25 hours. The dashboard exposes the rolling day, including the partial first minute. Session charts have their own shorter window.
 
+### Sustained usage warnings
+
+On an updated client, open **Session capacity → Host warnings**. Enter the CPU, RAM or busiest GPU usage percentage and save capacity. Zero disables a threshold. Warnings trigger after three consecutive high readings and clear after three normal readings. They never stop running work. A missing GPU reading does not count as zero.
+
+Dashboard alerts follow **Settings → Host resource warnings**. With a server notification channel configured, Synaxis also sends warnings through Pushover or the HTTPS webhook (event `host.pressure`) even with the dashboard closed. Delivery is best effort with up to three attempts. Thresholds are stored with client capacity. A prolonged disconnect may reset warning state.
+
 ### GPU utilization on Linux
 
 Select a machine in **Clients → Host resources**. Each GPU bar shows device utilization. The accompanying VRAM figures show used and total memory when available. These are whole-device readings across all processes. Synaxis displays up to 16 devices and does not enforce GPU limits.

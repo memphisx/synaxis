@@ -1,5 +1,6 @@
 // Dashboard key, label, background destination, previous background preference.
 export const routes = [
+  ['pressure', 'Host resource warnings', 'clients'],
   ['connections', 'Client connectivity', 'overview'],
   ['exits', 'Session exits', 'history'],
   ['quiet', 'Quiet alerts', 'inbox', 'quiet'],

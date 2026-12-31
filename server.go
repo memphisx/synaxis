@@ -271,6 +271,7 @@ type workspacePage struct {
 type profileResult struct{ Request, Error string }
 type maintenanceWindow struct{ Start, End time.Time }
 type launchPolicy struct {
+	Warnings    *hostLimits        `json:",omitempty"`
 	HostUSD     float64            `json:",omitempty"`
 	ProfileUSD  float64            `json:",omitempty"`
 	Group       string             `json:",omitempty"`
@@ -281,7 +282,7 @@ type launchPolicy struct {
 }
 
 func (l *launchPolicy) valid() bool {
-	if l == nil || l.Group != "" && !valid.MatchString(l.Group) {
+	if l == nil || !l.Warnings.valid() || l.Group != "" && !valid.MatchString(l.Group) {
 		return false
 	}
 	if m := l.Maintenance; m != nil && (m.Start.IsZero() || !m.End.After(m.Start) || m.End.Sub(m.Start) > 31*24*time.Hour) {
@@ -324,7 +325,9 @@ type codexInventory struct {
 	Partial bool `json:",omitempty"`
 }
 type Node struct {
-	CanJoinCodex bool `json:",omitempty"`
+	CanWarnHost  bool     `json:",omitempty"`
+	HostWarnings []string `json:",omitempty"`
+	CanJoinCodex bool     `json:",omitempty"`
 
 	LoadedCodex            *codexInventory `json:",omitempty"`
 	CanChooseLocalProfile  bool            `json:",omitempty"`
@@ -619,6 +622,7 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 			p = h.restore(name, report)
 			if prior != nil {
 				p.recent = prior.recent
+				p.HostWarnings = prior.HostWarnings
 			}
 		}
 		if len(p.queue) > 0 {
@@ -669,6 +673,7 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 				log.Printf("record host metrics for %s: %v", name, err)
 			}
 		}
+		h.samplePressure(name, p, &report.Node)
 		p.Node = report.Node
 		p.Name = name
 		p.Seen = time.Now()
@@ -799,7 +804,7 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 		}
 		switch c.Action {
 		case "capacity":
-			if !p.Capacity.valid() || !c.Capacity.valid() || (!p.CanSetBudgets && (c.Capacity.HostUSD != 0 || c.Capacity.ProfileUSD != 0)) || (!p.CanScheduleMaintenance && (c.Capacity.Group != "" || c.Capacity.Maintenance != nil)) || (c.Capacity.PerProfile != 0 && !p.CanLimitProfiles) || slices.ContainsFunc(p.queue, func(cmd Command) bool { return cmd.Action == "capacity" }) {
+			if !p.Capacity.valid() || !c.Capacity.valid() || (c.Capacity.Warnings != nil && !p.CanWarnHost) || (!p.CanSetBudgets && (c.Capacity.HostUSD != 0 || c.Capacity.ProfileUSD != 0)) || (!p.CanScheduleMaintenance && (c.Capacity.Group != "" || c.Capacity.Maintenance != nil)) || (c.Capacity.PerProfile != 0 && !p.CanLimitProfiles) || slices.ContainsFunc(p.queue, func(cmd Command) bool { return cmd.Action == "capacity" }) {
 				http.Error(w, "Invalid or pending capacity change", 409)
 				return
 			}
@@ -1151,6 +1156,7 @@ func serve(listen string) {
 	var runBoard boardRun
 	build := func(ctx context.Context, h *history, b *board) *http.ServeMux {
 		if sender != nil {
+			h.sender = sender
 			h.enabled = true
 			go h.dispatch(ctx, sender)
 		}

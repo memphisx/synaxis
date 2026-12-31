@@ -60,6 +60,7 @@ export async function toggleNotifications(enabled) {
   }
 }
 const bodies = {
+  clients: 'Open Clients to review sustained resource usage.',
   overview: 'Open Overview to check client connectivity.',
   history: 'Open History to review a finished session.',
   approvals: 'Open Approvals to review a tool request.',

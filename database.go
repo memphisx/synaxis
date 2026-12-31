@@ -110,9 +110,10 @@ func migrate(ctx context.Context, db *sql.DB) error {
 }
 
 type clusterStore struct {
-	tx      *sql.Tx
-	err     error
-	changed bool
+	pressure *pressureEvent
+	tx       *sql.Tx
+	err      error
+	changed  bool
 }
 
 // The existing domain handlers supply ordered collections. Only insert,

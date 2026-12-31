@@ -8,6 +8,8 @@ const props = defineProps({
   running: Number,
 })
 const policy = computed(() => props.node.Capacity)
+const warnings = ref({})
+const metrics = ['CPU', 'RAM', 'GPU']
 const limit = ref(String(policy.value.Limit))
 const perProfile = ref(String(policy.value.PerProfile || 0))
 const hostUSD = ref('0'),
@@ -33,6 +35,9 @@ const datesValid = computed(() => {
 })
 const changed = computed(
   () =>
+    metrics.some(
+      (k) => Number(warnings.value[k]) !== (policy.value.Warnings?.[k] || 0),
+    ) ||
     Number(hostUSD.value) !== (policy.value.HostUSD || 0) ||
     Number(profileUSD.value) !== (policy.value.ProfileUSD || 0) ||
     group.value !== (policy.value.Group || '') ||
@@ -41,6 +46,7 @@ const changed = computed(
 )
 const valid = computed(
   () =>
+    metrics.every((k) => /^(0|[1-9][0-9]?|100)$/.test(warnings.value[k])) &&
     datesValid.value &&
     validCost(hostUSD.value) &&
     validCost(profileUSD.value) &&
@@ -59,6 +65,9 @@ watch(
       props.node.CapacityError,
     ].join(),
   () => {
+    warnings.value = Object.fromEntries(
+      metrics.map((k) => [k, String(policy.value.Warnings?.[k] || 0)]),
+    )
     hostUSD.value = String(policy.value.HostUSD || 0)
     profileUSD.value = String(policy.value.ProfileUSD || 0)
     start.value = localDate(policy.value.Maintenance?.Start)
@@ -82,6 +91,15 @@ async function update(drain) {
       Action: 'capacity',
       Node: props.node.Name,
       Capacity: {
+        Warnings:
+          drain !== policy.value.Drain
+            ? policy.value.Warnings
+            : props.node.CanWarnHost &&
+                metrics.some((k) => Number(warnings.value[k]))
+              ? Object.fromEntries(
+                  metrics.map((k) => [k, Number(warnings.value[k])]),
+                )
+              : undefined,
         HostUSD:
           drain === policy.value.Drain
             ? Number(hostUSD.value)
@@ -159,6 +177,32 @@ async function update(drain) {
         hint="0 uses the client limit"
         :error="!/^(0|[1-9]|1[012])$/.test(perProfile)"
       />
+      <div v-if="node.CanWarnHost">
+        <b>Host warnings</b>
+        <p>
+          Warn after three consecutive readings at or above a threshold. Zero
+          disables a warning.
+          {{
+            node.Pushover
+              ? 'The server also sends alerts when the dashboard is closed.'
+              : 'Dashboard alerts only.'
+          }}
+        </p>
+        <div class="row q-col-gutter-sm">
+          <div class="col-4" v-for="metric in metrics" :key="metric">
+            <q-input
+              dense
+              outlined
+              :label="metric + ' warning (%)'"
+              v-model="warnings[metric]"
+              inputmode="numeric"
+              maxlength="3"
+              :disable="pending"
+              :error="!/^(0|[1-9][0-9]?|100)$/.test(warnings[metric])"
+            />
+          </div>
+        </div>
+      </div>
       <template v-if="node.CanSetBudgets">
         <q-input
           dense

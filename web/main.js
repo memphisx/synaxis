@@ -57,7 +57,14 @@ if (
     .catch(() => console.warn('Offline shell unavailable'))
   navigator.serviceWorker.addEventListener('message', ({ data }) => {
     if (
-      ['overview', 'history', 'projects', 'inbox', 'approvals'].includes(data)
+      [
+        'overview',
+        'clients',
+        'history',
+        'projects',
+        'inbox',
+        'approvals',
+      ].includes(data)
     )
       location.hash = data
   })

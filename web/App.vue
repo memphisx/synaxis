@@ -1110,6 +1110,11 @@ function receive(data) {
   const notices = notificationBatch(preferences)
   for (const n of Object.values(data)) {
     const old = nodes.value?.[n.Name]
+    const raised = n.HostWarnings?.filter(
+      (k) => !old?.HostWarnings?.includes(k),
+    )
+    if (n.Online && raised?.length)
+      notices.add('pressure', n.Name + ' · High ' + raised.join(', '))
     if (old && old.Online !== n.Online)
       notices.add(
         'connections',

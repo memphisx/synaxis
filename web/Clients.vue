@@ -188,6 +188,14 @@ const current = computed(
           @click="$emit('open', client.name)"
         />
       </div>
+      <p
+        v-if="nodes[client.name]?.HostWarnings?.length"
+        role="alert"
+        class="text-negative"
+      >
+        {{ client.online ? 'High usage' : 'Last warning' }} ·
+        {{ nodes[client.name].HostWarnings.join(', ') }}
+      </p>
       <p v-if="client.group">Group · {{ client.group }}</p>
       <p v-if="client.window && Date.parse(client.window.End) > now">
         {{
