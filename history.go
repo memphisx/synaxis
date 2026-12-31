@@ -9,12 +9,25 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 )
 
 const historyLimit = 250
+
+func configuredHistoryLimit() (int, error) {
+	raw := os.Getenv("SYNAXIS_HISTORY_LIMIT")
+	if raw == "" {
+		return historyLimit, nil
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n < 100 || n > 2000 {
+		return 0, errors.New("SYNAXIS_HISTORY_LIMIT must be between 100 and 2000")
+	}
+	return n, nil
+}
 
 // Only lifecycle metadata and numeric usage crosses the storage boundary. Never serialize Report
 // or Session directly: both can contain sensitive terminal data.
@@ -113,6 +126,10 @@ func saveJSON(path string, rows any) error {
 // Called under the hub lock on lifecycle changes only. A missing session on a
 // fresh report is interrupted. Silence alone cannot establish that it ended.
 func (h *history) observe(name string, sessions []*Session, now time.Time) error {
+	limit, err := configuredHistoryLimit()
+	if err != nil {
+		return err
+	}
 	old := h.rows[name]
 	rows := make([]record, 0, len(old)+len(sessions))
 	for _, s := range sessions {
@@ -167,9 +184,10 @@ func (h *history) observe(name string, sessions []*Session, now time.Time) error
 			r.Status = "interrupted"
 			r.Ended = &now
 		}
-		rows = append(rows, r)
-		if len(rows) >= historyLimit {
-			break
+		// Keep live reports and outstanding delivery work. Once an alert
+		// finishes, it is subject to the same limit at the next transition.
+		if len(rows) < limit || r.Alert == "watching" || r.Alert == "pending" {
+			rows = append(rows, r)
 		}
 	}
 	for i, r := range rows {

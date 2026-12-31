@@ -140,3 +140,30 @@ func TestOrganizeHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestConfiguredHistoryPreservesOutstandingAlerts(t *testing.T) {
+	for _, value := range []string{"99", "2001", "bad"} {
+		t.Setenv("SYNAXIS_HISTORY_LIMIT", value)
+		if _, err := configuredHistoryLimit(); err == nil {
+			t.Fatal(value)
+		}
+	}
+	t.Setenv("SYNAXIS_HISTORY_LIMIT", "100")
+	h, _ := openHistory("", nil)
+	now := time.Now()
+	for i := 0; i < 102; i++ {
+		h.rows["desk"] = append(h.rows["desk"], record{ID: fmt.Sprint(i), Ended: &now, Status: "exited"})
+	}
+	h.rows["desk"][101].Alert = "pending"
+	if err := h.observe("desk", nil, now); err != nil {
+		t.Fatal(err)
+	}
+	rows := h.rows["desk"]
+	if len(rows) != 101 || rows[100].ID != "101" {
+		t.Fatal("pending delivery lost")
+	}
+	rows[100].Alert = "sent"
+	if err := h.observe("desk", nil, now); err != nil || len(h.rows["desk"]) != 100 {
+		t.Fatal("retention not restored", err)
+	}
+}

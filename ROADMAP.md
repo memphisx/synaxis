@@ -216,7 +216,8 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [x] Owner health check and downloadable replica, storage and client diagnostics.
 - [x] Validate and copy offline standalone state, including project files and daily host metrics during PostgreSQL cutover.
 - [x] Review and export 256 recent account events, rotate the owner password and revoke all active dashboard logins across replicas. Include activity in standalone backups and PostgreSQL imports.
-- [ ] Additional retention controls and deployment-specific restore drills.
+- [x] Configure per-client session history retention while preserving pending deliveries and live reports.
+- [ ] Deployment-specific restore drills with production data.
 - [x] First-run operator account, password sign-in and shared expiring sessions across replicas.
 - [x] Named owner, viewer and reviewer access, scoped approvals and revocation across replicas.
 - [x] Revocable read-only API keys with time limits and separate history and board scopes.

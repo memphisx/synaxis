@@ -1172,6 +1172,9 @@ func serve(listen string) {
 		keys[n] = k
 		used[k] = true
 	}
+	if _, err := configuredHistoryLimit(); err != nil {
+		log.Fatal(err)
+	}
 	token, user := mustSetting("SYNAXIS_PUSHOVER_TOKEN"), mustSetting("SYNAXIS_PUSHOVER_USER")
 	if (token == "") != (user == "") {
 		log.Fatal("set both SYNAXIS_PUSHOVER_TOKEN and SYNAXIS_PUSHOVER_USER")

@@ -208,7 +208,7 @@ func TestDiagnosticsOwnerOnly(t *testing.T) {
 			continue
 		}
 		var fields map[string]any
-		if w.Code != 200 || w.Header().Get("Cache-Control") != "no-store" || json.Unmarshal(w.Body.Bytes(), &fields) != nil || len(fields) != 5 || fields["Storage"] != "Local files" || strings.Contains(w.Body.String(), dir) || strings.Contains(w.Body.String(), admin) {
+		if w.Code != 200 || w.Header().Get("Cache-Control") != "no-store" || json.Unmarshal(w.Body.Bytes(), &fields) != nil || len(fields) != 6 || fields["HistoryLimit"] == nil || fields["Storage"] != "Local files" || strings.Contains(w.Body.String(), dir) || strings.Contains(w.Body.String(), admin) {
 			t.Fatal(w.Code, w.Body.String())
 		}
 	}

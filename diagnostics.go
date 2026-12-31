@@ -33,9 +33,11 @@ func (a *accounts) diagnostics(internal string) http.HandlerFunc {
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
+		limit, _ := configuredHistoryLimit()
 		json.NewEncoder(w).Encode(struct {
+			HistoryLimit                         int
 			Revision, Platform, Runtime, Storage string
 			UptimeSeconds                        int64
-		}{buildRevision, runtime.GOOS + "/" + runtime.GOARCH, runtime.Version(), storage, int64(time.Since(started).Seconds())})
+		}{limit, buildRevision, runtime.GOOS + "/" + runtime.GOARCH, runtime.Version(), storage, int64(time.Since(started).Seconds())})
 	}
 }

@@ -17,8 +17,14 @@ async function check() {
       signal: AbortSignal.timeout(5000),
     })
     if (!res.ok) throw Error()
-    const { Revision, Platform, Runtime, Storage, UptimeSeconds } =
-      await res.json()
+    const {
+      Revision,
+      Platform,
+      Runtime,
+      Storage,
+      UptimeSeconds,
+      HistoryLimit,
+    } = await res.json()
     if (!Revision || !Storage) throw Error()
     const clients = Object.values(props.nodes || {})
     const online = clients.filter((n) => n.Online && props.connected)
@@ -27,6 +33,7 @@ async function check() {
       Platform,
       Runtime,
       Storage,
+      HistoryLimit,
       UptimeSeconds,
       Checked: new Date().toISOString(),
       Connected: props.connected,
@@ -105,6 +112,10 @@ function save() {
         </dd>
         <dt>Account storage</dt>
         <dd>{{ report.Storage }} · Read succeeded</dd>
+        <template v-if="report.HistoryLimit">
+          <dt>Session history</dt>
+          <dd>{{ report.HistoryLimit }} per client</dd>
+        </template>
         <dt>Clients</dt>
         <dd>
           {{
