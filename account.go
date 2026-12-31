@@ -96,6 +96,9 @@ func (a *accounts) prepare(ctx context.Context) error {
 	return os.WriteFile(marker, nil, 0600)
 }
 
+func (u operatorAccount) validRecord() bool {
+	return u.Username != "" && len(u.Hash) == 32 && u.Salt != "" && u.Iterations == 600000
+}
 func (a *accounts) read(ctx context.Context) (*operatorAccount, error) {
 	var data []byte
 	var err error
@@ -114,7 +117,7 @@ func (a *accounts) read(ctx context.Context) (*operatorAccount, error) {
 		return nil, err
 	}
 	var u operatorAccount
-	if json.Unmarshal(data, &u) != nil || u.Username == "" || len(u.Hash) != 32 || u.Salt == "" || u.Iterations != 600000 {
+	if json.Unmarshal(data, &u) != nil || !u.validRecord() {
 		return nil, errors.New("invalid account record")
 	}
 	return &u, nil

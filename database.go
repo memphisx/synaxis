@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 )
 
 // Schema changes run once under a transaction-scoped migration lock. No lock
@@ -81,7 +82,25 @@ func migrate(ctx context.Context, db *sql.DB) error {
 			return err
 		}
 		store := clusterStore{tx: tx}
+		now := time.Now().UTC()
+		h := history{store: &store}
 		for key, raw := range data {
+			if rest, ok := strings.CutPrefix(key, "metrics/"); ok {
+				client, _, _ := strings.Cut(rest, "/")
+				var samples []hostSample
+				if err = json.Unmarshal(raw, &samples); err != nil {
+					return err
+				}
+				for _, sample := range samples {
+					if sample.Stamp.After(now) || sample.Stamp.Before(now.Add(-24*time.Hour).Truncate(time.Minute)) {
+						continue
+					}
+					if err = h.recordHost(client, sample, sample.Stamp); err != nil {
+						return err
+					}
+				}
+				continue
+			}
 			if key == "pairings" {
 				if _, err = tx.ExecContext(ctx, "UPDATE synaxis_pairings SET payload=$1 WHERE singleton", []byte(raw)); err != nil {
 					return err

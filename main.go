@@ -55,7 +55,11 @@ func main() {
 	version := flag.Bool("version", false, "print Synaxis build revision and exit")
 	link := flag.Bool("link", false, "share an existing provider directory: TOOL ALIAS [ABSOLUTE_DIRECTORY]")
 	unlink := flag.Bool("unlink", false, "remove a profile reference: TOOL ALIAS")
+	stateOperation := stateFlags()
 	flag.Parse()
+	if stateOperation() {
+		return
+	}
 	if *link || *unlink {
 		home, err := os.UserHomeDir()
 		if err != nil || *link && *unlink || *name == "" {

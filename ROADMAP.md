@@ -12,7 +12,7 @@
 ## Release validation
 
 - [x] Rehearsed a local three-replica upgrade from v0.11.0, rollback and re-upgrade with a pending command. Separate disposable PostgreSQL promotion restored the original session on every replica in two seconds. The one-minute terminal load test delivered 3,273 batches across eight sessions to two viewers with 25.5 ms p95 latency. These measurements describe a single local Docker host.
-- [x] Verified the v0.12.0 and v0.13.0 release checksums for all four native archives and the APK, and checked the APK signature with the Android SDK.
+- [x] Verified the v0.12.0, v0.13.0 and v0.14.0 release checksums for all four native archives and the APK, and checked the APK signature with the Android SDK.
 
 - [x] Local three-replica Docker test with a worker reconnect, concurrent dispatch and duplicate suppression. Restored a PostgreSQL dump to a separate database and verified tasks and history via the API.
 
@@ -201,7 +201,8 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 
 ### Administration and operations
 - [x] Owner health check and downloadable replica, storage and client diagnostics.
-- [ ] Extend setup guidance, credential rotation, retention, backup and migration tooling, restore drills and audit logs.
+- [x] Validate and copy offline standalone state, including project files and daily host metrics during PostgreSQL cutover.
+- [ ] Extend setup guidance, credential rotation, retention, restore drills and audit logs.
 - [x] First-run operator account, password sign-in and shared expiring sessions across replicas.
 - [x] Named owner, viewer and reviewer access, scoped approvals and revocation across replicas.
 - [x] Revocable read-only API keys with time limits and separate history and board scopes.

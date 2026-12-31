@@ -12,6 +12,29 @@ Compose preserves the `history` volume across `docker compose down` and containe
 
 Back up the whole history directory while the server is stopped, including hidden files. Keep a separate backup of client profiles and recovery keys on their machines.
 
+### Make and check an offline copy
+
+Stop the standalone server first. Use the same Synaxis build as the stopped server. With a native installation, replace the example paths with your history directory and a new directory on private backup storage.
+
+```sh
+synaxis -backup-state /srv/synaxis/history /backup/synaxis-01
+synaxis -verify-state /backup/synaxis-01
+```
+
+With Compose, create a private destination on the Docker host. The container runs as UID 65532 by default and needs write access to that destination. For example, on Linux with the default UID mapping, run these commands from the Compose directory.
+
+```sh
+sudo install -d -m 700 -o 65532 -g 65532 /srv/synaxis-backups
+docker compose stop control-plane
+docker compose run --rm --no-deps -v /srv/synaxis-backups:/backup control-plane -backup-state /data /backup/synaxis-01
+docker compose run --rm --no-deps -v /srv/synaxis-backups:/backup:ro control-plane -verify-state /backup/synaxis-01
+docker compose start control-plane
+```
+
+The copy includes recognized state files, including account, pairing, project files and host samples. Protect it as sensitive data. Store deployment settings and client profiles separately. Verification parses present files. It cannot detect a missing file or prove that the source was stopped. A failed copy can leave a directory marked `.incomplete`. Use a new destination for the next attempt.
+
+For a restore drill, copy the backup again into a new directory using the same backup command. Start one isolated server with `SYNAXIS_HISTORY_DIR` pointing at that directory, or mount it as `/data` in a separate container. Disable external notifications and keep clients disconnected. Verify account access, projects, attachments and session history. Preserve the original directory until you have validated the restored instance. To roll back, stop the restored instance and switch back to the original directory. Changes made after the copy will not be present in the backup.
+
 ## PostgreSQL replicas
 
 Read the [migration, backup and restore guide](../../deploy/HA.md) before changing the database or starting a second replica.

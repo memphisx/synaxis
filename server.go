@@ -1229,6 +1229,9 @@ func serve(listen string) {
 			}
 			dir = filepath.Join(config, "synaxis", "history")
 		}
+		if _, err := os.Lstat(filepath.Join(dir, ".incomplete")); !os.IsNotExist(err) {
+			log.Fatal("Cannot open incomplete standalone state copy")
+		}
 		auth := newAccounts(nil, dir, legacy)
 		if err := auth.prepare(context.Background()); err != nil {
 			log.Fatal(err)

@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -73,10 +74,6 @@ func importState(ctx context.Context, dir, url string) error {
 	if url == "" {
 		return fmt.Errorf("database URL is required")
 	}
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return err
-	}
 	db, err := sql.Open("postgres", url)
 	if err != nil {
 		return err
@@ -111,15 +108,41 @@ func importState(ctx context.Context, dir, url string) error {
 	if used {
 		return fmt.Errorf("target database already contains Synaxis state")
 	}
+	err = walkState(dir, func(_, key string, raw []byte) error {
+		_, err := tx.ExecContext(ctx, "INSERT INTO synaxis_state(name,payload) VALUES($1,$2)", key, raw)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+var metricFile = regexp.MustCompile(`^\.metrics-([a-zA-Z0-9_-]{1,48})-([01][0-9]|2[0-4])$`)
+
+func walkState(dir string, visit func(string, string, []byte) error) error {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return err
+	}
 	count := 0
 	for _, entry := range entries {
+		if entry.Name() == ".incomplete" {
+			return fmt.Errorf("incomplete state copy")
+		}
 		name, ok := strings.CutSuffix(entry.Name(), ".json")
-		if !ok || !entry.Type().IsRegular() {
+		if !ok {
 			continue
+		}
+		if !entry.Type().IsRegular() {
+			return fmt.Errorf("expected a regular file for %s", entry.Name())
 		}
 		var value any
 		var key string
-		if owner, ok := strings.CutPrefix(name, ".outbox-"); ok && valid.MatchString(owner) {
+		if match := metricFile.FindStringSubmatch(name); match != nil {
+			key = "metrics/" + match[1] + "/" + match[2]
+			value = &[]hostSample{}
+		} else if owner, ok := strings.CutPrefix(name, ".outbox-"); ok && valid.MatchString(owner) {
 			key = "outbox/" + owner
 			value = &outbox{}
 		} else if projectID, ok := strings.CutPrefix(name, ".files-"); ok && valid.MatchString(projectID) {
@@ -152,7 +175,23 @@ func importState(ctx context.Context, dir, url string) error {
 		if err := decoder.Decode(value); err != nil || !json.Valid(raw) {
 			return fmt.Errorf("unexpected data in %s", entry.Name())
 		}
-		if _, err := tx.ExecContext(ctx, "INSERT INTO synaxis_state(name,payload) VALUES($1,$2)", key, raw); err != nil {
+		switch v := value.(type) {
+		case *operatorAccount:
+			if !v.validRecord() {
+				return fmt.Errorf("invalid operator account")
+			}
+		case *[]projectFile:
+			size := 0
+			seen := map[string]bool{}
+			for _, f := range *v {
+				size += len(f.Data)
+				if !valid.MatchString(f.ID) || seen[f.ID] || !fileLabel(f.Name) || f.Size <= 0 || f.Size != len(f.Data) || f.Size > artifactLimit || size > artifactQuota || len(*v) > 16 {
+					return fmt.Errorf("invalid project files in %s", entry.Name())
+				}
+				seen[f.ID] = true
+			}
+		}
+		if err := visit(entry.Name(), key, raw); err != nil {
 			return err
 		}
 		count++
@@ -160,7 +199,7 @@ func importState(ctx context.Context, dir, url string) error {
 	if count == 0 {
 		return fmt.Errorf("no Synaxis state files found")
 	}
-	return tx.Commit()
+	return nil
 }
 func runImport(dir string) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)

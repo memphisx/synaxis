@@ -29,7 +29,7 @@ db_ready(){ docker exec "$group-db" pg_isready -h 127.0.0.1 -U postgres >/dev/nu
 wait_for db_ready
 docker exec "$group-db" createdb -U postgres concurrency
 SYNAXIS_TEST_POSTGRES="postgres://postgres:test-only@$(docker port "$group-db" 5432/tcp | head -1)/concurrency?sslmode=disable" \
- go test -race -count=1 -run '^TestSharedReplicas$' .
+ go test -race -count=1 -run '^Test(SharedReplicas|StateCutover)$' .
 if [[ -n ${SYNAXIS_LOAD_DURATION:-} ]];then
  docker exec "$group-db" createdb -U postgres loadtest
  SYNAXIS_LOAD_POSTGRES="postgres://postgres:test-only@$(docker port "$group-db" 5432/tcp | head -1)/loadtest?sslmode=disable" \
