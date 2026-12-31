@@ -31,11 +31,12 @@ docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build -
 
 ## Release checks
 
-Run `go test -race ./...` and `CGO_ENABLED=0 go test -tags controlplane ./...`. The web tests use YAML. If the dashboard dependencies are already installed, skip the first two lines.
+Run `go test -race ./...` and `CGO_ENABLED=0 go test -tags controlplane ./...`. The web tests use YAML and Vue. If the dashboard dependencies are already installed, skip the first three lines.
 
 ```sh
 yaml_version=$(node -p "require('./web/package-lock.json').packages['node_modules/yaml'].version")
-npm install --prefix . --ignore-scripts --no-save --no-audit --no-fund "yaml@$yaml_version"
+vue_version=$(node -p "require('./web/package-lock.json').packages['node_modules/vue'].version")
+npm install --prefix . --ignore-scripts --no-save --no-audit --no-fund "yaml@$yaml_version" "vue@$vue_version"
 node --test web/*.test.js
 ```
 

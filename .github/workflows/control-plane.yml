@@ -26,7 +26,8 @@ jobs:
       - name: Install public web test dependencies without private registry access
         run: |
           yaml_version=$(node -p "require('./web/package-lock.json').packages['node_modules/yaml'].version")
-          npm install --prefix . --ignore-scripts --no-save --no-audit --no-fund "yaml@$yaml_version"
+          vue_version=$(node -p "require('./web/package-lock.json').packages['node_modules/vue'].version")
+          npm install --prefix . --ignore-scripts --no-save --no-audit --no-fund "yaml@$yaml_version" "vue@$vue_version"
       - run: node --test web/*.test.js
       - name: Check Android packaging without release credentials
         if: github.event_name == 'pull_request'
