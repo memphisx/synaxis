@@ -15,6 +15,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"slices"
 	"strings"
@@ -590,7 +591,7 @@ func (a *agent) sample() {
 
 // Only read Synaxis metadata in direct profile directories.
 func (a *agent) machineInfo() *machineInfo {
-	info := &machineInfo{Presets: a.presets.names(), Defaults: map[string]map[string]profileDefaults{}, Archived: map[string][]string{}, OS: runtime.GOOS, Arch: runtime.GOARCH, CPUs: runtime.NumCPU(), Profiles: make(map[string][]string)}
+	info := &machineInfo{Presets: a.presets.names(), MCPServers: a.presets.servers(), Defaults: map[string]map[string]profileDefaults{}, Archived: map[string][]string{}, OS: runtime.GOOS, Arch: runtime.GOARCH, CPUs: runtime.NumCPU(), Profiles: make(map[string][]string)}
 	for _, tool := range a.tools {
 		dir := filepath.Join(a.root, tool)
 		stat, err := os.Lstat(dir)
@@ -612,7 +613,7 @@ func (a *agent) machineInfo() *machineInfo {
 			}
 			if entry.IsDir() && valid.MatchString(entry.Name()) {
 				names = append(names, entry.Name())
-				if d := loadProfileDefaults(filepath.Join(dir, entry.Name()), tool); d != (profileDefaults{}) {
+				if d := loadProfileDefaults(filepath.Join(dir, entry.Name()), tool); !reflect.ValueOf(d).IsZero() {
 					if info.Defaults[tool] == nil {
 						info.Defaults[tool] = map[string]profileDefaults{}
 					}

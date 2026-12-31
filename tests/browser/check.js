@@ -526,6 +526,7 @@ try {
   await click('Create profile')
   await click('Profile defaults')
   await click('review-mode')
+  await page.getByRole('checkbox', { name: 'docs-server' }).click()
   await page.getByLabel('Profile description').fill('Code review work')
   await page.getByLabel('Preferred model').fill('review-model')
   await page.getByLabel('Default memory (MiB)').fill('2048')
@@ -535,6 +536,9 @@ try {
   await page
     .locator('button[aria-pressed="true"]')
     .filter({ hasText: 'review-mode' })
+    .waitFor()
+  await page
+    .getByRole('checkbox', { name: 'docs-server', checked: true })
     .waitFor()
   await click('Cancel')
   await click('Rename profile')

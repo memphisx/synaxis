@@ -80,28 +80,44 @@ func (all launchPresets) names() map[string][]string {
 	}
 	return out
 }
+func (all launchPresets) servers() map[string][]string {
+	selected := launchPresets{}
+	for name, p := range all {
+		if p.MCP != "" {
+			selected[name] = p
+		}
+	}
+	return selected.names()
+}
 func (a *agent) applyPreset(c Command, args, env []string) ([]string, []string, error) {
 	if c.Tool == "Shell" || linkName(a.root, c.Tool, c.Profile) || c.Open == "join" || c.Open == "agents" || c.Open == "attach" {
 		return args, env, nil
 	}
-	name := loadProfileDefaults(filepath.Join(a.root, c.Tool, c.Profile), c.Tool).Preset
-	if name == "" {
-		return args, env, nil
+	d := loadProfileDefaults(filepath.Join(a.root, c.Tool, c.Profile), c.Tool)
+	if !d.available(&machineInfo{Presets: a.presets.names(), MCPServers: a.presets.servers()}, c.Tool) {
+		return nil, nil, errors.New("Launch preset or MCP server unavailable. Review profile defaults.")
 	}
-	p, ok := a.presets[name]
-	if !ok || p.Tool != c.Tool {
-		return nil, nil, errors.New("Launch preset unavailable. Choose another preset in Profiles.")
-	}
+	p := a.presets[d.Preset]
 	for k, v := range p.Env {
 		env = append(env, k+"="+v)
 	}
-	if p.MCP != "" {
+	servers := map[string]any{}
+	add := func(id, path string) {
 		if c.Tool == "Codex" {
-			args = append([]string{"-c", "mcp_servers.synaxis_preset.command=" + strconv.Quote(p.MCP)}, args...)
+			args = append([]string{"-c", "mcp_servers." + id + ".command=" + strconv.Quote(path)}, args...)
 		} else {
-			config, _ := json.Marshal(map[string]any{"mcpServers": map[string]any{"synaxis_preset": map[string]any{"command": p.MCP, "args": []string{}}}})
-			args = append([]string{"--mcp-config", string(config)}, args...)
+			servers[id] = map[string]any{"command": path, "args": []string{}}
 		}
+	}
+	if p.MCP != "" {
+		add("synaxis_preset", p.MCP)
+	}
+	for _, name := range d.MCPServers {
+		add("synaxis_extra_"+name, a.presets[name].MCP)
+	}
+	if len(servers) > 0 {
+		config, _ := json.Marshal(map[string]any{"mcpServers": servers})
+		args = append([]string{"--mcp-config", string(config)}, args...)
 	}
 	return args, env, nil
 }

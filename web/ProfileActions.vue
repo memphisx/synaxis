@@ -34,10 +34,21 @@ const canRename = computed(
 )
 const presets = computed(() => props.node?.Machine?.Presets?.[props.tool] || [])
 const draft = ref({})
+const servers = computed(
+  () => props.node?.Machine?.MCPServers?.[props.tool] || [],
+)
+const choices = computed(() => [
+  ...new Set([...servers.value, ...(draft.value.MCPServers || [])]),
+])
+function choosePreset(name) {
+  draft.value.Preset = name
+  draft.value.MCPServers = draft.value.MCPServers.filter((id) => id !== name)
+}
 function editDefaults() {
   const d = profileDefaults(props.node, props.tool, props.profile)
   draft.value = {
     Preset: d?.Preset || '',
+    MCPServers: [...(d?.MCPServers || [])],
     Description: d?.Description || '',
     Model: d?.Model || '',
     Effort: d?.Effort || 'Default',
@@ -53,6 +64,7 @@ const levels = computed(
 const defaults = computed(
   () =>
     (!draft.value.Preset || presets.value.includes(draft.value.Preset)) &&
+    (draft.value.MCPServers || []).every((id) => servers.value.includes(id)) &&
     levels.value.includes(draft.value.Effort) &&
     parseDefaults(draft.value),
 )
@@ -257,7 +269,7 @@ async function submit(action) {
               :color="draft.Preset === key ? 'primary' : undefined"
               :aria-pressed="draft.Preset === key"
               :label="key || 'Standard'"
-              @click="draft.Preset = key"
+              @click="choosePreset(key)"
             />
           </div>
           <div
@@ -266,6 +278,36 @@ async function submit(action) {
           >
             The preset {{ draft.Preset }} is unavailable. Choose a replacement.
           </div>
+        </div>
+        <div v-if="choices.length" role="group" aria-label="MCP servers">
+          <div class="text-caption">
+            MCP servers · {{ draft.MCPServers.length }} of 8 additional
+          </div>
+          <div class="row q-gutter-sm">
+            <q-checkbox
+              v-for="id in choices"
+              :key="id"
+              dense
+              v-model="draft.MCPServers"
+              :val="id"
+              :disable="
+                id === draft.Preset ||
+                (draft.MCPServers.length >= 8 && !draft.MCPServers.includes(id))
+              "
+              :label="
+                id +
+                (id === draft.Preset
+                  ? ' · included in preset'
+                  : !servers.includes(id)
+                    ? ' · unavailable, uncheck to save'
+                    : '')
+              "
+            />
+          </div>
+          <p class="text-caption">
+            Additional servers run in new sessions without changing the profile
+            environment.
+          </p>
         </div>
         <q-input
           outlined

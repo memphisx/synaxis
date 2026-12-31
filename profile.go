@@ -235,6 +235,9 @@ func (a *agent) editProfile(c Command) string {
 		if c.Defaults == nil || c.Defaults.Preset != "" && a.presets[c.Defaults.Preset].Tool != c.Tool {
 			return "Launch preset unavailable"
 		}
+		if !c.Defaults.valid(c.Tool) || !c.Defaults.available(&machineInfo{Presets: a.presets.names(), MCPServers: a.presets.servers()}, c.Tool) {
+			return "MCP selection unavailable"
+		}
 		path := filepath.Join(dir, c.Profile)
 		if info, err := os.Lstat(path); err != nil || !info.IsDir() {
 			return "Source profile unavailable"
@@ -305,7 +308,7 @@ const profileSettings = ".synaxis-profile.json"
 func loadProfileDefaults(dir, tool string) profileDefaults {
 	path := filepath.Join(dir, profileSettings)
 	info, err := os.Lstat(path)
-	if err != nil || !info.Mode().IsRegular() || info.Size() > 2048 {
+	if err != nil || !info.Mode().IsRegular() || info.Size() > 4096 {
 		return profileDefaults{}
 	}
 	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
@@ -314,8 +317,8 @@ func loadProfileDefaults(dir, tool string) profileDefaults {
 	}
 	defer f.Close()
 	var d profileDefaults
-	raw, err := io.ReadAll(io.LimitReader(f, 2049))
-	if err != nil || len(raw) > 2048 || json.Unmarshal(raw, &d) != nil || !d.valid(tool) {
+	raw, err := io.ReadAll(io.LimitReader(f, 4097))
+	if err != nil || len(raw) > 4096 || json.Unmarshal(raw, &d) != nil || !d.valid(tool) {
 		return profileDefaults{}
 	}
 	return d

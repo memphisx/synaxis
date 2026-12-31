@@ -88,3 +88,37 @@ func TestRejectInvalidPresets(t *testing.T) {
 		}
 	}
 }
+
+func TestIndependentMCPServers(t *testing.T) {
+	for _, tool := range []string{"Codex", "Claude Code"} {
+		a := agent{root: t.TempDir(), tools: []string{tool}, presets: launchPresets{
+			"docs":  {Tool: tool, MCP: "/local/docs", Env: map[string]string{"TZ": "UTC"}},
+			"notes": {Tool: tool, MCP: "/local/notes"},
+			"base":  {Tool: tool, Env: map[string]string{"LANG": "C"}},
+		}}
+		if _, err := ensureProfile(a.root, tool, "demo"); err != nil {
+			t.Fatal(err)
+		}
+		c := Command{ID: "edit", Tool: tool, Profile: "demo", Operation: "defaults", Defaults: &profileDefaults{Preset: "base", MCPServers: []string{"notes", "docs"}}}
+		if msg := a.editProfile(c); msg != "" {
+			t.Fatal(msg)
+		}
+		args, env, err := a.applyPreset(c, nil, nil)
+		if err != nil || !slices.Equal(env, []string{"LANG=C"}) || !strings.Contains(strings.Join(args, " "), "/local/docs") || !strings.Contains(strings.Join(args, " "), "/local/notes") {
+			t.Fatal(args, env, err)
+		}
+		if tool == "Claude Code" && (len(args) != 2 || !json.Valid([]byte(args[1]))) || tool == "Codex" && len(args) != 4 {
+			t.Fatal(args)
+		}
+		delete(a.presets, "notes")
+		if _, _, err := a.applyPreset(c, nil, nil); err == nil {
+			t.Fatal("missing executable accepted")
+		}
+		for _, bad := range [][]string{{"base"}, {"docs", "docs"}, {"notes"}, {"../docs"}} {
+			c.Defaults.MCPServers = bad
+			if a.editProfile(c) == "" {
+				t.Fatal("accepted", bad)
+			}
+		}
+	}
+}

@@ -125,7 +125,8 @@ type Session struct {
 	Offset                    int64
 }
 type profileDefaults struct {
-	Preset      string `json:",omitempty"`
+	MCPServers  []string `json:",omitempty"`
+	Preset      string   `json:",omitempty"`
 	Description string
 	Model       string
 	Effort      string
@@ -134,7 +135,26 @@ type profileDefaults struct {
 	MemoryMiB   int
 }
 
+func (d profileDefaults) available(m *machineInfo, tool string) bool {
+	if d.Preset != "" && (m == nil || !slices.Contains(m.Presets[tool], d.Preset)) {
+		return false
+	}
+	for _, name := range d.MCPServers {
+		if m == nil || !slices.Contains(m.MCPServers[tool], name) {
+			return false
+		}
+	}
+	return true
+}
 func (d profileDefaults) valid(tool string) bool {
+	if len(d.MCPServers) > 8 || len(d.MCPServers) > 0 && tool != "Codex" && tool != "Claude Code" {
+		return false
+	}
+	for i, name := range d.MCPServers {
+		if !valid.MatchString(name) || name == d.Preset || slices.Contains(d.MCPServers[:i], name) {
+			return false
+		}
+	}
 	return (d.Preset == "" || valid.MatchString(d.Preset)) && len(d.Description) <= 240 && !strings.ContainsAny(d.Description, "\x00\r\n") &&
 		slices.Contains([]string{"", "Blue", "Teal", "Purple", "Amber", "Rose"}, d.Color) &&
 		(&runOptions{Model: d.Model, Effort: d.Effort}).valid(tool) &&
@@ -142,6 +162,7 @@ func (d profileDefaults) valid(tool string) bool {
 }
 
 type machineInfo struct {
+	MCPServers    map[string][]string                   `json:",omitempty"`
 	Presets       map[string][]string                   `json:",omitempty"`
 	LocalProfiles map[string]string                     `json:",omitempty"`
 	Links         map[string]map[string]string          `json:",omitempty"`
@@ -1097,7 +1118,7 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 				local && (!p.LocalTerminal || !p.CanChooseLocalProfile) ||
 				c.Operation == "purge" && (!p.CanPurge || p.Machine == nil || !slices.Contains(p.Machine.Archived[c.Tool], c.Profile)) ||
 				c.Defaults != nil && !p.CanSetDefaults ||
-				c.Defaults != nil && c.Defaults.Preset != "" && (p.Machine == nil || !slices.Contains(p.Machine.Presets[c.Tool], c.Defaults.Preset)) {
+				c.Defaults != nil && !c.Defaults.available(p.Machine, c.Tool) {
 				w.WriteHeader(400)
 				return
 			}

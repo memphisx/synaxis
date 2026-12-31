@@ -6,6 +6,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -141,7 +142,7 @@ func TestProfileDefaultsFollowDirectory(t *testing.T) {
 	}
 	c.Operation = "restore"
 	edit()
-	if got := a.machineInfo().Defaults["Codex"]["review"]; got != d {
+	if got := a.machineInfo().Defaults["Codex"]["review"]; !reflect.DeepEqual(got, d) {
 		t.Fatal(got)
 	}
 	path := filepath.Join(a.root, "Codex", "review", profileSettings)

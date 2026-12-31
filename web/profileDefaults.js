@@ -20,6 +20,7 @@ export function parseDefaults(draft) {
   )
     return
   return {
+    ...(draft.MCPServers?.length ? { MCPServers: [...draft.MCPServers] } : {}),
     ...(draft.Preset ? { Preset: draft.Preset } : {}),
     Description,
     Model,

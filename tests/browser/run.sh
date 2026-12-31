@@ -171,7 +171,7 @@ export SYNAXIS_FIXTURE_ATLAS="$tmp/start-atlas"
 (
  while [[ ! -e "$SYNAXIS_FIXTURE_ATLAS" ]];do sleep .2;done
  export SYNAXIS_PROFILE_PRESETS_FILE="$tmp/presets.json"
- echo '{"review-mode":{"Tool":"Codex","Env":{"TZ":"UTC"}}}' > "$SYNAXIS_PROFILE_PRESETS_FILE"
+ echo '{"docs-server":{"Tool":"Codex","MCP":"/usr/bin/true"},"review-mode":{"Tool":"Codex","Env":{"TZ":"UTC"}}}' > "$SYNAXIS_PROFILE_PRESETS_FILE"
  chmod 600 "$SYNAXIS_PROFILE_PRESETS_FILE"
  export SYNAXIS_GIT_REMOTES='{"demo":"https://example.invalid/demo.git"}'
  export SYNAXIS_WORKSPACE_GIT=worktree SYNAXIS_WORKSPACE_STRICT=1 SYNAXIS_WORKSPACE_ROOT="$tmp/work" HOME="$tmp" PATH="$tmp:/bin:/usr/bin:$gitpath" SYNAXIS_KEY=test-only-client-123456789

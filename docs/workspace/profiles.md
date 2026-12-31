@@ -94,9 +94,9 @@ Use a preset to give a managed profile a specific environment or a local MCP ser
 }
 ```
 
-Remove the second entry unless you have installed that executable. Restart the client after editing the file. In **Profiles → Profile defaults**, select a preset and save. Choose **Standard** to clear it. If you remove a selected preset, new sessions wait until you choose a replacement or clear it.
+Remove the second entry unless you have installed that executable. Restart the client after editing the file. In **Profiles → Profile defaults**, select a preset and save. Choose **Standard** to clear it. Under **MCP servers**, select up to eight additional servers from the client's catalog. Only the executable from each selected entry is used. Environment settings come from the launch preset alone. Uncheck a server and save to remove it from future launches. Existing sessions keep their original tools. If you remove a selected preset, new sessions wait until you choose a replacement or clear it.
 
 - Each client can offer 32 named presets. Use letters, digits, underscores or hyphens, up to 48 characters. The dashboard receives names grouped by harness. Keep secrets out of presets, executable paths and session output.
 - Codex, Claude Code and Hermes accept `TZ`, `CI`, `NO_COLOR`, `OMP_NUM_THREADS`, `OPENBLAS_NUM_THREADS` and `MKL_NUM_THREADS` as strings.
-- Codex and Claude Code can launch one trusted stdio MCP executable as `synaxis_preset`. Use an absolute path with no arguments. The executable runs with the client's privileges. Only offer tools you trust operators to select.
+- Codex and Claude Code can launch a trusted stdio MCP executable as `synaxis_preset` and additional servers as `synaxis_extra_<name>`. Use an absolute path with no arguments. The executable runs with the client's privileges. Only offer tools you trust operators to select.
 - Linked profiles, sign-in, status checks and connections to existing live processes keep their original configuration.
