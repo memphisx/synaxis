@@ -283,6 +283,19 @@ try {
   await page.getByText('Operator decision').waitFor()
   await nav('Clients')
   await page.getByText(/Codex 1.2.3/).waitFor()
+  const setup = page.getByText('Install or update a harness')
+  await setup.click()
+  const choices = page.getByRole('group', { name: 'Harness setup' })
+  for (const [name, command] of [
+    ['Hermes', 'hermes'],
+    ['Claude Code', 'claude'],
+    ['Codex', 'codex'],
+  ]) {
+    await choices.getByRole('button', { name, exact: true }).click()
+    await page.getByText(command + ' --version', { exact: true }).waitFor()
+    await page.getByRole('link', { name: name + ' CLI guide' }).waitFor()
+  }
+  await setup.click()
   await page.getByText('Client capabilities').click()
   const diagnosticFile = page.waitForEvent('download')
   await click('Download diagnostics')

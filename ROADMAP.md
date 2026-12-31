@@ -120,7 +120,8 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [x] Linux NVIDIA utilization and VRAM with mixed DRM device support.
 - [ ] Validate readings on physical NVIDIA and mixed-GPU Linux hosts.
 - [x] Local client preflight with `synaxis doctor` for harness versions, presets, workspace configuration, broker connectivity and CLI defaults.
-- [ ] Guided harness installation and upgrades, provider-specific health checks and additional MCP management.
+- [x] Guide owners through local CLI installation and upgrades from Clients, with per-machine detection, provider instructions and version checks.
+- [ ] Verify upgrades against live provider installations, extend provider-specific health checks and add MCP management beyond launch presets.
 - [x] Persistent per-client concurrency limits, capacity-aware supervisor dispatch and client drain and resume controls.
 - [x] Per-profile concurrency limits for manual, scheduled and supervised launches.
 - [x] Queue priorities and optional deadlines for scheduled dispatch.

@@ -1,4 +1,5 @@
 <script setup>
+import HarnessSetup from './HarnessSetup.vue'
 import EmptyState from './EmptyState.vue'
 import ProviderAvatar from './ProviderAvatar.vue'
 import WorkspaceIcon from './WorkspaceIcon.vue'
@@ -347,6 +348,7 @@ const current = computed(
       <p v-else-if="client.seen">
         Last report · {{ new Date(client.seen).toLocaleString() }}
       </p>
+      <HarnessSetup v-if="ownerToken" :key="client.name" :client="client" />
       <details>
         <summary>Client capabilities</summary>
         <q-btn
