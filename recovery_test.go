@@ -160,3 +160,72 @@ func TestInterruptedRecovery(t *testing.T) {
 		t.Fatal("recording opt out", err)
 	}
 }
+
+func TestPrivateArchive(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("SYNAXIS_RESUME_TRANSCRIPT", "true")
+	if validateTranscript("path") == nil {
+		t.Fatal("invalid recording flag accepted")
+	}
+	t.Setenv("SYNAXIS_RESUME_TRANSCRIPT", "1")
+	if _, err := openRecovery(home, "", "lab", "http://localhost"); err == nil {
+		t.Fatal("recording without key")
+	}
+	key := filepath.Join(home, "key")
+	t.Setenv("SYNAXIS_RESUME_KEY_FILE", key)
+	if err := os.WriteFile(key, []byte(strings.Repeat("32", 32)), 0600); err != nil {
+		t.Fatal(err)
+	}
+	const server = "http://localhost"
+	store, err := openRecovery(filepath.Join(home, ".synaxis"), key, "lab", server)
+	if err != nil || !store.extended || !store.record {
+		t.Fatal(err)
+	}
+	if _, err = ensureProfile(home, "Codex", "work"); err != nil {
+		t.Fatal(err)
+	}
+	archive := &turnArchive{Prompt: "private request", Decisions: []permissionDecision{{Tool: "Tool", Decision: "deny"}}}
+	archive.write(bytes.Repeat([]byte{'a'}, 256<<10))
+	archive.write([]byte("private summary"))
+	if archive.Offset != 15 || len(archive.Events) != 256<<10 {
+		t.Fatal(archive.Offset)
+	}
+	s := &Session{ID: "one", Tool: "Codex", Profile: "work", OneShot: &runOptions{}, WorkDir: home, CanContinue: true, Status: "exited"}
+	a := agent{root: home, recovery: store, tools: []string{"Codex"}, jobs: []*proc{{Session: s, archive: archive, saved: time.Now().UTC(), thread: "01912345-aaaa-4444-bbbb-123456789012"}}}
+	if err := a.persistRecovery(); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(store.path)
+	if err != nil || bytes.Contains(data, []byte("private")) {
+		t.Fatal("unexpected plaintext")
+	}
+	a.jobs = nil
+	if err := a.restore(); err != nil || len(a.jobs) != 1 {
+		t.Fatal(err)
+	}
+	shared, _ := json.Marshal(a.jobs[0].Session)
+	if bytes.Contains(shared, []byte("private")) {
+		t.Fatal("shared a local archive")
+	}
+	args := []string{"-client", "lab", "-server", server}
+	var out bytes.Buffer
+	if err := archiveCommand(args, &out); err != nil || !strings.Contains(out.String(), "one") || strings.Contains(out.String(), "private") {
+		t.Fatal(err)
+	}
+	out.Reset()
+	if err := archiveCommand(append(args, "one"), &out); err != nil || !json.Valid(out.Bytes()) || !strings.Contains(out.String(), "private request") || !strings.Contains(out.String(), "private summary") || !strings.Contains(out.String(), "deny") {
+		t.Fatal("archive export", err)
+	}
+	if err := archiveCommand(append(args, "unknown"), &out); err == nil {
+		t.Fatal("missing ID accepted")
+	}
+	store.extended = false
+	a.jobs = nil
+	if err := a.restore(); err != nil || a.jobs[0].archive != nil {
+		t.Fatal("opt out", err)
+	}
+	if err := archiveCommand(append(args, "one"), &out); err == nil {
+		t.Fatal("transcript retained after opt out")
+	}
+}

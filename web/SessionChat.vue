@@ -75,6 +75,11 @@ const messages = computed(() => {
           text: 'Earlier output is no longer retained on this client.',
         })
       if (turn.prompt) messages.push({ mine: true, text: turn.prompt })
+      if (turn.truncated)
+        messages.push({
+          label: 'Partial history',
+          text: 'The start of this turn is outside the retained output window.',
+        })
       messages.push(...runEvents(turn.raw, props.tool, turn.finished))
       return messages
     })

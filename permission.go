@@ -140,6 +140,15 @@ func (a *agent) askPermission(p *proc, req hookRequest, done <-chan struct{}) st
 	p.Permission = nil
 	p.permissionReply = nil
 	p.LastPermission = &permissionDecision{Tool: req.Tool, Decision: result, At: time.Now().UTC()}
+	if p.archive != nil {
+		p.archive.Decisions = append(p.archive.Decisions, *p.LastPermission)
+		if len(p.archive.Decisions) > 64 {
+			p.archive.Decisions = p.archive.Decisions[1:]
+		}
+		if !p.saved.IsZero() {
+			a.checkpoint()
+		}
+	}
 	a.Unlock()
 	a.notify()
 	return result

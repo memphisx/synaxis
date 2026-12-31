@@ -77,6 +77,21 @@ The client encrypts continuation metadata for up to 12 retained structured turns
 
 For optional encrypted recording, set `SYNAXIS_RESUME_RECORDING=1` alongside the recovery key before starting or installing the client. Each eligible turn retains the most recent 32 KiB of structured CLI output, a parent link and its latest permission decision. Earlier retained turns in a chain are read-only. During generation the worker refreshes the recording as output arrives at most once per ten seconds after the initial checkpoint. The recording may include sensitive model replies, echoed text, file contents and tool results. Restored output is visible to dashboard users with session access. Synaxis does not add the original prompt or record interactive shells. Restarting with the key configured and recording disabled discards recorded content at restore.
 
+### Extended local transcripts
+
+Set `SYNAXIS_RESUME_TRANSCRIPT=1` with the recovery key before starting the client or installing its service. This opts into encrypted recording and adds the original prompt, the last 256 KiB of event data and up to 64 permission decisions per eligible turn. These additional fields stay on the client. The dashboard still receives the normal replay window. The archive records that an image was attached and omits the image input itself. Provider output can contain private text, identifiers or tool results.
+
+With `SYNAXIS_RESUME_KEY_FILE` set in your shell, list the retained turns and inspect one as JSON.
+
+```sh
+synaxis archive
+synaxis archive TURN_ID
+```
+
+For an offline client or multiple local clients, specify `-client NAME -server URL` before the turn ID. The command writes plaintext to standard output. Keep exports private. Disabling extended transcripts drops those fields on the next restore or checkpoint. Keep `SYNAXIS_RESUME_RECORDING=1` if you still want the shorter recording.
+
+### Retention
+
 Set `SYNAXIS_RESUME_LIMIT` to keep the newest 1–12 links and `SYNAXIS_RESUME_MAX_AGE` to a duration from `1m` to `720h` (default `168h`). Set these before starting the client or installing its service. Recovery filters the file during restore and checkpoint writes. Lowering either setting can permanently drop older links from the file. These settings do not end active sessions.
 
 Keep the client name, server address and key stable. A mismatch stops startup to protect the existing file. Stop the client before moving or discarding its recovery file. Unsetting the environment variable disables future saves but leaves that file in place. This option covers only the client continuation file. Control-plane history, the task board and providers have separate storage policies.

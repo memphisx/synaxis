@@ -24,6 +24,7 @@ import Dictation from './Dictation.vue'
 import { profileDefaults } from './profileDefaults.js'
 import { harnessOptions } from './harnessOptions.js'
 import TranscriptDialog from './TranscriptDialog.vue'
+import { mergeReplay } from './replay.js'
 import PromptImage from './PromptImage.vue'
 import PromptFile from './PromptFile.vue'
 import { ref, computed, watch, nextTick, shallowRef } from 'vue'
@@ -218,6 +219,7 @@ const thread = computed(() => {
       id: s.ID,
       prompt: prompts.value.get(JSON.stringify([name.value, s.ID]))?.text,
       raw: s.Output,
+      truncated: s.Offset > 0,
       recovered: s.Recovered && s.CanContinue,
       interrupted: s.Status === 'interrupted',
       finished: s.Status !== 'running',
@@ -1170,12 +1172,7 @@ function receive(data) {
         notices.add('exits', n.Name + ' · ' + s.Tool + ' · ' + s.Status)
       s.samples = recordUsage(prior?.samples, s, n)
       const chunk = atob(s.Output || '')
-      const previous =
-        prior && prior.Offset + prior.Output.length === s.Offset
-          ? prior.Output
-          : ''
-      s.Output = (previous + chunk).slice(-32768)
-      s.Offset += chunk.length - s.Output.length
+      Object.assign(s, mergeReplay(prior, s, chunk))
     }
   }
   notices.flush(Notify.create, backgroundAlert, navigate)
@@ -1222,6 +1219,9 @@ watch(accessIssue, (issue) => {
       // dashboard immediately even while the notice is on screen.
       key.value = ''
       nodes.value = null
+      conversations.value.clear()
+      prompts.value.clear()
+      picture.value = ''
       error.value = ''
     }
   } else if (key.value) {
@@ -1286,6 +1286,9 @@ function connect() {
       connected.value = false
       connecting = false
       nodes.value = null
+      conversations.value.clear()
+      prompts.value.clear()
+      picture.value = ''
       error.value =
         code === 4001
           ? 'Access denied. Sign in again.'

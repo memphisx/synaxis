@@ -73,6 +73,9 @@ func (s clientService) render() (string, error) {
 	if os.Getenv("SYNAXIS_HOST_HISTORY") == "1" {
 		env = append(env, [2]string{"SYNAXIS_HOST_HISTORY", "1"})
 	}
+	if err := validateTranscript(os.Getenv("SYNAXIS_RESUME_KEY_FILE")); err != nil {
+		return "", err
+	}
 	if key := os.Getenv("SYNAXIS_RESUME_KEY_FILE"); key != "" {
 		if !filepath.IsAbs(key) || strings.ContainsAny(key, "\r\n") {
 			return "", fmt.Errorf("invalid recovery key path")
@@ -81,7 +84,7 @@ func (s clientService) render() (string, error) {
 			return "", err
 		}
 		env = append(env, [2]string{"SYNAXIS_RESUME_KEY_FILE", key})
-		for _, name := range []string{"SYNAXIS_RESUME_LIMIT", "SYNAXIS_RESUME_MAX_AGE", "SYNAXIS_RESUME_RECORDING"} {
+		for _, name := range []string{"SYNAXIS_RESUME_LIMIT", "SYNAXIS_RESUME_MAX_AGE", "SYNAXIS_RESUME_RECORDING", "SYNAXIS_RESUME_TRANSCRIPT"} {
 			if value := os.Getenv(name); value != "" {
 				env = append(env, [2]string{name, value})
 			}

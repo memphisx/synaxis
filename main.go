@@ -15,7 +15,13 @@ import (
 func main() {
 	if len(os.Args) > 1 && os.Args[1] == "help" {
 		fmt.Print(localUsage)
-		fmt.Println("       synaxis scan -h\n       synaxis -help          Server, client and service options")
+		fmt.Println("       synaxis archive -h\n       synaxis scan -h\n       synaxis -help          Server, client and service options")
+		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "archive" {
+		if err := archiveCommand(os.Args[2:], os.Stdout); err != nil {
+			log.Fatal(err)
+		}
 		return
 	}
 	if len(os.Args) > 1 && os.Args[1] == "scan" {

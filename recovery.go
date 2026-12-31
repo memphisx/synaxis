@@ -20,6 +20,7 @@ import (
 
 // Explicit allowlist. Never include a Command, raw Session, or process environment.
 type checkpoint struct {
+	Transcript                         *turnArchive        `json:",omitempty"`
 	Interrupted                        bool                `json:",omitempty"`
 	ReadOnly                           bool                `json:",omitempty"`
 	Parent                             string              `json:",omitempty"`
@@ -65,13 +66,31 @@ func (policy recoveryPolicy) retain(rows []checkpoint) []checkpoint {
 
 type recoveryStore struct {
 	recoveryPolicy
-	path   string
-	scope  []byte
-	cipher cipher.AEAD
-	record bool
+	path     string
+	scope    []byte
+	cipher   cipher.AEAD
+	record   bool
+	extended bool
+}
+
+func validateTranscript(keyPath string) error {
+	switch os.Getenv("SYNAXIS_RESUME_TRANSCRIPT") {
+	case "", "0":
+		return nil
+	case "1":
+		if keyPath == "" {
+			return errors.New("SYNAXIS_RESUME_TRANSCRIPT requires SYNAXIS_RESUME_KEY_FILE")
+		}
+		return nil
+	default:
+		return errors.New("use SYNAXIS_RESUME_TRANSCRIPT=0 or 1")
+	}
 }
 
 func openRecovery(dir, keyPath, client, server string) (*recoveryStore, error) {
+	if err := validateTranscript(keyPath); err != nil {
+		return nil, err
+	}
 	if keyPath == "" {
 		return nil, nil
 	}
@@ -105,7 +124,8 @@ func openRecovery(dir, keyPath, client, server string) (*recoveryStore, error) {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return nil, err
 	}
-	return &recoveryStore{policy, filepath.Join(dir, "resume-"+client+".json"), []byte("synaxis/resume/1\x00" + client + "\x00" + strings.TrimRight(server, "/")), aead, os.Getenv("SYNAXIS_RESUME_RECORDING") == "1"}, nil
+	extended := os.Getenv("SYNAXIS_RESUME_TRANSCRIPT") == "1"
+	return &recoveryStore{policy, filepath.Join(dir, "resume-"+client+".json"), []byte("synaxis/resume/1\x00" + client + "\x00" + strings.TrimRight(server, "/")), aead, extended || os.Getenv("SYNAXIS_RESUME_RECORDING") == "1", extended}, nil
 }
 
 func (a *agent) restore() error {
@@ -113,26 +133,11 @@ func (a *agent) restore() error {
 	if store == nil {
 		return nil
 	}
-	raw, err := os.ReadFile(store.path)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
+	rows, err := store.read()
+	if err != nil || rows == nil {
 		return err
 	}
-	var blob []byte
-	if json.Unmarshal(raw, &blob) != nil {
-		return errors.New("invalid recovery envelope")
-	}
-	plain, err := store.cipher.Open(nil, nil, blob, store.scope)
-	if err != nil {
-		return fmt.Errorf("cannot open recovery data for this client and server: %w", err)
-	}
-	var rows []checkpoint
-	if json.Unmarshal(plain, &rows) != nil || len(rows) > 12 {
-		return errors.New("invalid recovery records")
-	}
-	for _, r := range store.retain(rows) {
+	for _, r := range rows {
 		if r.TimeoutMinutes < 0 || r.TimeoutMinutes > maxRunMinutes || !valid.MatchString(r.ID) || !valid.MatchString(r.Profile) || !slices.Contains(a.tools, r.Tool) || !r.Options.valid(r.Tool) || !validThread(r.Tool, r.Thread) || !r.Limits.validFor(a.mode) || (r.Tool == "Hermes" && !a.hermes.resume) {
 			continue
 		}
@@ -154,7 +159,10 @@ func (a *agent) restore() error {
 		if store.record && len(r.Output) <= 32768 && r.Offset >= 0 && r.Offset <= 1<<60 {
 			session.Output, session.Offset, session.Parent, session.LastPermission = r.Output, r.Offset, r.Parent, r.Decision
 		}
-		a.jobs = append(a.jobs, &proc{thread: r.Thread, saved: r.Saved, Session: session})
+		if !store.extended {
+			r.Transcript = nil
+		}
+		a.jobs = append(a.jobs, &proc{archive: r.Transcript, thread: r.Thread, saved: r.Saved, Session: session})
 	}
 	return a.persistRecovery()
 }
@@ -180,6 +188,9 @@ func (a *agent) persistRecovery() error {
 			}
 		}
 		r := checkpoint{TimeoutMinutes: p.TimeoutMinutes, ID: p.ID, Tool: p.Tool, Profile: p.Profile, WorkDir: dir, Thread: p.thread, Options: *p.OneShot, Limits: p.Limits, Usage: p.Usage, Saved: p.saved, Interrupted: inFlight || p.Status == "interrupted", ReadOnly: !inFlight && !p.CanContinue}
+		if store.extended && store.record {
+			r.Transcript = p.archive
+		}
 		if store.record {
 			r.Output, r.Offset, r.Parent, r.Decision = p.Output, p.Offset, p.Parent, p.LastPermission
 		}
@@ -197,4 +208,27 @@ func (a *agent) checkpoint() {
 	if err != nil {
 		log.Printf("saving conversation recovery: %v", err)
 	}
+}
+
+func (store *recoveryStore) read() ([]checkpoint, error) {
+	raw, err := os.ReadFile(store.path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var blob []byte
+	if json.Unmarshal(raw, &blob) != nil {
+		return nil, errors.New("invalid recovery envelope")
+	}
+	plain, err := store.cipher.Open(nil, nil, blob, store.scope)
+	if err != nil {
+		return nil, fmt.Errorf("cannot open recovery data for this client and server: %w", err)
+	}
+	var rows []checkpoint
+	if json.Unmarshal(plain, &rows) != nil || len(rows) > 12 {
+		return nil, errors.New("invalid recovery records")
+	}
+	return store.retain(rows), nil
 }

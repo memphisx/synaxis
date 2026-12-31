@@ -86,7 +86,8 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 ### Durable conversations
 - [x] Opt-in encrypted chat snapshots in browser storage with manual redaction, expiry, export, deletion and line search.
 - [x] Optional encrypted structured output, provider ID, parent and last decision recovery on managed clients.
-- [ ] Longer structured archives with prompt and decision history, plus optional interactive terminal recording.
+- [x] Extended encrypted local transcripts with prompt and decision history, selectable export and larger live structured replay windows.
+- [ ] Optional interactive terminal recording.
 - [x] Shared titles, tags, pins and archiving in session history.
 - [x] Optional encrypted client recovery for completed structured turns across restarts.
 - [x] Cross-client session groups with filtering and scoped usage totals.

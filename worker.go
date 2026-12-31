@@ -24,6 +24,7 @@ import (
 )
 
 type proc struct {
+	archive                   *turnArchive
 	timer                     *time.Timer
 	permissionReply           chan string
 	saved                     time.Time
@@ -360,6 +361,9 @@ func (a *agent) applyLocked(c Command) {
 		p.Output = []byte(err.Error())
 		return
 	}
+	if a.recovery != nil && a.recovery.extended && c.TaskID == "" && c.OneShot != nil {
+		p.archive = &turnArchive{Prompt: c.Input, ImageAttached: c.Image != ""}
+	}
 	p.group = group
 	p.Grouped = group != nil
 	p.Columns = 100
@@ -402,6 +406,9 @@ func (a *agent) applyLocked(c Command) {
 			}
 			a.Lock()
 			p.ProviderIssue = usage.issue
+			if p.archive != nil {
+				p.archive.write(buf[:n])
+			}
 			p.Output = append(p.Output, buf[:n]...)
 			a.notify()
 			if extra := len(p.Output) - 32768; extra > 0 {
