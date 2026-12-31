@@ -303,6 +303,9 @@ func (w *supervision) attention(p *peer, rows []record) string {
 	if o := p.observations[w.Session]; w.OnQuiet && o != nil && !p.HistoryError {
 		for _, r := range rows {
 			if r.ID == w.Session && r.Activity != nil && o.needsAttention(r.Activity.IdleSeconds) {
+				if inputHint(p.Sessions, w.Session) {
+					return "quiet with a possible interactive confirmation prompt awaiting operator review"
+				}
 				return fmt.Sprintf("running with no terminal output for at least %d seconds", r.Activity.IdleSeconds)
 			}
 		}

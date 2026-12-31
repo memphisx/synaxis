@@ -35,6 +35,9 @@ test('quiet alerts are specific to an online session and quiet interval', () => 
   }
   const [first] = inboxItems([], { lab }, true)
   assert.equal(first.kind, 'Quiet')
+  assert.equal(first.possibleInput, false)
+  lab.Activity.s.PossibleInput = true
+  assert.equal(inboxItems([], { lab }, true)[0].possibleInput, true)
   assert.deepEqual(inboxItems([], { lab }, false), [])
   lab.Activity.s.QuietSince = '2026-01-02'
   assert.notEqual(first.key, inboxItems([], { lab }, true)[0].key)

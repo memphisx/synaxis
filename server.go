@@ -576,7 +576,9 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 				}
 				if r.Activity != nil {
 					if o := p.observations[r.ID]; o != nil && r.Status == "running" {
-						n.Activity[r.ID] = o.view(r.Activity)
+						v := o.view(r.Activity)
+						v.PossibleInput = v.Attention && inputHint(n.Sessions, r.ID)
+						n.Activity[r.ID] = v
 					}
 				}
 				if r.Alert != "" {

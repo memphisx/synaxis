@@ -113,3 +113,33 @@ func TestQuietCPUThreshold(t *testing.T) {
 		}
 	}
 }
+
+func TestQuietInputHint(t *testing.T) {
+	s := &Session{ID: "one", Tool: "Codex", Status: "running"}
+	sessions := []*Session{s}
+	for text, want := range map[string]bool{
+		"Approve? [Y/n]\x1b[0m ": true, "Press enter to continue…": false, "Press Enter to continue": true, "Proceed?\nReading files": false, "Writing files": false, "Continue?": true, "secret [yes/no]: ": true, "yes": false,
+	} {
+		s.Output = []byte(text)
+		if inputHint(sessions, s.ID) != want {
+			t.Errorf("unexpected hint for %q", text)
+		}
+	}
+	s.Output = []byte("private [y/n]")
+	w := supervision{OnQuiet: true, Session: "one"}
+	now := time.Now()
+	o := &observation{last: now, quietSince: now.Add(-12 * time.Second)}
+	p := &peer{Node: Node{Sessions: sessions}, observations: map[string]*observation{"one": o}}
+	rows := []record{{ID: "one", Activity: &activity{activitySettings: activitySettings{IdleSeconds: 10}}}}
+	if got := w.attention(p, rows); !strings.Contains(got, "confirmation") || strings.Contains(got, "private") {
+		t.Fatal(got)
+	}
+	o.acknowledged = true
+	if w.attention(p, rows) != "" {
+		t.Fatal("acknowledged alert resurfaced")
+	}
+	s.OneShot = &runOptions{}
+	if inputHint(sessions, s.ID) {
+		t.Fatal("structured chat mistaken for prompt")
+	}
+}

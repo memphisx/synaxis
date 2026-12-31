@@ -32,6 +32,7 @@ export function inboxItems(tasks, nodes, connected) {
         if (session.Status !== 'running' || !state?.Attention) continue
         items.push({
           kind: 'Quiet',
+          possibleInput: !!state.PossibleInput,
           updated: state.QuietSince,
           client: node.Name,
           session,

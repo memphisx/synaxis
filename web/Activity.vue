@@ -120,6 +120,9 @@ async function update(action) {
       </p>
     </div>
     <div v-if="online && state?.Attention" role="status">
+      <strong v-if="state.PossibleInput"
+        >Check Terminal for a confirmation prompt.</strong
+      >
       {{
         state.BusyCPU
           ? 'No output or CPU activity above threshold since'

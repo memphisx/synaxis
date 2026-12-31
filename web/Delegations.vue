@@ -1289,6 +1289,9 @@ const hasDecisions = computed(() =>
                 {{ item.session.Profile }}</b
               >
               <p>
+                <strong v-if="item.possibleInput"
+                  >Check Terminal for a confirmation prompt.</strong
+                >
                 No output since {{ new Date(item.updated).toLocaleString() }}.
               </p>
               <q-btn

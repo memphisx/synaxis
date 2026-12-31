@@ -1159,7 +1159,12 @@ function receive(data) {
       if (n.Activity?.[s.ID]?.Attention && !old?.Activity?.[s.ID]?.Attention)
         notices.add(
           'quiet',
-          n.Name + ' · ' + s.Tool + ' has been quiet. Check the session.',
+          n.Name +
+            ' · ' +
+            s.Tool +
+            (n.Activity[s.ID].PossibleInput
+              ? ' may be waiting for input. Check Terminal.'
+              : ' has been quiet. Check the session.'),
         )
       if (s.Status !== 'running' && prior?.Status === 'running')
         notices.add('exits', n.Name + ' · ' + s.Tool + ' · ' + s.Status)

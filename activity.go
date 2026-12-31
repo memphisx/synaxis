@@ -2,7 +2,9 @@ package main
 
 import (
 	"errors"
+	"regexp"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -36,6 +38,7 @@ type observation struct {
 }
 
 type activityView struct {
+	PossibleInput bool `json:",omitempty"`
 	activitySettings
 	Latest     *activitySummary
 	Attention  bool
@@ -165,4 +168,22 @@ func (h *history) sampleActivity(p *peer, now time.Time) error {
 	}
 	h.rows[p.Name] = rows
 	return nil
+}
+
+// Only classify the last visible line after the configured quiet interval.
+// A hint is never permission to type or to change the lifecycle of a process.
+var terminalStyle = regexp.MustCompile("\\x1b\\[[0-?]*[ -/]*[@-~]")
+var promptEnding = regexp.MustCompile(`(?i)(?:\[(?:y/n|yes/no)\]|\((?:y/n|yes/no)\)|\bpress (?:enter|return) to (?:continue|confirm|proceed)|\b(?:allow|continue|proceed)\?)[.:? ]*$`)
+
+func inputHint(sessions []*Session, id string) bool {
+	for _, s := range sessions {
+		if s.ID != id || s.Status != "running" || s.Tool == "Shell" || s.OneShot != nil || s.Permission != nil {
+			continue
+		}
+		tail := s.Output[max(0, len(s.Output)-1024):]
+		line := strings.TrimSpace(string(terminalStyle.ReplaceAll(tail, nil)))
+		line = line[strings.LastIndexAny(line, "\r\n")+1:]
+		return promptEnding.MatchString(line)
+	}
+	return false
 }

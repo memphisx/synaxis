@@ -230,7 +230,9 @@ function spark(samples, key) {
                   session.Permission
                     ? 'Needs input'
                     : quiet
-                      ? 'Quiet'
+                      ? nodes[client]?.Activity?.[session.ID]?.PossibleInput
+                        ? 'Check input'
+                        : 'Quiet'
                       : 'Running'
                 }}</em
               >
