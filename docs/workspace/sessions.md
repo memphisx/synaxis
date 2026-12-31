@@ -37,3 +37,9 @@ In Chat, Enter sends and Shift+Enter inserts a newline. Multiline sends require 
 ## Continue working
 
 [Resume an existing conversation](resume.md) · [Use structured chat](structured.md) · [Set resource limits](../operations/resources.md)
+
+## Record terminal output
+
+In the browser, open an interactive session in **Terminal** and choose **Record output → Start recording**. Only owners see this action. Choose **Stop recording → Save recording** to download an [asciicast v2](https://docs.asciinema.org/manual/asciicast/v2/) file for playback. **Discard** clears the tab’s copy.
+
+Recording starts with the next output. It includes terminal size changes and anything the process echoes, which can include sensitive text. Synaxis does not record keystrokes separately or upload the recording. An output gap, the end of the session, 4 MiB or 50,000 lines stops capture. Save before changing sessions, switching views or leaving the page.

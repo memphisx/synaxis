@@ -357,6 +357,10 @@ try {
     (await page.locator('.session-work').boundingBox()).width >
       (await page.locator('.session-panel .details').boundingBox()).width,
   )
+  await click('Record output')
+  await click('Start recording')
+  await page.getByText('● Stop recording').click()
+  await click('Discard')
   await click('Split view')
   await page.getByLabel('Monitor session').click()
   await page.getByRole('option').first().click()
@@ -815,13 +819,11 @@ try {
   const attachments = page.locator('.project-files')
   await attachments.locator('summary').click()
   const content = Buffer.from([0, 127, 255, 42])
-  await attachments
-    .locator('input')
-    .setInputFiles({
-      name: 'fixture.bin',
-      mimeType: 'application/octet-stream',
-      buffer: content,
-    })
+  await attachments.locator('input').setInputFiles({
+    name: 'fixture.bin',
+    mimeType: 'application/octet-stream',
+    buffer: content,
+  })
   await click('Upload file')
   const binary = page.waitForEvent('download')
   await attachments.getByText('Download', { exact: true }).click()

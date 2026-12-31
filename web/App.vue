@@ -1,4 +1,5 @@
 <script setup>
+import TerminalRecording from './TerminalRecording.vue'
 import AccessNotice from './AccessNotice.vue'
 import { accessIssue, checkAccess, apiFetch } from './access.js'
 import EmptyState from './EmptyState.vue'
@@ -799,6 +800,8 @@ async function signOut() {
 }
 const runtime = shallowRef(null)
 const terminalError = ref(false)
+const recorder = ref(null)
+const embeddedAndroid = /Android.*; wv\)/.test(navigator.userAgent)
 let loadingTerminal = false
 async function loadTerminal() {
   if (loadingTerminal || runtime.value) return
@@ -1371,12 +1374,15 @@ watch(
       if (s.Columns >= 24 && s.Columns <= 240 && terminal.cols !== s.Columns)
         terminal.resize(s.Columns, 30)
       if (offset < s.Offset) {
+        recorder.value?.gap()
         terminal.reset()
         offset = s.Offset
       }
       if (offset < s.Offset + s.Output.length) {
         const fresh = s.Output.slice(offset - s.Offset)
-        terminal.write(Uint8Array.from(fresh, (c) => c.charCodeAt(0)))
+        const bytes = Uint8Array.from(fresh, (c) => c.charCodeAt(0))
+        recorder.value?.write(bytes, terminal.cols, terminal.rows)
+        terminal.write(bytes)
       }
       offset = s.Offset + s.Output.length
     }
@@ -2284,7 +2290,23 @@ watch(
               <template v-else>Loading terminal…</template>
             </div>
             <div v-if="job && !chat" class="terminal-meta" :title="job.WorkDir">
-              {{ job.WorkDir || name }} · {{ job.Tool }} · {{ job.Profile }}
+              <span
+                >{{ job.WorkDir || name }} · {{ job.Tool }} ·
+                {{ job.Profile }}</span
+              >
+              <TerminalRecording
+                v-if="
+                  inSessions &&
+                  runtime &&
+                  accessRole === 'owner' &&
+                  !job.OneShot &&
+                  !embeddedAndroid
+                "
+                ref="recorder"
+                :key="JSON.stringify([name, job.ID])"
+                :columns="job.Columns"
+                :running="job.Status === 'running'"
+              />
             </div>
             <div class="console" ref="screen" v-show="job && !chat"></div>
             <div
