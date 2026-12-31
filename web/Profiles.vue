@@ -57,9 +57,18 @@ const archives = computed(
 const archived = computed(() => archives.value.includes(profile.value))
 const check = computed(() => {
   const state = node.value?.Check
-  return state?.Tool === tool.value && state?.Profile === profile.value
-    ? state
-    : null
+  const latest = node.value?.SignIns?.find(
+    (s) => s.Tool === tool.value && s.Profile === profile.value,
+  )
+  if (state?.Tool !== tool.value || state?.Profile !== profile.value)
+    return latest
+  if (
+    !latest ||
+    state.State === 'checking' ||
+    Date.parse(state.At) >= Date.parse(latest.At)
+  )
+    return state
+  return latest
 })
 const waiting = ref(false)
 async function checkStatus() {
@@ -259,7 +268,9 @@ watch(tool, () => {
             v-if="
               known &&
               node.CanCheckProfile &&
-              (tool !== 'Hermes' || node.CanHermesUsage)
+              (tool !== 'Hermes' ||
+                node.CanHermesUsage ||
+                defaults?.StatusProvider)
             "
             class="check"
           >
@@ -267,7 +278,11 @@ watch(tool, () => {
               flat
               color="primary"
               no-caps
-              :label="tool === 'Hermes' ? 'Check usage' : 'Check sign-in'"
+              :label="
+                tool === 'Hermes' && !defaults?.StatusProvider
+                  ? 'Check usage'
+                  : 'Check sign-in'
+              "
               :loading="waiting || check?.State === 'checking'"
               :disable="
                 !connected || !node.Online || node.Check?.State === 'checking'
@@ -279,15 +294,21 @@ watch(tool, () => {
                 {
                   checking: 'Checking…',
                   confirmed: 'CLI confirmed sign-in',
-                  unconfirmed: 'Sign-in unconfirmed',
+                  expiring: 'Check provider sign-in before starting more work',
+                  unconfirmed:
+                    'Sign-in unconfirmed. Sign in again or check your provider configuration.',
                   usage: 'Provider usage received',
                   unavailable:
                     tool === 'Hermes'
                       ? 'Usage unavailable. Check the selected provider and sign-in.'
-                      : 'Check unavailable',
+                      : 'Check unavailable. Verify the CLI is installed on this client.',
                 }[check.State]
               }}
-              · {{ new Date(check.At).toLocaleString() }}</span
+              · {{ new Date(check.At).toLocaleString() }}
+              <span v-if="check.Expires">
+                · Reported expiry
+                {{ new Date(check.Expires).toLocaleString() }}</span
+              ></span
             >
           </div>
           <div

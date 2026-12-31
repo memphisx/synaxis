@@ -28,6 +28,39 @@ export function inboxItems(tasks, nodes, connected) {
   if (connected)
     for (const node of Object.values(nodes)) {
       if (!node.Online) continue
+      for (const profile of node.SignIns || []) {
+        if (!['unconfirmed', 'unavailable', 'expiring'].includes(profile.State))
+          continue
+        if (
+          node.Sessions?.some(
+            (s) =>
+              s.Tool === profile.Tool &&
+              s.Profile === profile.Profile &&
+              s.ProviderIssue === 'auth' &&
+              s.ProviderIssueAt,
+          )
+        )
+          continue
+        items.push({
+          kind: 'Sign-in',
+          client: node.Name,
+          profile,
+          updated: profile.Since,
+          issue:
+            profile.State === 'expiring'
+              ? 'Hermes reported a login expiry within the hour or in the past. Check your provider.'
+              : profile.State === 'unconfirmed'
+                ? 'The CLI could not confirm sign-in. Check the profile before starting work.'
+                : 'The client could not run the sign-in check. Check the CLI installation.',
+          key: JSON.stringify([
+            node.Name,
+            profile.Tool,
+            profile.Profile,
+            profile.State,
+            profile.Since,
+          ]),
+        })
+      }
       for (const session of node.Sessions || []) {
         const issue = providerIssue(session.ProviderIssue)
         if (issue && session.ProviderIssueAt) {

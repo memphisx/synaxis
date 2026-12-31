@@ -103,7 +103,7 @@ func (a *agent) checkProfile(c Command) {
 	if a.loggingIn() {
 		return
 	}
-	if (c.Tool != "Codex" && c.Tool != "Claude Code" && !(c.Tool == "Hermes" && a.hermes.usage)) || !valid.MatchString(c.Profile) || !slices.Contains(a.tools, c.Tool) || a.check != nil && a.check.State == "checking" {
+	if (c.Tool != "Codex" && c.Tool != "Claude Code" && c.Tool != "Hermes") || !valid.MatchString(c.Profile) || !slices.Contains(a.tools, c.Tool) || a.check != nil && a.check.State == "checking" {
 		return
 	}
 	a.check = &profileCheck{Tool: c.Tool, Profile: c.Profile, State: "checking", At: time.Now().UTC()}
@@ -112,10 +112,21 @@ func (a *agent) checkProfile(c Command) {
 		defer cancel()
 		state := "unavailable"
 		var windows []quotaWindow
+		var expires time.Time
 		if c.Tool == "Hermes" {
 			if env, err := a.launchEnv(c.Tool, c.Profile); err == nil {
-				windows = hermesQuotas(ctx, env)
-				if len(windows) > 0 {
+				dir := filepath.Join(a.root, c.Tool, c.Profile)
+				provider := ""
+				if !linkName(a.root, c.Tool, c.Profile) {
+					provider = loadProfileDefaults(dir, c.Tool).StatusProvider
+				}
+				if provider != "" {
+					state, expires = hermesSignIn(ctx, dir, provider)
+				}
+				if a.hermes.usage {
+					windows = hermesQuotas(ctx, env)
+				}
+				if provider == "" && len(windows) > 0 {
 					state = "usage"
 				}
 			}
@@ -133,7 +144,7 @@ func (a *agent) checkProfile(c Command) {
 		} else {
 			state = probeProfile(ctx, a.root, c.Tool, c.Profile)
 		}
-		result := &profileCheck{Quotas: windows, Tool: c.Tool, Profile: c.Profile, State: state, At: time.Now().UTC()}
+		result := &profileCheck{Expires: expires, Quotas: windows, Tool: c.Tool, Profile: c.Profile, State: state, At: time.Now().UTC()}
 		if state == "confirmed" && c.Tool == "Codex" {
 			if env, err := a.launchEnv(c.Tool, c.Profile); err == nil {
 				codexAccount(ctx, env, result)
@@ -151,6 +162,10 @@ func (a *agent) checkProfile(c Command) {
 					job.ProviderIssueAt = nil
 				}
 			}
+		}
+		k := watchedProfile{c.Tool, c.Profile}
+		if _, ok := a.watched[k]; ok {
+			a.setWatched(k, state, result.At, expires)
 		}
 		a.check = result
 		a.Unlock()

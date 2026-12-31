@@ -117,3 +117,49 @@ func parseHermesQuotas(data []byte) []quotaWindow {
 	}
 	return rows
 }
+
+// Hermes returns exit code zero for logged-out providers too. Never forward
+// free-form diagnostic lines, account details or provider URLs.
+func hermesSignIn(ctx context.Context, dir, provider string) (string, time.Time) {
+	if !providerID.MatchString(provider) {
+		return "unavailable", time.Time{}
+	}
+	cmd := exec.CommandContext(ctx, binaries["Hermes"], "auth", "status", provider)
+	cmd.Dir, cmd.Env, cmd.WaitDelay = dir, profileEnv(dir), time.Second
+	out, err := cmd.StdoutPipe()
+	if err != nil || cmd.Start() != nil {
+		return "unavailable", time.Time{}
+	}
+	raw, err := io.ReadAll(io.LimitReader(out, 16385))
+	out.Close()
+	if cmd.Wait() != nil || err != nil || len(raw) > 16384 {
+		return "unavailable", time.Time{}
+	}
+	return parseHermesSignIn(provider, string(raw), time.Now())
+}
+func parseHermesSignIn(provider, raw string, now time.Time) (string, time.Time) {
+	confirmed := false
+	var expiry time.Time
+	for _, line := range strings.Split(raw, "\n") {
+		line = strings.TrimSpace(line)
+		if line == provider+": logged out" || strings.HasPrefix(line, provider+": logged out (") {
+			return "unconfirmed", time.Time{}
+		}
+		if line == provider+": logged in" {
+			confirmed = true
+			continue
+		}
+		if value, ok := strings.CutPrefix(line, "expires_at: "); ok && confirmed {
+			if t, err := time.Parse(time.RFC3339, value); err == nil && t.Year() > 2000 && t.Year() < 2100 {
+				expiry = t.UTC()
+			}
+		}
+	}
+	if !confirmed {
+		return "unavailable", time.Time{}
+	}
+	if !expiry.IsZero() && expiry.Before(now.Add(time.Hour)) {
+		return "expiring", expiry
+	}
+	return "confirmed", expiry
+}

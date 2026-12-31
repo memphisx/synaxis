@@ -24,6 +24,12 @@ On macOS, [Claude Code manages its own credential storage](https://code.claude.c
 
 When the installed CLI offers `hermes usage --json`, select **Check usage** on an existing Hermes profile. Supported providers return percentage windows and optional reset times. The client discards plan details and raw provider output. A missing report can mean that the selected provider has no usage endpoint. It does not establish whether you are signed in.
 
+## Sign-in monitoring
+
+In **Profiles → Profile defaults**, turn on **Check sign-in every 15 minutes**. The connected client checks one managed profile at a time and posts an Inbox item if the CLI cannot confirm sign-in. Select **Check profile** to review it. Repeated failures keep their original notification until the status changes. Turn off the checkbox to stop monitoring.
+
+For Hermes, set **Provider to check** to your provider ID first. The check runs `hermes auth status <provider>` and uses its explicit login state. When an expiry timestamp is available, Inbox flags a reported expiry within the hour or in the past. Providers may refresh credentials automatically. Codex and Claude checks use their CLI status commands and do not predict expiry. Linked profiles remain manual.
+
 ## Link existing accounts
 
 Use **Profiles → Link an existing profile**. Choose a client and harness, give the link an alias and enter the provider directory or choose **Use system default**. Run the generated command locally as the user running that client. The exact client name and server URL select which registration may use the link. For example, with a client called `desk` on the default loopback server, run these commands for a custom Claude directory and the default Codex directory.

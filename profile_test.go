@@ -218,3 +218,47 @@ func TestProfileConfirmationRetiresOnlyMatchingSignInAlerts(t *testing.T) {
 		t.Fatal("incorrect confirmation scope", a.check)
 	}
 }
+
+func TestManagedSignInMonitor(t *testing.T) {
+	bin := t.TempDir()
+	t.Setenv("PATH", bin)
+	if err := os.WriteFile(filepath.Join(bin, "codex"), []byte("#!/bin/sh\nexit 1\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	a := agent{root: t.TempDir(), dirty: make(chan struct{}, 1), tools: []string{"Codex"}}
+	if _, err := ensureProfile(a.root, "Codex", "test"); err != nil {
+		t.Fatal(err)
+	}
+	c := Command{ID: "edit", Tool: "Codex", Profile: "test", Operation: "defaults", Defaults: &profileDefaults{WatchSignIn: true}}
+	if msg := a.editProfile(c); msg != "" {
+		t.Fatal(msg)
+	}
+	m := a.machineInfo()
+	a.Lock()
+	a.refreshSignIns(m, time.Now())
+	a.Unlock()
+	select {
+	case <-a.dirty:
+	case <-time.After(3 * time.Second):
+		t.Fatal("no status")
+	}
+	a.Lock()
+	defer a.Unlock()
+	results := a.signIns(m)
+	if len(results) != 1 || results[0].State != "unconfirmed" {
+		t.Fatal(results)
+	}
+	a.refreshSignIns(m, time.Now().Add(time.Minute))
+	if a.check != nil {
+		t.Fatal("too soon")
+	}
+	a.setWatched(watchedProfile{"Codex", "test"}, "unconfirmed", time.Now().Add(time.Minute), time.Time{})
+	if a.signIns(m)[0].Since != results[0].Since {
+		t.Fatal("repeat notification")
+	}
+	delete(m.Defaults["Codex"], "test")
+	a.refreshSignIns(m, time.Now())
+	if len(a.watched) != 0 {
+		t.Fatal("monitor remained enabled")
+	}
+}

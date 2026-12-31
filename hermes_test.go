@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestHermesContinuation(t *testing.T) {
@@ -90,5 +91,24 @@ func TestHermesGatewayContinuation(t *testing.T) {
 	}
 	if validThread("Codex", id) || validThread("Claude Code", id) {
 		t.Fatal("gateway ID accepted by another harness")
+	}
+}
+
+func TestHermesSignIn(t *testing.T) {
+	now := time.Now().UTC()
+	for raw, want := range map[string]string{
+		"nous: logged out":                      "unconfirmed",
+		"nous: logged out (detail)":             "unconfirmed",
+		"other: logged in":                      "unavailable",
+		"nous: logged in\n  client_id: private": "confirmed",
+		"nous: logged in\n  expires_at: " + now.Add(30*time.Minute).Format(time.RFC3339): "expiring",
+		"unknown": "unavailable",
+	} {
+		if got, _ := parseHermesSignIn("nous", raw, now); got != want {
+			t.Fatal(got, want)
+		}
+	}
+	if (profileDefaults{StatusProvider: "--help", WatchSignIn: true}).valid("Hermes") || (profileDefaults{WatchSignIn: true}).valid("Hermes") {
+		t.Fatal("invalid status provider")
 	}
 }

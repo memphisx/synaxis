@@ -159,7 +159,7 @@ func (a *agent) runLogin(l *profileLogin, c Command) {
 		}
 	}
 	a.login = &profileLogin{frame: loginFrame{ID: c.ID, State: state}}
-	if state == "complete" && c.Tool != "Hermes" {
+	if state == "complete" {
 		a.checkProfile(c)
 	}
 	a.notify()

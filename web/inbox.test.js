@@ -79,3 +79,33 @@ test('provider alerts link to the failed profile with stable read state and no r
   session.ProviderIssue = 'unknown'
   assert.deepEqual(inboxItems([], nodes, true), [])
 })
+
+test('one sign-in warning per profile, cleared after confirmation', () => {
+  const node = {
+    Name: 'desk',
+    Online: true,
+    SignIns: [
+      {
+        Tool: 'Codex',
+        Profile: 'local',
+        Since: '2026-12-04T12:00:00Z',
+        State: 'unconfirmed',
+      },
+    ],
+  }
+  const items = () => inboxItems([], { desk: node }, true)
+  assert.equal(items()[0].profile.Profile, 'local')
+  node.Sessions = [
+    {
+      ID: 'one',
+      Tool: 'Codex',
+      Profile: 'local',
+      ProviderIssue: 'auth',
+      ProviderIssueAt: '2026-12-04T12:10:00Z',
+    },
+  ]
+  assert.equal(items().length, 1)
+  node.Sessions = []
+  node.SignIns[0].State = 'confirmed'
+  assert.equal(items().length, 0)
+})

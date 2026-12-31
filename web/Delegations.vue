@@ -276,8 +276,8 @@ const visible = computed(() =>
     return [
       i.kind,
       i.client,
-      i.session?.Tool,
-      i.session?.Profile,
+      (i.session || i.profile)?.Tool,
+      (i.session || i.profile)?.Profile,
       t?.To,
       t?.From,
       t?.Description,
@@ -720,7 +720,11 @@ watch([() => props.page, decided], () => {
 function subject(i) {
   return (
     i.task?.Description ||
-    [i.client, i.session?.Tool, i.session?.Profile].join(' · ')
+    [
+      i.client,
+      (i.session || i.profile)?.Tool,
+      (i.session || i.profile)?.Profile,
+    ].join(' · ')
   )
 }
 function saveArtifact(note) {
@@ -1416,7 +1420,25 @@ const hasDecisions = computed(() =>
                 @click="mark([item.key], !read.has(item.key))"
               />
             </div>
-            <template v-if="item.session">
+            <template v-if="item.profile">
+              <b>{{ subject(item) }}</b>
+              <p>{{ item.issue }}</p>
+              <q-btn
+                v-if="role === 'owner'"
+                no-caps
+                color="primary"
+                label="Check profile"
+                @click="
+                  emit(
+                    'profile-issue',
+                    item.client,
+                    item.profile.Tool,
+                    item.profile.Profile,
+                  )
+                "
+              />
+            </template>
+            <template v-else-if="item.session">
               <b
                 >{{ item.client }} · {{ item.session.Tool }} /
                 {{ item.session.Profile }}</b

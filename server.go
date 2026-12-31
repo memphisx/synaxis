@@ -124,15 +124,20 @@ type Session struct {
 	Output                    []byte
 	Offset                    int64
 }
+
+var providerID = regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,47}$")
+
 type profileDefaults struct {
-	MCPServers  []string `json:",omitempty"`
-	Preset      string   `json:",omitempty"`
-	Description string
-	Model       string
-	Effort      string
-	Color       string
-	CPUPercent  int
-	MemoryMiB   int
+	StatusProvider string   `json:",omitempty"`
+	WatchSignIn    bool     `json:",omitempty"`
+	MCPServers     []string `json:",omitempty"`
+	Preset         string   `json:",omitempty"`
+	Description    string
+	Model          string
+	Effort         string
+	Color          string
+	CPUPercent     int
+	MemoryMiB      int
 }
 
 func (d profileDefaults) available(m *machineInfo, tool string) bool {
@@ -147,6 +152,12 @@ func (d profileDefaults) available(m *machineInfo, tool string) bool {
 	return true
 }
 func (d profileDefaults) valid(tool string) bool {
+	if d.StatusProvider != "" && (tool != "Hermes" || !providerID.MatchString(d.StatusProvider)) {
+		return false
+	}
+	if d.WatchSignIn && tool != "Codex" && tool != "Claude Code" && d.StatusProvider == "" {
+		return false
+	}
 	if len(d.MCPServers) > 8 || len(d.MCPServers) > 0 && tool != "Codex" && tool != "Claude Code" {
 		return false
 	}
@@ -251,6 +262,8 @@ type quotaWindow struct {
 	Reset         time.Time `json:",omitzero"`
 }
 type profileCheck struct {
+	Expires              time.Time     `json:",omitzero"`
+	Since                time.Time     `json:",omitzero"`
 	Models               []string      `json:",omitempty"`
 	Quotas               []quotaWindow `json:",omitempty"`
 	Tool, Profile, State string
@@ -394,6 +407,8 @@ type Node struct {
 	CanBrowse        bool                     `json:",omitempty"`
 	Workspace        *workspacePage           `json:",omitempty"`
 	HermesStream     bool                     `json:",omitempty"`
+	CanWatchSignIn   bool                     `json:",omitempty"`
+	SignIns          []profileCheck           `json:",omitempty"`
 	Check            *profileCheck            `json:",omitempty"`
 	CanProfileLogin  bool                     `json:",omitempty"`
 	CanHermesUsage   bool                     `json:",omitempty"`
@@ -1129,14 +1144,14 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 			if !p.CanEditProfiles || !c.validProfileEdit() || !slices.Contains(p.Tools, c.Tool) ||
 				local && (!p.LocalTerminal || !p.CanChooseLocalProfile) ||
 				c.Operation == "purge" && (!p.CanPurge || p.Machine == nil || !slices.Contains(p.Machine.Archived[c.Tool], c.Profile)) ||
-				c.Defaults != nil && !p.CanSetDefaults ||
+				c.Defaults != nil && (!p.CanSetDefaults || (c.Defaults.WatchSignIn || c.Defaults.StatusProvider != "") && !p.CanWatchSignIn) ||
 				c.Defaults != nil && !c.Defaults.available(p.Machine, c.Tool) {
 				w.WriteHeader(400)
 				return
 			}
 			c = Command{Node: c.Node, Action: c.Action, ID: c.ID, Operation: c.Operation, ConfirmProfile: c.ConfirmProfile, Profile: c.Profile, Tool: c.Tool, NewName: c.NewName, Defaults: c.Defaults}
 		case "check-profile":
-			if !p.CanCheckProfile || (c.Tool != "Codex" && c.Tool != "Claude Code" && !(c.Tool == "Hermes" && p.CanHermesUsage)) || !valid.MatchString(c.Profile) || p.Machine == nil || !slices.Contains(p.Machine.Profiles[c.Tool], c.Profile) || p.Check != nil && p.Check.State == "checking" {
+			if !p.CanCheckProfile || (c.Tool != "Codex" && c.Tool != "Claude Code" && !(c.Tool == "Hermes" && (p.CanHermesUsage || p.CanWatchSignIn))) || !valid.MatchString(c.Profile) || p.Machine == nil || !slices.Contains(p.Machine.Profiles[c.Tool], c.Profile) || p.Check != nil && p.Check.State == "checking" {
 				http.Error(w, "Profile unavailable or status check in progress", 409)
 				return
 			}

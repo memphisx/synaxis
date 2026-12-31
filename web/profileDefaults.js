@@ -12,6 +12,8 @@ export function profileDefaults(node, tool, name) {
 export function parseDefaults(draft) {
   const { Description, Model, Effort, Color } = draft
   if (
+    (draft.StatusProvider &&
+      !/^[a-z0-9][a-z0-9_-]{0,47}$/.test(draft.StatusProvider)) ||
     new TextEncoder().encode(Description).length > 240 ||
     (Model && !/^[a-zA-Z0-9][a-zA-Z0-9._:/+-]{0,127}$/.test(Model)) ||
     ![draft.CPUPercent, draft.MemoryMiB].every((raw) => /^\d*$/.test(raw)) ||
@@ -20,6 +22,8 @@ export function parseDefaults(draft) {
   )
     return
   return {
+    ...(draft.StatusProvider ? { StatusProvider: draft.StatusProvider } : {}),
+    ...(draft.WatchSignIn ? { WatchSignIn: true } : {}),
     ...(draft.MCPServers?.length ? { MCPServers: [...draft.MCPServers] } : {}),
     ...(draft.Preset ? { Preset: draft.Preset } : {}),
     Description,

@@ -48,6 +48,8 @@ function editDefaults() {
   const d = profileDefaults(props.node, props.tool, props.profile)
   draft.value = {
     Preset: d?.Preset || '',
+    WatchSignIn: !!d?.WatchSignIn,
+    StatusProvider: d?.StatusProvider || '',
     MCPServers: [...(d?.MCPServers || [])],
     Description: d?.Description || '',
     Model: d?.Model || '',
@@ -252,6 +254,45 @@ async function submit(action) {
           Saved on this client and visible to operators. Keep credentials out of
           these fields. Leave fields blank to clear them.
         </p>
+        <div v-if="node.CanWatchSignIn && tool === 'Hermes'">
+          <q-input
+            v-model="draft.StatusProvider"
+            label="Provider to check"
+            placeholder="e.g. nous"
+            dense
+            outlined
+            maxlength="48"
+            @update:model-value="
+              (v) => {
+                if (!v) draft.WatchSignIn = false
+              }
+            "
+          />
+          <p class="text-caption">
+            Use the provider ID shown by Hermes. This controls sign-in checks
+            only.
+          </p>
+          <div class="row q-gutter-xs">
+            <q-btn
+              v-for="id in ['nous', 'openai-codex', 'anthropic']"
+              :key="id"
+              outline
+              dense
+              no-caps
+              :label="id"
+              @click="draft.StatusProvider = id"
+            />
+          </div>
+        </div>
+        <q-checkbox
+          v-if="
+            node.CanWatchSignIn &&
+            (['Claude Code', 'Codex'].includes(tool) || draft.StatusProvider)
+          "
+          dense
+          v-model="draft.WatchSignIn"
+          label="Check sign-in every 15 minutes and warn me in Inbox"
+        />
         <div
           v-if="presets.length || draft.Preset"
           role="group"

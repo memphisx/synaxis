@@ -64,6 +64,7 @@ type agent struct {
 	listing                bool
 	workspace              *workspacePage
 	hermes                 hermesFeatures
+	watched                map[watchedProfile]profileCheck
 	check                  *profileCheck
 	host                   *hostUsage
 	mode, groupRoot        string
@@ -739,7 +740,7 @@ func worker(name, server, key string, shell, local bool) {
 	if err := a.restore(); err != nil {
 		log.Fatal(err)
 	}
-	rep := Report{Node: Node{CanWarnHost: true, CanChooseLocalProfile: local, LocalTerminal: local, CanOpenProvider: true, CanJoinCodex: true, CanSetBudgets: true, CanReportIssues: true, ClientBuild: buildRevision, CanScheduleMaintenance: true, CanLimitProfiles: true, CanHandoff: a.gitMode != "", GitMode: a.gitMode, LaunchRoot: launchRoot, CanReview: true, Recovery: a.recovery != nil, CanTimeRuns: true, CanSetDefaults: true, CanEditProfiles: true, CanPurge: true, CanBrowse: a.workspaceRoot != "", HermesStream: a.hermes.stream, CanCheckProfile: true, CanHermesUsage: a.hermes.usage, CanProfileLogin: true, CanAdjust: true, CanRunOnce: true, CanSetWorkDir: true, Name: name, Tools: a.tools, TaskTools: taskTools, LimitMode: a.mode}, Instance: rand.Text()}
+	rep := Report{Node: Node{CanWarnHost: true, CanChooseLocalProfile: local, LocalTerminal: local, CanOpenProvider: true, CanJoinCodex: true, CanSetBudgets: true, CanReportIssues: true, ClientBuild: buildRevision, CanScheduleMaintenance: true, CanLimitProfiles: true, CanHandoff: a.gitMode != "", GitMode: a.gitMode, LaunchRoot: launchRoot, CanReview: true, Recovery: a.recovery != nil, CanTimeRuns: true, CanSetDefaults: true, CanEditProfiles: true, CanPurge: true, CanBrowse: a.workspaceRoot != "", HermesStream: a.hermes.stream, CanWatchSignIn: true, CanCheckProfile: true, CanHermesUsage: a.hermes.usage, CanProfileLogin: true, CanAdjust: true, CanRunOnce: true, CanSetWorkDir: true, Name: name, Tools: a.tools, TaskTools: taskTools, LimitMode: a.mode}, Instance: rand.Text()}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	var closeBroker func()
@@ -857,6 +858,9 @@ func (a *agent) stream(ctx context.Context, url, key string, rep *Report) error 
 	send := func() error {
 		if time.Now().After(refreshAt) {
 			rep.Machine = a.machineInfo()
+			a.Lock()
+			a.refreshSignIns(rep.Machine, time.Now().UTC())
+			a.Unlock()
 			refreshAt = time.Now().Add(15 * time.Second)
 		}
 		a.Lock()
@@ -870,6 +874,7 @@ func (a *agent) stream(ctx context.Context, url, key string, rep *Report) error 
 		n.Git = a.gitResult
 		n.GitRemotes = slices.Sorted(maps.Keys(a.gitRemotes))
 		n.Check = a.check
+		n.SignIns = a.signIns(rep.Machine)
 		for _, p := range a.jobs {
 			n.Sessions = append(n.Sessions, p.Session)
 		}
