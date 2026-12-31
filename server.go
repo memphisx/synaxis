@@ -216,7 +216,13 @@ type hostUsage struct {
 	Memory, Available, Disk, Free uint64
 	Versions                      map[string]string `json:",omitempty"`
 }
+type quotaWindow struct {
+	Minutes, Used int
+	Reset         time.Time `json:",omitzero"`
+}
 type profileCheck struct {
+	Models               []string      `json:",omitempty"`
+	Quotas               []quotaWindow `json:",omitempty"`
 	Tool, Profile, State string
 	At                   time.Time
 }

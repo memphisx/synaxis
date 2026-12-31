@@ -1680,7 +1680,10 @@ watch(
                 />
                 <template
                   v-for="[label, choices] in [
-                    ['CLI suggestions', options.models],
+                    [
+                      options.catalogue ? 'Profile models' : 'CLI suggestions',
+                      options.models,
+                    ],
                     ['Recent on this profile', options.recent],
                   ]"
                   :key="label"

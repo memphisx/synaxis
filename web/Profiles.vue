@@ -278,6 +278,37 @@ watch(tool, () => {
               · {{ new Date(check.At).toLocaleString() }}</span
             >
           </div>
+          <div
+            v-if="check?.Models?.length || check?.Quotas?.length"
+            class="account-usage"
+          >
+            <details v-if="check.Models?.length">
+              <summary>{{ check.Models.length }} models available</summary>
+              <p>{{ check.Models.join(' · ') }}</p>
+            </details>
+            <div v-for="(quota, i) in check.Quotas" :key="i">
+              <div class="row justify-between">
+                <b
+                  >{{
+                    quota.Minutes % 1440 === 0
+                      ? quota.Minutes / 1440 + 'd'
+                      : quota.Minutes % 60 === 0
+                        ? quota.Minutes / 60 + 'h'
+                        : quota.Minutes + 'm'
+                  }}
+                  · {{ quota.Used }}% used</b
+                >
+                <span v-if="quota.Reset"
+                  >Resets {{ new Date(quota.Reset).toLocaleString() }}</span
+                >
+              </div>
+              <progress
+                :value="quota.Used"
+                max="100"
+                aria-label="Provider usage"
+              />
+            </div>
+          </div>
           <q-btn
             color="primary"
             no-caps
@@ -314,6 +345,22 @@ watch(tool, () => {
   </div>
 </template>
 <style scoped>
+.account-usage {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.account-usage progress {
+  width: 100%;
+  height: 8px;
+  accent-color: var(--hd-c-link);
+}
+.account-usage summary {
+  cursor: pointer;
+  color: var(--hd-c-link);
+}
 .login-actions {
   margin: 14px 0;
 }

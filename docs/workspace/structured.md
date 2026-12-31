@@ -8,6 +8,8 @@ Run prompts with typed tool events and follow-up turns on supported CLI versions
 
 ## Structured chat and one-shot prompts
 
+For Codex, choose **Profiles → Check sign-in**. After confirmation, Synaxis asks the profile’s local Codex App Server for visible models and usage windows. The most recently checked profile gets model suggestions under **New session → Model and reasoning**. Usage is a snapshot at check time. Run the check again to refresh it. An unavailable catalogue or quota does not prevent launching a session.
+
 At startup the client checks CLI help in a temporary home. New session shows quoted model examples from the model option and recent successful model selections on the same client, harness and profile. You can type a model ID or leave it blank. These hints cannot verify account access. Restart the client after upgrading a CLI. Synaxis uses standard effort levels when a CLI advertises the flag without enumerating levels, and keeps legacy options when help is unavailable. Extended effort levels require an explicit client report.
 
 On the web and Android, **New session** selects **Structured chat** for Codex, Claude Code and streaming Hermes on supported clients. Older Hermes versions offer **Run one prompt and exit**. Enter one prompt of at most 4096 UTF-8 bytes and optionally select a model. The model and reasoning effort must be supported by the installed CLI and provider. The client passes the prompt as a process argument, so keep secrets out of it. Existing interactive launches keep their terminal behavior.

@@ -125,8 +125,14 @@ func (a *agent) checkProfile(c Command) {
 		} else {
 			state = probeProfile(ctx, a.root, c.Tool, c.Profile)
 		}
+		result := &profileCheck{Tool: c.Tool, Profile: c.Profile, State: state, At: time.Now().UTC()}
+		if state == "confirmed" && c.Tool == "Codex" {
+			if env, err := a.launchEnv(c.Tool, c.Profile); err == nil {
+				codexAccount(ctx, env, result)
+			}
+		}
 		a.Lock()
-		a.check = &profileCheck{Tool: c.Tool, Profile: c.Profile, State: state, At: time.Now().UTC()}
+		a.check = result
 		a.Unlock()
 		a.notify()
 	}()

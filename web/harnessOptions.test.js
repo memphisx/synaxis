@@ -41,3 +41,17 @@ test('old workers retain standard choices, while model-only CLI reports omit eff
   )
   assert.deepEqual(harnessOptions({}, 'Hermes', 'work').efforts, ['Default'])
 })
+
+test('catalogue is only offered on the checked profile', () => {
+  const n = {
+    Check: {
+      Profile: 'work',
+      Tool: 'Codex',
+      State: 'confirmed',
+      Models: ['specific'],
+    },
+  }
+  assert.deepEqual(harnessOptions(n, 'Codex', 'work').models, ['specific'])
+  assert.deepEqual(harnessOptions(n, 'Codex', 'other').models, [])
+  assert.deepEqual(harnessOptions(n, 'Claude Code', 'work').models, [])
+})

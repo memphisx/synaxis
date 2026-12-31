@@ -45,7 +45,8 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 ### Harness experience
 - [x] Hermes structured chat, resumption, streaming tool activity and reported usage with fixture tests.
 - [x] Read model hints and effort options from CLI help and offer recent successful models per profile.
-- [ ] Discover account-specific model availability where a provider exposes a catalogue.
+- [x] Discover visible Codex models for a checked profile through App Server.
+- [ ] Discover models from additional provider catalogues where exposed.
 - [x] Search retained chat, export matching messages, copy messages and code, reuse drafts and edit prompts as new runs.
 - [x] Preview and insert small local UTF-8 files in structured prompts and follow-ups.
 - [x] Stream Claude text when supported, show Claude edit and write proposals and render Codex file events and provided diffs.
@@ -162,7 +163,8 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [x] Project and Factory spending cards with estimated amounts, pricing coverage and budget warnings at 80% and 100%.
 - [x] Opt-in project spending warnings across the connected dashboard and in background tabs.
 - [x] Server-side project spending alerts at 80% and 100% through Pushover or HTTPS webhooks with the dashboard closed.
-- [ ] Provider quota visibility.
+- [x] Display reported Codex quota windows and reset times on profile checks.
+- [ ] Add quota reports for other providers where exposed.
 
 ### Dashboard
 - [x] Workspace command palette, keyboard navigation and fullscreen sessions in supported browsers.
