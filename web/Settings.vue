@@ -1,4 +1,5 @@
 <script setup>
+import OwnerPassword from './OwnerPassword.vue'
 import SystemHealth from './SystemHealth.vue'
 import OperatorMembers from './OperatorMembers.vue'
 import { routes } from './notificationRoutes.js'
@@ -199,6 +200,7 @@ async function background(enabled) {
       :nodes="nodes"
       :connected="connected"
     />
+    <OwnerPassword v-if="ownerToken" :token="ownerToken" />
     <OperatorMembers v-if="ownerToken" :token="ownerToken" />
     <PhoneLink />
   </div>

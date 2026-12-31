@@ -1408,6 +1408,26 @@ try {
       .waitFor()
     await nav('Clients')
   }
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await nav('Settings')
+  await click('Change password')
+  await page
+    .getByLabel('Current password', { exact: true })
+    .fill('fixture password only')
+  await page
+    .getByLabel('New password', { exact: true })
+    .fill('rotated fixture password')
+  await page
+    .getByLabel('Repeat new password', { exact: true })
+    .fill('rotated fixture password')
+  await click('Change and sign out')
+  await page.getByRole('heading', { name: 'Sign in' }).waitFor()
+  await page.getByLabel('Username', { exact: true }).fill('operator')
+  await page
+    .getByLabel('Password', { exact: true })
+    .fill('rotated fixture password')
+  await click('Sign in')
+  await page.locator('.settings-page').waitFor()
   await page.context().setOffline(true)
   await page.reload()
   await page.getByRole('heading', { name: 'Connection unavailable' }).waitFor()

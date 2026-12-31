@@ -214,6 +214,7 @@ type accountContext struct{}
 
 func (a *accounts) routes(next http.Handler, internal string) http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("POST /auth/password", a.changePassword)
 	mux.HandleFunc("/auth/members", a.manage(internal))
 	mux.HandleFunc("/auth/files/{project}", a.projectFiles(internal))
 	mux.HandleFunc("GET /auth/diagnostics", a.diagnostics(internal))
@@ -352,6 +353,16 @@ func (a *accounts) authenticate(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		w.WriteHeader(503)
 		return
+	}
+	// A concurrent rotation may have committed after the password check
+	// but before issue. Never return a token issued using stale credentials.
+	if role == "owner" {
+		current, err := a.read(ctx)
+		if err != nil || current == nil || current.Salt != u.Salt {
+			a.session(ctx, token, true)
+			w.WriteHeader(401)
+			return
+		}
 	}
 	json.NewEncoder(w).Encode(map[string]string{"token": token, "role": role})
 }

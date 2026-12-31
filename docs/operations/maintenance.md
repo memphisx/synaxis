@@ -50,3 +50,7 @@ The dashboard sends its session token or legacy key in the first WebSocket frame
 - Reconnect snapshots include up to 32 KiB of output per session. Replaying truncated terminal history can lose display state. Keep this to a small fleet. Each client retains up to 12 sessions and evicts finished sessions first. The server rejects new launches when all slots are occupied.
 - Live terminal buffers, keystrokes and standalone one-shot prompts stay in memory. Starts without a standalone prompt and stop commands are saved until acknowledged. Reconnection by the same worker process resumes delivery by sequence number. A replacement worker discards the old queue. Check session state before repeating an interrupted request. Quasar displays exit notifications for transitions observed while the page is open.
 - CPU and resident memory are sampled every two seconds via ps by process group. Detached children and separate job-control groups can be missed. Reported process-group usage can differ from kernel cgroup accounting.
+
+## Change the owner password
+
+Sign in as the owner and open **Settings → Owner password → Change password**. Confirm the current password and enter the new password twice. Saving signs all dashboard users out across replicas. Paired clients, running sessions, service keys and deployment keys remain unchanged. After restoring an older backup, change the restored password again.
