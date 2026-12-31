@@ -12,6 +12,12 @@ Download `synaxis-android.apk` and `SHA256SUMS` from the same GitHub release. Ve
 
 Switching from a preview certificate requires uninstalling the old app once, which clears app-local data.
 
+### Android alerts
+
+On the server screen, enable **Allow Android alerts while connected** and allow notifications when prompted. Open the dashboard and choose **Settings → Background notifications → Enable on this device**. Select which events may interrupt you. The app displays a fixed message per category and groups repeated alerts. Tapping one returns to the relevant dashboard page while the session is connected. App lock still applies.
+
+Android may suspend the connection or close the WebView. For alerts independent of the app process, use [Web Push](../operations/notifications.md#web-push) in a supported browser, Pushover or a webhook.
+
 ### Find nearby servers
 
 To offer a control plane to Android devices on the same trusted LAN, set `SYNAXIS_DISCOVERY_ORIGIN` to the address phones should open, for example `https://synaxis.example.org`. Restart the server. Only enable this on a host where multicast DNS can reach the phones. Bridged Docker networks and networks with client isolation may block multicast. The address, advertising host name and host addresses become visible on local multicast interfaces. Leave the variable unset to keep discovery off.

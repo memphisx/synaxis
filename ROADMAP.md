@@ -208,7 +208,8 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [ ] Native closed-app delivery and physical LAN discovery verification.
 - [x] Android WebView client with a native server picker and signed universal APK packaging in GitHub Releases.
 - [x] Opt-in Android app lock with biometric or screen lock confirmation.
-- [ ] Physical-device testing, native notifications and secure pairing.
+- [x] Native Android notifications for connected dashboards, with opt-in event routing and an origin-scoped message channel.
+- [ ] Physical-device testing and secure pairing.
 
 ### Administration and operations
 - [x] Owner health check and downloadable replica, storage and client diagnostics.

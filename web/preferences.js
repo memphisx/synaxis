@@ -1,4 +1,4 @@
-import { reactive, watch } from 'vue'
+import { reactive, watch, computed, shallowRef } from 'vue'
 import { Dark } from 'quasar'
 import {
   notificationDefaults,
@@ -42,13 +42,34 @@ export function syncAppearance() {
     { immediate: true },
   )
 }
-export const notificationsAvailable =
-  window.isSecureContext &&
-  'Notification' in window &&
-  'serviceWorker' in navigator
+const nativeAlerts = shallowRef(null)
+window.addEventListener('message', (event) => {
+  if (
+    event.data !== 'synaxis-notifications' ||
+    event.source !== null ||
+    event.ports?.length !== 1
+  )
+    return
+  nativeAlerts.value?.close()
+  nativeAlerts.value = event.ports[0]
+  nativeAlerts.value.onmessage = ({ data }) => {
+    if (Object.hasOwn(bodies, data)) location.hash = data
+  }
+})
+export const notificationsAvailable = computed(
+  () =>
+    !!nativeAlerts.value ||
+    (window.isSecureContext &&
+      'Notification' in window &&
+      'serviceWorker' in navigator),
+)
 export async function toggleNotifications(enabled) {
   preferences.background = false
-  if (enabled && notificationsAvailable) {
+  if (enabled && nativeAlerts.value) {
+    preferences.background = true
+    return
+  }
+  if (enabled && notificationsAvailable.value) {
     try {
       const registration = await navigator.serviceWorker.getRegistration()
       if (
@@ -69,9 +90,13 @@ const bodies = {
 }
 export async function backgroundAlert(key) {
   const destination = backgroundDestination(preferences, key)
+  if (destination && document.hidden && nativeAlerts.value) {
+    nativeAlerts.value.postMessage(destination)
+    return
+  }
   if (
     !destination ||
-    !notificationsAvailable ||
+    !notificationsAvailable.value ||
     !document.hidden ||
     Notification.permission !== 'granted'
   )

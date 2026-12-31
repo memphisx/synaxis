@@ -1528,6 +1528,24 @@ try {
   await click('Remove all browsers')
   await click('Confirm removal')
   await page.getByText('0 registered browsers · Off here').waitFor()
+  // Simulate the origin-bound message port supplied by the Android WebView.
+  await page.evaluate(() => {
+    const channel = new MessageChannel()
+    window.androidAlerts = channel.port1
+    dispatchEvent(
+      new MessageEvent('message', {
+        data: 'synaxis-notifications',
+        ports: [channel.port2],
+      }),
+    )
+    window.androidAlerts.postMessage('https://example.invalid/')
+    window.androidAlerts.postMessage('clients')
+  })
+  await page.waitForURL('**/#clients')
+  await page.evaluate(() => window.androidAlerts.postMessage('settings'))
+  await page.waitForTimeout(50)
+  assert.equal(new URL(page.url()).hash, '#clients')
+  await nav('Settings')
   await page.context().setOffline(true)
   await page.reload()
   await page.getByRole('heading', { name: 'Connection unavailable' }).waitFor()

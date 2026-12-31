@@ -22,6 +22,7 @@ import android.widget.*;
 
 public final class MainActivity extends Activity {
     private NearbyServers nearby;
+    private DashboardAlerts alerts;
     private AppLock lock;
     private CancellationSignal challenge;
     private Button unlock, lockSetting;
@@ -39,6 +40,7 @@ public final class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        alerts = new DashboardAlerts(this);
         getWindow().setDecorFitsSystemWindows(false);
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -137,6 +139,16 @@ public final class MainActivity extends Activity {
         open.setBackgroundColor(0xff70cbff);
         open.setTextColor(NAVY);
         form.addView(open);
+        CheckBox notify = new CheckBox(this);
+        notify.setText("Allow Android alerts while connected");
+        notify.setTextColor(Color.WHITE);
+        notify.setChecked(getPreferences(MODE_PRIVATE).getBoolean("alerts", false));
+        notify.setOnCheckedChangeListener((button, enabled) -> {
+            getPreferences(MODE_PRIVATE).edit().putBoolean("alerts", enabled).apply();
+            if (enabled) alerts.request();
+        });
+        form.addView(notify);
+        form.addView(label("Choose events in Settings → Background notifications after opening the dashboard.", 14));
         lockSetting = action("", v -> verify(!lock.enabled()));
         form.addView(lockSetting);
         displayLock();
@@ -243,7 +255,16 @@ public final class MainActivity extends Activity {
         });
         web.setWebViewClient(new WebViewClient() {
             @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap icon) {
-                if (view == dashboard) finishSelection(null);
+                if (view == dashboard) {
+                    alerts.close();
+                    finishSelection(null);
+                }
+            }
+            @Override public void onPageFinished(WebView view, String url) {
+                if (view != dashboard || !getPreferences(MODE_PRIVATE).getBoolean("alerts", false)) return;
+                Uri current = Uri.parse(url);
+                if (origin.equals(ServerAddress.origin(current.getScheme() + "://" + current.getEncodedAuthority())))
+                    alerts.connect(view, origin);
             }
 
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
@@ -288,7 +309,13 @@ public final class MainActivity extends Activity {
         finishSelection(null);
     }
 
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        alerts.navigate(intent, dashboard);
+    }
+
     private void clearDashboard() {
+        alerts.close();
         stopDiscovery();
         finishSelection(null);
         if (browserPrompt != null) browserPrompt.dismiss();
