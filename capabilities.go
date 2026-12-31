@@ -3,7 +3,10 @@
 package main
 
 import (
+	"bufio"
 	"context"
+	"encoding/json"
+	"io"
 	"os"
 	"os/exec"
 	"regexp"
@@ -81,14 +84,59 @@ func probeOptions(ctx context.Context, tools []string) map[string]toolOptions {
 			help, e := probeServer.Output()
 			native = e == nil && strings.Contains(string(help), "--listen") && strings.Contains(string(help), "stdio://")
 		}
-		cancel()
-		os.RemoveAll(dir)
 		if err == nil && len(out) <= 128*1024 {
 			if opts, ok := parseOptions(tool, string(out)); ok || native {
+				if tool == "Claude Code" && opts.ImageStream && strings.Contains(string(out), "--bare") && strings.Contains(string(out), "--strict-mcp-config") {
+					if models := claudeModels(probe, dir); len(models) > 0 {
+						opts.Models = models
+					}
+				}
 				opts.AppServer = native
 				result[tool] = opts
 			}
 		}
+		cancel()
+		os.RemoveAll(dir)
 	}
 	return result
+}
+
+// Initialize only the CLI control protocol in a disposable profile. There is
+// no user turn, workspace context, sign-in check or provider request.
+func claudeModels(ctx context.Context, dir string) []string {
+	cmd := exec.CommandContext(ctx, binaries["Claude Code"], "--bare", "--print", "--verbose", "--output-format", "stream-json", "--input-format", "stream-json", "--strict-mcp-config", "--mcp-config", `{"mcpServers":{}}`)
+	cmd.Dir = dir
+	cmd.Env = append(profileEnv(dir), "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1")
+	cmd.Stdin = strings.NewReader(`{"type":"control_request","request_id":"models","request":{"subtype":"initialize"}}` + "\n")
+	cmd.WaitDelay = time.Second
+	out, err := cmd.StdoutPipe()
+	if err != nil || cmd.Start() != nil {
+		return nil
+	}
+	scanner := bufio.NewScanner(io.LimitReader(out, 512<<10))
+	scanner.Buffer(nil, 256<<10)
+	var models []string
+	for scanner.Scan() {
+		var event struct {
+			Type     string
+			Response struct {
+				Subtype  string
+				ID       string `json:"request_id"`
+				Response struct{ Models []struct{ Value string } }
+			}
+		}
+		if json.Unmarshal(scanner.Bytes(), &event) != nil || event.Type != "control_response" || event.Response.ID != "models" || event.Response.Subtype != "success" {
+			continue
+		}
+		for _, m := range event.Response.Response.Models {
+			if m.Value != "default" && modelID.MatchString(m.Value) && !slices.Contains(models, m.Value) && len(models) < 64 {
+				models = append(models, m.Value)
+			}
+		}
+	}
+	out.Close()
+	if cmd.Wait() != nil || scanner.Err() != nil {
+		return nil
+	}
+	return models
 }

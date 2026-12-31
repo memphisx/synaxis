@@ -20,6 +20,10 @@ On the web and Android, **New session** selects **Structured chat** for Codex, C
 
 Hermes v1.1.2 also returns local gateway session IDs. Synaxis accepts these for follow-ups. The gateway rejected `--image` in a structured CLI test even though its help advertised that option, so the Hermes image picker stays disabled.
 
+### Claude model choices
+
+When the installed Claude Code CLI supports bare mode and structured input, the client asks it for available model aliases during startup. This uses a temporary profile and sends no prompt. The list describes CLI choices. Your selected account may only have access to some of them. Older clients can still use the optional model field.
+
 ### Streaming Codex replies
 
 When the client detects Codex App Server with standard input support, individual chats use it by default. Prompts travel over a private pipe. Replies appear as they arrive, followed by any reported context use and token counts. Synaxis displays summaries supplied by Codex and discards raw reasoning. Delegations continue to use the noninteractive CLI.

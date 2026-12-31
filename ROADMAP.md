@@ -53,7 +53,7 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [x] Hermes structured chat, resumption, streaming tool activity and reported usage with fixture tests.
 - [x] Read model hints and effort options from CLI help and offer recent successful models per profile.
 - [x] Discover visible Codex models for a checked profile through App Server.
-- [ ] Discover models from additional provider catalogues where exposed.
+- [x] Discover Claude Code model choices through an isolated control-protocol initialization on supported CLIs. Fall back to advertised help options on older versions.
 - [x] Search retained chat, export matching messages, copy messages and code, reuse drafts and edit prompts as new runs.
 - [x] Preview and insert small local UTF-8 files in structured prompts and follow-ups.
 - [x] Stream Claude text when supported, show Claude edit and write proposals and render Codex file events and provided diffs.
