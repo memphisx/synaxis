@@ -4,11 +4,19 @@ import { colors, profileDefaults } from './profileDefaults.js'
 import LinkProfile from './LinkProfile.vue'
 import ProfileActions from './ProfileActions.vue'
 import { Notify } from 'quasar'
-const props = defineProps({ api: Function, nodes: Object, connected: Boolean })
+const props = defineProps({
+  initialClient: String,
+  api: Function,
+  nodes: Object,
+  connected: Boolean,
+})
 defineEmits(['open'])
 const clients = computed(() => Object.keys(props.nodes))
 const client = ref(
-  clients.value.find((name) => props.nodes[name].Online) || clients.value[0],
+  props.nodes[props.initialClient]
+    ? props.initialClient
+    : clients.value.find((name) => props.nodes[name].Online) ||
+        clients.value[0],
 )
 const node = computed(() => props.nodes[client.value])
 const tools = computed(() =>
@@ -85,7 +93,7 @@ watch(tool, () => {
     <p v-if="!clients.length">Waiting for a client to connect…</p>
     <template v-else>
       <section>
-        <small>CLIENT AND HARNESS</small>
+        <h2>Local profiles</h2>
         <q-select
           outlined
           dense
@@ -109,26 +117,31 @@ watch(tool, () => {
             permissions.
           </p>
           <p v-else-if="!names.length">No profiles reported yet.</p>
-          <div class="choices">
+          <div class="choices local-profiles">
             <button
               v-for="name in names"
               :key="name"
               :aria-pressed="profile === name"
               @click="profile = name"
             >
-              <span
-                aria-hidden="true"
-                v-if="colors[profileDefaults(node, tool, name)?.Color]"
-                :style="{
-                  color: colors[profileDefaults(node, tool, name).Color],
-                }"
-                >● </span
-              >{{ name }}
-              {{
-                node?.Machine?.Links?.[tool]?.[name]
-                  ? '· ' + node.Machine.Links[tool][name]
-                  : ''
-              }}
+              <span aria-hidden="true" class="tool-mark" :data-tool="tool">{{
+                tool[0]
+              }}</span
+              ><b>
+                <span
+                  aria-hidden="true"
+                  v-if="colors[profileDefaults(node, tool, name)?.Color]"
+                  :style="{
+                    color: colors[profileDefaults(node, tool, name).Color],
+                  }"
+                  >● </span
+                >{{ name }}
+                {{
+                  node?.Machine?.Links?.[tool]?.[name]
+                    ? '· ' + node.Machine.Links[tool][name]
+                    : ''
+                }}
+              </b>
             </button>
           </div>
           <template v-if="archives.length">

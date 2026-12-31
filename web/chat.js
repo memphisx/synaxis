@@ -51,3 +51,63 @@ export function forkDraft(messages, reply, tool) {
     '\nNext request: '
   )
 }
+
+// Codex draws its own hanging indents, even when xterm has more columns.
+// Reflow only bullet prose. Keep terminal formatting for code, lists and diffs.
+export function codexScreen(text) {
+  const lines = text.split('\n')
+  if (!lines.some((l) => /^• /.test(l))) return [{ text }]
+  const messages = []
+  let body = [],
+    fenced = false
+  function flush() {
+    const value = body.join('\n').trimEnd()
+    if (value.trim()) messages.push({ text: value })
+    body = []
+  }
+  for (const line of lines) {
+    if (/^\s*(```|~~~)/.test(line)) fenced = !fenced
+    if (fenced || /^\s*(```|~~~)/.test(line)) {
+      body.push(line)
+      continue
+    }
+    if (/^• /.test(line)) {
+      flush()
+      body.push(line.slice(2))
+      continue
+    }
+    if (/^› /.test(line)) {
+      flush()
+      messages.push({
+        label: 'Terminal prompt',
+        text: line.slice(2),
+        detail: true,
+      })
+      continue
+    }
+    if (/^\s*[▸▶] /.test(line)) {
+      flush()
+      messages.push({
+        label: 'Activity',
+        text: line.trim().slice(2),
+        detail: true,
+      })
+      continue
+    }
+    const last = body.at(-1)
+    if (
+      last &&
+      /^  [\p{L}\p{N}@]/u.test(line) &&
+      !/^  (?:\d+[.)] |(?:const|let|func|import|return|var|def|if|for) )/.test(
+        line,
+      ) &&
+      !/^\s|^[+\-#|>]/.test(last) &&
+      !/[;:{}]$/.test(last) &&
+      !line.includes('  ', 2)
+    ) {
+      body[body.length - 1] += (last.endsWith('-') ? '' : ' ') + line.slice(2)
+    } else body.push(line)
+  }
+  flush()
+  return messages
+}

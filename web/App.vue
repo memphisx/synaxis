@@ -462,9 +462,8 @@ async function preparePrompt(text) {
   effort.value = s.OneShot.Effort || 'Default'
   prompt.value = text
 }
-async function prepareCodex(row) {
-  const client = name.value
-  if (!online(node.value)) return
+async function prepareCodex(row, client = name.value) {
+  if (!online(nodes.value[client])) return
   await openClient(client, null, { tool: 'Codex', profile: row.Profile })
   await nextTick()
   if (name.value !== client || profile.value !== row.Profile) return
@@ -699,11 +698,46 @@ function fitTerminal() {
     parseFloat(css.paddingLeft) -
     parseFloat(css.paddingRight) -
     18
-  adjust(
-    'columns',
-    Math.max(24, Math.min(240, Math.floor(space / (width / terminal.cols)))),
+  const cols = Math.max(
+    24,
+    Math.min(240, Math.floor(space / (width / terminal.cols))),
   )
+  if (cols !== terminal.cols) adjust('columns', cols)
 }
+// Only refit on local pane changes. Other dashboards can report different widths.
+let fitTimer
+function scheduleFit() {
+  clearTimeout(fitTimer)
+  fitTimer = setTimeout(() => {
+    if (
+      document.visibilityState === 'visible' &&
+      document.hasFocus() &&
+      inSessions.value &&
+      !chat.value &&
+      online(node.value) &&
+      node.value.CanAdjust &&
+      job.value?.Status === 'running' &&
+      !job.value.OneShot &&
+      accessRole.value === 'owner'
+    )
+      fitTerminal()
+  }, 180)
+}
+watch(
+  screen,
+  (el, old, cleanup) => {
+    if (!el) return
+    const observer = new ResizeObserver(scheduleFit)
+    observer.observe(el)
+    cleanup(() => {
+      observer.disconnect()
+      clearTimeout(fitTimer)
+    })
+  },
+  { flush: 'post' },
+)
+watch([id, name, inSessions, chat], scheduleFit, { flush: 'post' })
+onUnmounted(() => clearTimeout(fitTimer))
 function send(Action, Input = '', Adjustment) {
   if (
     !online(node.value) ||
@@ -1030,12 +1064,13 @@ watch(
           rows: 30,
           fontSize: 13,
           theme: {
-            background: '#101923',
+            background: '#101e29',
             foreground: '#e0e8ef',
             cursor: '#69e0bf',
           },
         })
         terminal.open(screen.value)
+        scheduleFit()
         const instance = terminal
         if (s.Tool !== 'Shell')
           terminal.onWriteParsed(() => {
@@ -1048,9 +1083,10 @@ watch(
               i++
             ) {
               const line = buffer.getLine(i)
+              const trim = !buffer.getLine(i + 1)?.isWrapped
               if (line.isWrapped && lines.length)
-                lines[lines.length - 1] += line.translateToString(true)
-              else lines.push(line.translateToString(true))
+                lines[lines.length - 1] += line.translateToString(trim)
+              else lines.push(line.translateToString(trim))
             }
             rendered.value = lines.join('\n').trimEnd()
           })
@@ -1085,7 +1121,7 @@ watch(
 )
 </script>
 <template>
-  <div :class="{ workspace: nodes }">
+  <div :class="{ workspace: nodes, 'access-screen': !nodes }">
     <WorkspaceNav
       v-if="nodes"
       :page="page === 'New session' ? 'Sessions' : page"
@@ -1096,7 +1132,7 @@ watch(
       <template v-if="nodes">
         <strong v-if="accessRole !== 'owner'">{{ accessRole }}</strong>
         <div class="crumb">
-          Workspace <span> / </span> <strong>{{ page }}</strong>
+          Workspace <span> › </span> <strong>{{ page }}</strong>
         </div>
         <span v-if="!connected" role="status">Reconnecting…</span>
         <q-btn
@@ -1133,11 +1169,13 @@ watch(
       Session history could not be saved. Check the server storage.
     </p>
     <Overview
+      @prepare-codex="(r) => prepareCodex(r, r.client)"
       v-if="nodes && page === 'Overview'"
       :nodes="nodes"
       :connected="connected"
       @open="openClient"
       :samples="fleetUsage"
+      :items="delegations?.inbox || []"
       :pending="delegations?.pending || 0"
       @inbox="navigate('Inbox')"
       @launch="newSession"
@@ -1152,6 +1190,7 @@ watch(
         :pushover="Object.values(nodes).some((n) => n.Pushover)"
       />
       <Profiles
+        :initial-client="name"
         :api="api"
         v-if="page === 'Profiles'"
         :nodes="nodes"
@@ -1159,6 +1198,12 @@ watch(
         @open="openClient"
       />
       <Clients
+        @profiles="
+          (client) => {
+            choose(nodes[client])
+            navigate('Profiles')
+          }
+        "
         :owner-token="accessRole === 'owner' ? key : undefined"
         :api="api"
         v-if="page === 'Clients'"
@@ -1597,9 +1642,25 @@ watch(
           />
         </section>
       </div>
-      <div v-show="inSessions" class="session-panel">
+      <div
+        v-show="inSessions"
+        class="session-panel"
+        :class="{ comparing: split && job }"
+      >
         <div class="session-head">
-          <h1>Sessions</h1>
+          <div class="session-title">
+            <small
+              >{{ name || 'Workspace' }}{{ job ? ' / ' + job.Tool : '' }}</small
+            >
+            <h1>
+              {{
+                job
+                  ? node.Labels?.[job.ID]?.Title ||
+                    job.Tool + ' · ' + job.Profile
+                  : 'Sessions'
+              }}
+            </h1>
+          </div>
           <q-select
             v-if="node"
             outlined
@@ -1620,6 +1681,7 @@ watch(
           v-if="online(node) && node.LoadedCodex"
           :key="name"
           :inventory="node.LoadedCodex"
+          :open="!job && !!node.LoadedCodex.Threads?.length"
           @prepare="prepareCodex"
         />
         <div v-if="attention.length" class="quiet-links">
@@ -1640,10 +1702,76 @@ watch(
         </div>
         <section
           class="session-work"
-          :class="{ split: split && job }"
+          :class="{
+            split: split && job,
+            terminalView: job && !chat,
+            noSession: !job,
+          }"
           ref="sessionWork"
           @fullscreenchange="syncFullscreen"
         >
+          <div v-if="job" class="session-toolbar">
+            <div
+              v-if="job.Tool !== 'Shell'"
+              role="group"
+              aria-label="Session view"
+              class="view-picker"
+            >
+              <button
+                v-for="mode in ['Terminal', 'Chat']"
+                :key="mode"
+                :aria-pressed="view === mode"
+                @click="switchView(mode)"
+              >
+                {{ mode }}
+              </button>
+            </div>
+            <span v-else>Terminal</span>
+            <div class="pane-tools">
+              <button
+                v-if="!chat && node?.CanAdjust && job.Status === 'running'"
+                title="Fit width"
+                aria-label="Fit width"
+                :disabled="!online(node)"
+                @click="fitTerminal"
+              >
+                <svg viewBox="0 0 24 24">
+                  <path d="M3 5v14M21 5v14M6 12h12m-9-3-3 3 3 3m6-6 3 3-3 3" />
+                </svg>
+              </button>
+              <button
+                :aria-label="split ? 'Close split' : 'Split view'"
+                :title="split ? 'Close split' : 'Split view'"
+                :aria-pressed="split"
+                @click="split = !split"
+              >
+                <svg viewBox="0 0 24 24">
+                  <rect x="3" y="4" width="18" height="16" rx="3" />
+                  <path d="M12 4v16" />
+                </svg>
+              </button>
+              <button
+                v-if="fullscreenAvailable"
+                :aria-label="fullscreen ? 'Exit fullscreen' : 'Fullscreen'"
+                :title="fullscreen ? 'Exit fullscreen' : 'Fullscreen'"
+                @click="toggleFullscreen"
+              >
+                <svg viewBox="0 0 24 24">
+                  <path
+                    :d="
+                      fullscreen
+                        ? 'M3 8h5V3m8 0v5h5M3 16h5v5m8 0v-5h5'
+                        : 'M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5'
+                    "
+                  />
+                </svg>
+              </button>
+            </div>
+            <strong
+              :class="{ running: online(node) && job.Status === 'running' }"
+              >{{ online(node) ? job.Status : 'Offline' }}</strong
+            >
+          </div>
           <div
             class="session-tabs"
             role="group"
@@ -1662,58 +1790,6 @@ watch(
             </button>
           </div>
           <div class="session-body">
-            <div class="row items-center justify-between">
-              <q-btn
-                v-if="job && fullscreenAvailable"
-                flat
-                dense
-                no-caps
-                :label="fullscreen ? 'Exit fullscreen' : 'Fullscreen'"
-                @click="toggleFullscreen"
-              />
-              <q-btn
-                v-if="job"
-                dense
-                flat
-                no-caps
-                :aria-pressed="split"
-                :label="split ? 'Close split' : 'Split view'"
-                @click="split = !split"
-              />
-              <strong v-if="job">{{
-                online(node)
-                  ? job.Status
-                  : 'Offline · ' + job.Status + ' at last report'
-              }}</strong>
-              <q-btn
-                v-if="!chat && node?.CanAdjust && job?.Status === 'running'"
-                flat
-                dense
-                no-caps
-                label="Fit width"
-                :disable="!online(node)"
-                @click="fitTerminal"
-              />
-              <div
-                v-if="job && job.Tool !== 'Shell'"
-                role="group"
-                aria-label="Session view"
-                class="row q-gutter-xs"
-              >
-                <q-btn
-                  v-for="mode in ['Terminal', 'Chat']"
-                  :key="mode"
-                  no-caps
-                  dense
-                  padding="6px 18px"
-                  :flat="view !== mode"
-                  color="primary"
-                  :aria-pressed="view === mode"
-                  :label="mode"
-                  @click="switchView(mode)"
-                />
-              </div>
-            </div>
             <PermissionCard
               v-if="job?.Permission"
               :key="job.Permission.ID"
@@ -1736,6 +1812,9 @@ watch(
                 />
               </template>
               <template v-else>Loading terminal…</template>
+            </div>
+            <div v-if="job && !chat" class="terminal-meta" :title="job.WorkDir">
+              {{ job.WorkDir || name }} · {{ job.Tool }} · {{ job.Profile }}
             </div>
             <div class="console" ref="screen" v-show="job && !chat"></div>
             <div
@@ -1767,6 +1846,8 @@ watch(
               v-if="chat && conversation"
               :key="JSON.stringify([name, id])"
               :tool="job.Tool"
+              :client="name"
+              :profile="job.Profile"
               :one-shot="!!job.OneShot"
               :hermes-stream="!!job.HermesStream"
               :active="inSessions"
@@ -1791,13 +1872,34 @@ watch(
               @send="submitChat"
               @restart="preparePrompt"
             />
-            <p v-if="!job">
-              {{
-                node
-                  ? 'Choose New session to configure a harness and profile.'
-                  : 'Launch the Synaxis client on a machine to see its available tools.'
-              }}
-            </p>
+            <div v-if="!job" class="session-empty">
+              <h2>
+                {{
+                  node?.LoadedCodex?.Threads?.length
+                    ? 'Open a conversation'
+                    : 'Start a session'
+                }}
+              </h2>
+              <p v-if="node?.LoadedCodex?.Threads?.length">
+                Browse the loaded Codex conversations above or start a new
+                session with a different harness.
+              </p>
+              <p v-else>
+                {{
+                  node
+                    ? 'Choose New session to configure a harness and profile.'
+                    : 'Launch the Synaxis client on a machine to see its available tools.'
+                }}
+              </p>
+              <q-btn
+                v-if="node"
+                outline
+                no-caps
+                color="primary"
+                label="Choose harness"
+                @click="newSession"
+              />
+            </div>
           </div>
           <component
             v-if="runtime && split && job && inSessions"
@@ -1810,6 +1912,24 @@ watch(
         </section>
         <section class="details" v-if="job">
           <h2>Session details</h2>
+          <div
+            class="pair"
+            v-for="[label, value] in [
+              ['Client', name],
+              ['Profile', job.Profile],
+              ['Harness', job.Tool],
+            ]"
+            :key="label"
+          >
+            <span>{{ label }}</span
+            ><b>{{ value }}</b>
+          </div>
+          <SessionUsage :job="job" :online="online(node)" />
+          <details class="identifiers">
+            <summary>Session information</summary>
+            <code>{{ job.ID }}</code>
+            <p v-if="job.WorkDir">{{ job.WorkDir }}</p>
+          </details>
           <details
             v-if="node?.GitMode && job.WorkDir"
             :key="JSON.stringify([name, job.ID])"
@@ -1847,19 +1967,6 @@ watch(
             {{ job.OneShot.Model || 'Default model' }}
             {{ job.OneShot.Effort }}
           </p>
-          <div
-            class="pair"
-            v-for="[label, value] in [
-              ['Client', name],
-              ['Harness', job.Tool],
-              ['Profile', job.Profile],
-              ['Session', job.ID],
-            ]"
-            :key="label"
-          >
-            <span>{{ label }}</span
-            ><b>{{ value }}</b>
-          </div>
           <details
             v-if="
               node?.LocalTerminal &&
@@ -1877,9 +1984,7 @@ watch(
               Run on {{ name }} with the paired server URL. Ctrl+] detaches.
             </p>
           </details>
-          <p v-if="job?.WorkDir" style="overflow-wrap: anywhere">
-            Workspace · {{ job.WorkDir }}
-          </p>
+
           <div v-if="job?.Limits?.Mode" class="text-caption">
             {{ describeLimits(job.Limits) }}
           </div>
@@ -1890,7 +1995,7 @@ watch(
           <p v-else-if="job.Deadline">
             Scheduled stop · {{ new Date(job.Deadline).toLocaleString() }}
           </p>
-          <SessionUsage :job="job" :online="online(node)" />
+
           <div class="session-actions">
             <p class="text-negative" v-if="job.ControlError">
               {{ job.ControlError }}
@@ -1926,6 +2031,7 @@ watch(
               v-if="job.Status === 'running'"
               flat
               no-caps
+              class="supervise-action"
               label="Supervise"
               :disable="!online(node)"
               @click="supervise()"
@@ -2002,7 +2108,7 @@ watch(
 .session-panel {
   grid-column: 1/-1;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 312px;
+  grid-template-columns: minmax(0, 1.88fr) minmax(300px, 1fr);
   gap: 18px;
   align-items: start;
 }
@@ -2029,6 +2135,7 @@ watch(
   grid-column: 1/-1;
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
+.session-work.split .session-toolbar,
 .session-work.split .session-tabs {
   grid-column: 1/-1;
 }
@@ -2180,8 +2287,8 @@ watch(
 .workspace {
   min-height: 100dvh;
   display: flow-root;
-  background: color-mix(in srgb, var(--hd-c-surface) 60%, var(--hd-c-bg));
-  --rail: 218px;
+  background: var(--canvas);
+  --rail: 214px;
   margin-left: var(--rail);
 }
 .crumb span {
@@ -2240,7 +2347,7 @@ section {
 }
 main {
   display: grid;
-  grid-template-columns: 280px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: 22px;
   margin: 32px auto;
   width: 94%;
@@ -2309,3 +2416,5 @@ h1 {
   }
 }
 </style>
+
+<style src="./workspace.css"></style>

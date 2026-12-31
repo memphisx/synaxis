@@ -176,6 +176,7 @@ try {
   assert.equal(await page.locator('.message img,.message script').count(), 0)
   assert.equal(await page.locator('.message .hljs-addition').count(), 1)
   await page.getByRole('button', { name: 'Copy code' }).waitFor()
+  await page.getByText('Search and export', { exact: true }).click()
   await page.getByLabel('Find in chat').fill('Review the tests')
   assert.equal(await page.locator('.feed article').count(), 1)
   const download = page.waitForEvent('download')
@@ -314,6 +315,11 @@ try {
   await page.getByRole('option', { name: 'Resume conversation' }).click()
   await page.getByLabel('Conversation UUID (optional)').waitFor()
   await click('Start session')
+  await page.locator('.session-work .xterm').waitFor()
+  assert(
+    (await page.locator('.session-work').boundingBox()).width >
+      (await page.locator('.session-panel .details').boundingBox()).width,
+  )
   await click('Split view')
   await page.getByLabel('Monitor session').click()
   await page.getByRole('option').first().click()
@@ -1090,8 +1096,11 @@ try {
     await page.locator('.more').click()
     await nav(label)
     await page
-      .locator('.crumb strong')
-      .getByText(label, { exact: true })
+      .getByRole('heading', {
+        level: 1,
+        name: label === 'History' ? 'Session history' : label,
+        exact: true,
+      })
       .waitFor()
     await page.evaluate(
       () => new Promise((resolve) => requestAnimationFrame(() => resolve())),

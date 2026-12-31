@@ -1,4 +1,5 @@
 <script setup>
+import { HdAppIcon } from '@etesian-design/vue'
 import PairClients from './PairClients.vue'
 import HostTrend from './HostTrend.vue'
 import ClientCapacity from './ClientCapacity.vue'
@@ -24,7 +25,7 @@ function platform(os) {
   if (os === 'linux') return 'Linux'
   return os
 }
-defineEmits(['open'])
+defineEmits(['open', 'profiles'])
 const group = ref('')
 const groups = computed(() =>
   [
@@ -56,39 +57,85 @@ const clients = computed(() =>
     }
   }),
 )
+const selected = ref('')
+const machines = computed(() =>
+  clients.value.filter(
+    (c) => !groups.value.includes(group.value) || c.group === group.value,
+  ),
+)
+const current = computed(
+  () =>
+    machines.value.find((c) => c.name === selected.value) ||
+    machines.value.find((c) => c.online) ||
+    machines.value[0],
+)
 </script>
 <template>
   <div class="clients">
-    <h1>Clients</h1>
-    <PairClients
-      v-if="ownerToken"
-      :token="ownerToken"
-      :empty="!clients.length"
-    />
-    <p v-if="!clients.length">Waiting for a client to connect…</p>
-    <q-select
-      v-if="groups.length"
-      outlined
-      dense
-      clearable
-      label="Filter by machine group"
-      :options="groups"
-      v-model="group"
-    />
-    <section
-      v-for="client in clients.filter(
-        (c) => !groups.includes(group) || c.group === group,
-      )"
-      :key="client.name"
+    <PairClients v-if="ownerToken" :token="ownerToken" :empty="!clients.length"
+      ><div>
+        <small>Local workspace</small>
+        <h1>Clients</h1>
+      </div></PairClients
     >
-      <div class="row items-center justify-between">
-        <strong>{{ client.name }}</strong>
-        <span
-          ><i :class="{ up: client.online }"></i
-          >{{
-            !connected ? 'Unknown' : client.online ? 'Online' : 'Offline'
-          }}</span
+    <div v-else class="page-head">
+      <small>Local workspace</small>
+      <h1>Clients</h1>
+    </div>
+    <section v-if="clients.length" class="machine-list surface">
+      <div class="panel-title">
+        <h2>Connected machines</h2>
+        <span>{{ machines.filter((c) => c.online).length }} online</span>
+      </div>
+      <q-select
+        v-if="groups.length"
+        dense
+        outlined
+        clearable
+        label="Filter by machine group"
+        :options="groups"
+        v-model="group"
+      />
+      <button
+        v-for="c in machines"
+        :key="c.name"
+        :aria-pressed="c === current"
+        @click="selected = c.name"
+      >
+        <span inert
+          ><HdAppIcon
+            label=""
+            art="monitor"
+            :color="c.online ? '#1789ba' : '#6a7c8e'"
+            :size="44"
+        /></span>
+        <span class="machine-name"
+          ><strong>{{ c.name }}</strong
+          ><span
+            >{{ platform(c.machine?.OS) || 'Client' }} ·
+            {{ c.machine?.Arch || 'Unknown' }}</span
+          ></span
         >
+        <span class="state-pill" :class="{ idle: !c.online }">{{
+          !connected ? 'Unknown' : c.online ? 'Online' : 'Offline'
+        }}</span>
+      </button>
+    </section>
+    <section
+      v-for="client in current ? [current] : []"
+      :key="client.name"
+      class="machine-detail"
+    >
+      <div class="panel-title">
+        <h2>{{ client.name }}</h2>
+        <q-btn
+          dense
+          flat
+          no-caps
+          color="primary"
+          label="View sessions"
+          @click="$emit('open', client.name)"
+        />
       </div>
       <p v-if="client.group">Group · {{ client.group }}</p>
       <p v-if="client.window && Date.parse(client.window.End) > now">
@@ -137,6 +184,69 @@ const clients = computed(() =>
         </div>
         <HostTrend :host="client.host" />
       </div>
+      <h3>
+        {{ client.online ? 'Available harnesses' : 'Last reported harnesses' }}
+      </h3>
+      <p v-if="!client.tools.length">No harnesses reported.</p>
+      <div v-for="tool in client.tools" :key="tool" class="tool">
+        <span class="tool-mark" :data-tool="tool">{{ tool[0] }}</span>
+        <div>
+          <b>{{ tool }} {{ client.host?.Versions?.[tool] }}</b>
+          <span v-if="client.machine?.Profiles?.[tool]?.length"
+            >{{ client.machine.Profiles[tool].length }}
+            {{
+              client.machine.Profiles[tool].length === 1
+                ? 'profile'
+                : 'profiles'
+            }}</span
+          >
+        </div>
+        <q-btn
+          no-caps
+          label="Launch"
+          :disable="
+            !client.online ||
+            maintaining(client.window) ||
+            nodes[client.name].Capacity?.Drain
+          "
+          @click="
+            $emit('open', client.name, null, { tool, profile: 'default' })
+          "
+        />
+      </div>
+      <div class="account-note">
+        {{
+          client.tools.includes('Shell')
+            ? 'Shell enabled'
+            : 'Shell access disabled'
+        }}
+        <q-btn
+          dense
+          no-caps
+          flat
+          color="primary"
+          label="Manage profiles"
+          @click="$emit('profiles', client.name)"
+        />
+      </div>
+      <template v-if="client.live.length">
+        <small>LIVE SESSIONS</small>
+        <button
+          class="live"
+          v-for="s in client.live"
+          :key="s.ID"
+          @click="$emit('open', client.name, s.ID)"
+        >
+          <span
+            ><b>{{ nodes[client.name].Labels?.[s.ID]?.Title || s.Tool }}</b
+            >{{ s.Profile }} · {{ s.ID.slice(-6) }}</span
+          >
+          <span
+            >{{ s.CPU.toFixed(1) }}% CPU · {{ Math.round(s.RSS / 1024) }} MiB
+            ›</span
+          >
+        </button>
+      </template>
       <div class="usage" v-if="client.online">
         <span
           >Live sessions<b>{{ client.live.length }}</b></span
@@ -274,84 +384,6 @@ const clients = computed(() =>
               : 'Unavailable'
         }}
       </p>
-      <template v-if="client.live.length">
-        <small>LIVE SESSIONS</small>
-        <button
-          class="live"
-          v-for="s in client.live"
-          :key="s.ID"
-          @click="$emit('open', client.name, s.ID)"
-        >
-          <span
-            ><b>{{ s.Tool }} · {{ s.Profile }}</b
-            >{{ s.ID.slice(-8) }}</span
-          >
-          <span
-            >{{ s.CPU.toFixed(1) }}% CPU · {{ Math.round(s.RSS / 1024) }} MiB
-            ›</span
-          >
-        </button>
-      </template>
-      <small>{{
-        client.online ? 'AVAILABLE TOOLS' : 'LAST REPORTED TOOLS'
-      }}</small>
-      <p v-if="!client.tools.length">No tools reported.</p>
-      <div v-for="tool in client.tools" :key="tool" class="tool">
-        <div class="row items-center justify-between">
-          <b>{{ tool }} {{ client.host?.Versions?.[tool] }}</b>
-          <q-btn
-            flat
-            dense
-            no-caps
-            color="primary"
-            label="New session"
-            :disable="
-              !client.online ||
-              maintaining(client.window) ||
-              nodes[client.name].Capacity?.Drain
-            "
-            @click="
-              $emit('open', client.name, null, { tool, profile: 'default' })
-            "
-          />
-        </div>
-        <p
-          v-if="client.host?.Options?.[tool]?.Efforts?.length"
-          class="text-caption"
-        >
-          Reasoning effort · {{ client.host.Options[tool].Efforts.join(' · ') }}
-        </p>
-        <template v-if="client.machine?.Profiles?.[tool]">
-          <div v-if="client.machine.Profiles[tool].length" class="profiles">
-            <span>Use profile</span>
-            <q-btn
-              v-for="profile in client.machine.Profiles[tool]"
-              :key="profile"
-              dense
-              no-caps
-              outline
-              rounded
-              color="primary"
-              :label="profile"
-              :disable="
-                !client.online ||
-                maintaining(client.window) ||
-                nodes[client.name].Capacity?.Drain
-              "
-              @click="$emit('open', client.name, null, { tool, profile })"
-            />
-          </div>
-          <span v-else>No profiles yet</span>
-        </template>
-        <span v-else>Profiles unavailable</span>
-      </div>
-      <q-btn
-        outline
-        no-caps
-        color="primary"
-        label="Open client"
-        @click="$emit('open', client.name)"
-      />
     </section>
   </div>
 </template>
@@ -402,7 +434,7 @@ progress {
 .clients {
   grid-column: 1/-1;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+  grid-template-columns: minmax(0, 42fr) minmax(0, 56fr);
   gap: 18px;
   align-items: start;
 }
@@ -427,7 +459,7 @@ small {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
-  background: var(--hd-c-bg);
+  background: var(--canvas);
   border-radius: 12px;
   padding: 16px;
 }
@@ -447,6 +479,7 @@ b {
   border-top: 1px solid var(--hd-c-divider);
 }
 .live {
+  overflow-wrap: anywhere;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -463,20 +496,118 @@ b {
 .live:hover {
   color: var(--hd-c-link);
 }
-.profiles {
+.page-head {
+  grid-column: 1/-1;
+}
+.page-head small,
+.pairing-region small {
+  margin: 0 0 4px;
+}
+.machine-list {
+  padding: 0;
+  overflow: hidden;
+}
+.machine-list .q-select {
+  margin: 14px;
+}
+.machine-list button {
   display: flex;
   align-items: center;
+  gap: 14px;
+  padding: 22px 18px;
+  background: transparent;
+  color: inherit;
+  width: 100%;
+  border: none;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.machine-list button:last-child {
+  border: 0;
+}
+.machine-list button:hover,
+.machine-list button[aria-pressed='true'] {
+  background: var(--tint);
+}
+.machine-list button[aria-pressed='true'] {
+  box-shadow: inset 4px 0 #2399ed;
+}
+.machine-list :deep(.hd-app-icon) {
+  width: auto !important;
+  display: flex !important;
+}
+.machine-list :deep(.hd-app-icon__label) {
+  display: none;
+}
+.machine-list .machine-name {
+  min-width: 0;
+  flex: 1;
+}
+.machine-name strong {
+  display: block;
+  font-size: 16px;
+}
+.machine-name span,
+.panel-title span,
+.tool div span {
+  color: var(--muted);
+}
+.machine-detail > .panel-title {
+  margin: -24px -24px 18px;
+}
+.machine-detail h3 {
+  margin: 18px 0;
+}
+.machine-detail > .usage {
+  margin: 16px 0;
+}
+.machine-detail .tool,
+.account-note {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+.tool > div {
+  flex: 1;
+}
+.account-note {
   flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 6px;
+  background: var(--tint);
+  border-radius: 12px;
+  font-size: 14px;
+  padding: 10px 16px;
+  margin-top: 10px;
 }
-.profiles .q-btn {
-  max-width: 100%;
-  font-size: 13px;
-  padding: 4px 12px;
+progress {
+  appearance: none;
+  border: none;
+  border-radius: 4px;
+  background: var(--canvas);
+  overflow: hidden;
+  height: 7px;
 }
-.tool:last-of-type {
-  margin-bottom: 14px;
+progress::-webkit-progress-bar {
+  background: var(--canvas);
+}
+progress::-webkit-progress-value {
+  background: #178fe0;
+}
+@media (max-width: 1100px) {
+  .clients {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 600px) {
+  .machine-detail > .panel-title {
+    margin: -16px -16px 14px;
+  }
+  .machine-list button {
+    padding: 15px 12px;
+    gap: 10px;
+  }
 }
 @media (max-width: 520px) {
   section {

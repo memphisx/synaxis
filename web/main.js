@@ -20,6 +20,9 @@ import '@etesian-design/tokens/styles/base.css'
 import '@etesian-design/vue/style.css'
 import '@etesian-design/quasar/theme.css'
 import '@xterm/xterm/css/xterm.css'
+import '@fontsource/open-sans/latin-400.css'
+import '@fontsource/open-sans/latin-600.css'
+import '@fontsource/open-sans/latin-700.css'
 import App from './App.vue'
 
 createApp(App)

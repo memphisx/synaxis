@@ -40,15 +40,18 @@ const metrics = computed(() =>
       <svg
         v-if="metric.points.length"
         viewBox="0 0 260 54"
+        preserveAspectRatio="none"
         :style="{ color: metric.color }"
         aria-hidden="true"
       >
         <path
+          vector-effect="non-scaling-stroke"
           d="M2 4H258 M2 27H258 M2 50H258"
           stroke="var(--hd-c-divider)"
           stroke-dasharray="3 3"
         />
         <path
+          vector-effect="non-scaling-stroke"
           :d="metric.path"
           stroke="currentColor"
           stroke-width="2"
@@ -56,11 +59,9 @@ const metrics = computed(() =>
           stroke-linejoin="round"
         />
         <circle
-          v-for="(p, i) in metric.points"
-          :key="i"
-          :cx="p.x"
-          :cy="p.y"
-          :r="i === metric.points.length - 1 ? 2 : 1"
+          :cx="metric.points.at(-1).x"
+          :cy="metric.points.at(-1).y"
+          r="2"
           fill="currentColor"
         />
       </svg>
@@ -78,10 +79,13 @@ const metrics = computed(() =>
 <style scoped>
 .metric {
   margin-top: 12px;
+  min-width: 0;
 }
 svg {
   display: block;
   width: 100%;
+  height: 50px;
+  max-width: 100%;
   margin-top: 6px;
 }
 </style>

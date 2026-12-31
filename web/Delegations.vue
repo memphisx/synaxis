@@ -401,6 +401,7 @@ async function showProject(id) {
   projectList.value?.reveal(id)
 }
 defineExpose({
+  inbox,
   configure,
   decisionCount,
   pending,

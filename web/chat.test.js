@@ -53,3 +53,17 @@ test('fork includes retained prompts and answers only up to the selected reply',
   assert.doesNotMatch(draft, /secret|trace|later/)
   assert.equal(forkDraft(rows, rows[2], 'Codex'), '')
 })
+
+import { codexScreen } from './chat.js'
+test('interactive Codex prose wraps to the reader without reformatting diffs or code', () => {
+  const output =
+    '› Previous prompt\n• I checked the\n  package and found\n  a follow-\n  up.\n\n  - old\n  + new\n\n• Code:\n```\n  retain\n  indentation\n```'
+  const result = codexScreen(output)
+  assert.equal(result[0].detail, true)
+  assert.equal(
+    result[1].text,
+    'I checked the package and found a follow-up.\n\n  - old\n  + new',
+  )
+  assert.equal(result[2].text, 'Code:\n```\n  retain\n  indentation\n```')
+  assert.deepEqual(codexScreen('a\n  b'), [{ text: 'a\n  b' }])
+})

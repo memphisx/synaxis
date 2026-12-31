@@ -115,9 +115,10 @@ nav {
   padding: 8px 12px;
 }
 .brand {
-  font-size: 23px;
+  font-size: 26px;
+  letter-spacing: -0.9px;
   font-weight: 600;
-  margin-bottom: 30px;
+  margin-bottom: 18px;
 }
 .caption {
   font-size: 11px;
@@ -129,7 +130,7 @@ nav {
 .item {
   position: relative;
   border-radius: 10px;
-  font-weight: 600;
+  font-weight: 500;
 }
 .item:hover {
   background: #ffffff14;
@@ -148,7 +149,7 @@ nav {
 a {
   color: inherit;
   text-decoration: none;
-  font-size: 14px;
+  font-size: 15px;
 }
 .compact {
   display: none;
@@ -164,6 +165,7 @@ a:after {
 .connection {
   margin-top: auto;
   padding: 18px 12px 0;
+  border-top: 1px solid #ffffff23;
   font-size: 13px;
 }
 b {

@@ -3,6 +3,10 @@ import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { copyText } from './copy.js'
 const props = defineProps({ token: String, empty: Boolean })
 const local = ref(false)
+const panel = ref(props.empty ? 'pair' : '')
+function toggle(value) {
+  panel.value = panel.value === value ? '' : value
+}
 const install = ref(false)
 const name = ref('desk'),
   rows = ref([]),
@@ -52,7 +56,11 @@ async function refresh(action, row) {
     if (action) await request({ Action: action, ID: row.ID, Name: row.Name })
     rows.value = await request()
     error.value = ''
-    if (action) confirm.value = ''
+    if (action) {
+      confirm.value = ''
+      if (action === 'approve' || (action === 'revoke' && !active.value.length))
+        panel.value = ''
+    }
   } catch (e) {
     error.value = e.message
   } finally {
@@ -70,9 +78,29 @@ onUnmounted(() => {
 })
 </script>
 <template>
-  <section class="pair" aria-label="Client pairing">
-    <details :open="empty">
-      <summary>Pair a client</summary>
+  <div class="pairing-region" role="region" aria-label="Client pairing">
+    <div class="pairing-head">
+      <slot />
+      <div class="pair-buttons">
+        <q-btn
+          flat
+          no-caps
+          v-if="active.length"
+          :aria-expanded="panel === 'manage'"
+          @click="toggle('manage')"
+          :label="'Paired clients (' + active.length + ')'"
+        />
+        <q-btn
+          no-caps
+          color="primary"
+          label="Pair a client"
+          :aria-expanded="panel === 'pair'"
+          @click="toggle('pair')"
+        />
+      </div>
+    </div>
+    <section class="pair-form" v-if="panel === 'pair'">
+      <h2>Connect a machine</h2>
       <p>
         Choose a unique name and run this command on the machine with Synaxis
         installed. Use an address reachable from that machine.
@@ -112,9 +140,9 @@ onUnmounted(() => {
         Requests expire after five minutes. On HTTP, use a trusted private
         network.
       </p>
-    </details>
+    </section>
     <p v-if="error" role="alert">{{ error }}</p>
-    <div v-if="pending.length" aria-live="polite">
+    <section v-if="pending.length" aria-live="polite">
       <h3>Pairing requests</h3>
       <p>
         Approve only if the name and code match the terminal on your machine.
@@ -138,9 +166,9 @@ onUnmounted(() => {
           @click="refresh('reject', r)"
         />
       </article>
-    </div>
-    <details v-if="active.length">
-      <summary>Paired clients ({{ active.length }})</summary>
+    </section>
+    <section v-if="active.length && panel === 'manage'">
+      <h2>Manage access</h2>
       <article v-for="r in active" :key="r.ID">
         <b>{{ r.Name }}</b>
         <template v-if="confirm === r.ID">
@@ -165,24 +193,47 @@ onUnmounted(() => {
           @click="confirm = r.ID"
         />
       </article>
-    </details>
-  </section>
+    </section>
+  </div>
 </template>
 <style scoped>
-.pair {
+.pairing-region {
   grid-column: 1/-1;
   min-width: 0;
   overflow-wrap: anywhere;
 }
-summary {
-  cursor: pointer;
-  color: var(--hd-c-link);
-  font-weight: 600;
-  padding: 8px 0;
+.pairing-head,
+.pair-buttons {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.pairing-region section {
+  margin-top: 20px;
+}
+h2 {
+  margin: 0 0 14px;
 }
 code {
-  font-size: 1rem;
+  font-size: 14px;
   user-select: all;
+}
+.pair-form code {
+  display: block;
+  background: var(--canvas);
+  padding: 14px;
+  border-radius: 10px;
+  margin-top: 12px;
+}
+.pair-buttons {
+  gap: 6px;
+}
+@media (max-width: 600px) {
+  .pair-buttons {
+    width: 100%;
+  }
 }
 article {
   padding: 10px 0;

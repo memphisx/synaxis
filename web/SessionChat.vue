@@ -6,10 +6,18 @@ import PromptFile from './PromptFile.vue'
 import { computed, ref, watch, defineAsyncComponent } from 'vue'
 import { exportFile, Notify } from 'quasar'
 import { copyText } from './copy.js'
-import { chatMessages, filterChat, chatExport, forkDraft } from './chat.js'
+import {
+  codexScreen,
+  chatMessages,
+  filterChat,
+  chatExport,
+  forkDraft,
+} from './chat.js'
 import { runEvents } from './runEvents.js'
 const MessageText = defineAsyncComponent(() => import('./MessageText.vue'))
 const props = defineProps({
+  client: String,
+  profile: String,
   active: Boolean,
   oneShot: Boolean,
   hermesStream: Boolean,
@@ -54,7 +62,10 @@ const messages = computed(() => {
       messages.push(...runEvents(turn.raw, props.tool, turn.finished))
       return messages
     })
-  return chatMessages(props.turns, props.output)
+  const rows = chatMessages(props.turns, props.output)
+  return props.tool === 'Codex'
+    ? rows.flatMap((m) => (m.mine ? m : codexScreen(m.text)))
+    : rows
 })
 const fork = ref('')
 const editingFork = ref(false)
@@ -112,32 +123,35 @@ function enter(event) {
 
 <template>
   <div class="conversation">
-    <div class="chat-tools">
-      <q-input
-        v-model="query"
-        dense
-        outlined
-        type="search"
-        label="Find in chat"
-        maxlength="256"
-      />
-      <small v-if="query" role="status"
-        >{{ visible.length }} / {{ messages.length }}</small
-      >
-      <q-btn
-        dense
-        flat
-        no-caps
-        color="primary"
-        :disable="!visible.length"
-        :label="query.trim() ? 'Export matches' : 'Export chat'"
-        @click="download"
-      />
-      <TranscriptDialog
-        v-if="visible.length"
-        :source="() => chatExport(visible, tool)"
-      />
-    </div>
+    <details class="chat-utilities">
+      <summary>Search and export{{ query ? ' · Filter active' : '' }}</summary>
+      <div class="chat-tools">
+        <q-input
+          v-model="query"
+          dense
+          outlined
+          type="search"
+          label="Find in chat"
+          maxlength="256"
+        />
+        <small v-if="query" role="status"
+          >{{ visible.length }} / {{ messages.length }}</small
+        >
+        <q-btn
+          dense
+          flat
+          no-caps
+          color="primary"
+          :disable="!visible.length"
+          :label="query.trim() ? 'Export matches' : 'Export chat'"
+          @click="download"
+        />
+        <TranscriptDialog
+          v-if="visible.length"
+          :source="() => chatExport(visible, tool)"
+        />
+      </div>
+    </details>
     <div v-if="retryLabel && thread.at(-1)?.prompt" class="q-mt-sm">
       <q-btn
         v-if="!confirmRetry"
@@ -197,9 +211,11 @@ function enter(event) {
           />
         </details>
         <template v-else>
-          <b v-if="!message.mine">{{
-            message.label || tool + ' · Session output'
-          }}</b>
+          <div class="author" v-if="!message.mine">
+            <span aria-hidden="true">{{ tool[0] }}</span
+            >{{ message.label || tool }}
+            <small>{{ client }} · {{ profile }}</small>
+          </div>
           <MessageText v-if="message.label === tool" :text="message.text" />
           <div v-else>{{ message.text }}</div>
           <div class="message-actions">
@@ -299,11 +315,23 @@ function enter(event) {
       <q-btn
         color="primary"
         no-caps
-        rounded
-        label="Send"
+        round
+        aria-label="Send"
+        title="Send"
         :disable="disabled || !draft.trim()"
         @click="emit('send')"
-      />
+      >
+        <svg
+          viewBox="0 0 24 24"
+          width="21"
+          height="21"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+        >
+          <path d="M12 20V4m-7 7 7-7 7 7" /></svg
+      ></q-btn>
     </div>
     <div v-if="oneShot" class="text-caption">
       {{
@@ -315,9 +343,8 @@ function enter(event) {
       }}
       Terminal shows the selected turn only.
     </div>
-    <div v-else class="text-caption q-mt-sm">
-      Chat mirrors terminal output and may include echoed input. Use Terminal
-      for interactive prompts.
+    <div v-else class="source-note">
+      Live terminal output · Switch to Terminal for interactive prompts.
     </div>
   </div>
 </template>
@@ -414,5 +441,86 @@ textarea {
   font: inherit;
   font-size: 16px;
   resize: vertical;
+}
+
+.chat-utilities {
+  font-size: 13px;
+  margin: 0 0 6px;
+  text-align: right;
+}
+.chat-utilities summary {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 0;
+  color: var(--muted);
+  font-weight: 500;
+}
+.chat-utilities summary:after {
+  content: '＋';
+  margin-left: 6px;
+}
+.chat-utilities[open] summary:after {
+  content: '−';
+}
+.chat-tools {
+  margin-top: 10px;
+}
+.author {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 600;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+.author > span {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: #086eb8;
+  color: white;
+}
+.workspace .author small {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.feed article {
+  font-size: 16px;
+  line-height: 1.65;
+  margin-bottom: 14px;
+}
+.feed details {
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  font-size: 14px;
+  background: color-mix(in srgb, var(--canvas) 45%, transparent);
+}
+.feed details summary {
+  color: var(--ink);
+}
+.source-note {
+  text-align: center;
+  font-size: 12px;
+  color: var(--muted);
+  margin: 10px 0 0;
+}
+.message-actions {
+  font-size: 12px;
+  line-height: 1;
+}
+.message-actions .q-btn {
+  color: var(--muted);
+  min-height: 22px;
+}
+@media (hover: hover) {
+  article:not(:hover, :focus-within) .message-actions {
+    opacity: 0;
+  }
 }
 </style>
