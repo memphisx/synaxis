@@ -104,9 +104,11 @@ The main workflow publishes the versioned image alongside latest and the SHA tag
 
 Download `synaxis-android.apk` and `SHA256SUMS` from the same GitHub release. Verify the checksum and install the APK on Android 11 or newer. Enter the control plane's LAN address, including the scheme and port. The app displays the server's Quasar dashboard in Android WebView. **Servers** changes the address and **Browser** opens the same server in your browser for features such as file transfers. Use HTTP only on a trusted network. The app needs a running server.
 
-The automatic release workflow builds a universal APK with the release version. Without signing secrets it generates a disposable preview certificate. **Uninstall the previous preview before installing a build signed with a different key.** This clears app-local data. For in-place upgrades, configure GitHub Actions secrets `ANDROID_KEYSTORE_BASE64` (single-line base64 PKCS12 keystore with alias `synaxis`) and `ANDROID_KEYSTORE_PASSWORD` (same password for store and key). Keep a private backup and reuse the same signing key for each version.
+The automatic release workflow builds a universal APK with the release version. Releases require both GitHub Actions repository secrets `ANDROID_KEYSTORE_BASE64` (single-line Base64 PKCS12 keystore with alias `synaxis`) and `ANDROID_KEYSTORE_PASSWORD` (same password for store and key). Missing or invalid credentials stop publication. CI checks the APK signer against the supplied certificate. Keep a private backup and reuse the same key for every release.
 
-For a local build, set `ANDROID_HOME` to an Android SDK containing `platforms;android-36` and `build-tools;36.0.0`. With a JDK, zip, unzip and OpenSSL on PATH, run `scripts/package-android.sh v0.7.0`. The script checks the package, version, launcher, alignment and signature and writes `.cache/release/synaxis-android.apk`.
+Switching from a preview certificate requires uninstalling the old app once, which clears app-local data.
+
+For a local build, set `ANDROID_HOME` to an Android SDK containing `platforms;android-36` and `build-tools;36.0.0`. With a JDK, zip, unzip and OpenSSL on PATH, run `scripts/package-android.sh --check-only` to validate packaging without credentials or exporting an APK. For a signed build, provide both environment variables above and run `scripts/package-android.sh v0.7.0`. The script checks the package, version, launcher, alignment and signature and writes `.cache/release/synaxis-android.apk`.
 
 ## Install a release client
 
