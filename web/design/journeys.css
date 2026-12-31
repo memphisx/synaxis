@@ -1,0 +1,509 @@
+.journey {
+  font:
+    15px/1.55 'Open Sans',
+    sans-serif;
+  color: #233442;
+  background: #eef2f5;
+  height: 100dvh;
+  display: grid;
+  grid-template-columns: 294px minmax(0, 1fr);
+  --link: #0870b9;
+  --line: #dae3ea;
+}
+.journey * {
+  box-sizing: border-box;
+}
+.journey button:not(.q-btn) {
+  font: inherit;
+  font-weight: 600;
+  color: var(--link);
+  border: none;
+  background: none;
+  cursor: pointer;
+  padding: 7px 4px;
+  text-align: left;
+}
+.journey button:not(.q-btn):hover {
+  color: #084976;
+  background: #438dc011;
+  border-radius: 10px;
+}
+.journey button:disabled {
+  opacity: 0.5;
+}
+.journey button:focus-visible {
+  outline: 3px solid #47a7e8;
+}
+.journey .q-btn {
+  font-weight: 600;
+  font-size: 14px;
+  padding: 8px 16px;
+}
+.journey aside {
+  background: linear-gradient(158deg, #24313d, #101821);
+  padding: 23px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  color: white;
+  min-height: 0;
+  overflow: auto;
+  --link: #f1f6ff;
+}
+.journey .wordmark,
+.journey .rowlink,
+.journey .thread,
+.journey .actions,
+.journey header,
+.journey .by,
+.journey .choice,
+.journey .composer,
+.journey .shortcuts,
+.journey .progressline,
+.journey .usage,
+.journey .actions > button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.journey .wordmark {
+  font-weight: 600;
+  font-size: 24px;
+  letter-spacing: -0.9px;
+  padding: 0 9px 14px;
+}
+.journey label {
+  display: block;
+  color: #1069a8;
+  letter-spacing: 1.7px;
+  font-weight: 700;
+  text-transform: uppercase;
+  font-size: 11px;
+}
+.journey aside label {
+  color: #a2b7c8;
+  padding: 20px 10px 9px;
+}
+.journey .find {
+  background: #ffffff0b;
+  border: 1px solid #ffffff29;
+  border-radius: 12px;
+  padding: 11px 14px;
+  color: white;
+  font: inherit;
+  width: 100%;
+}
+.journey .find::placeholder {
+  color: #bac8d3;
+}
+.journey aside button.thread,
+.journey aside button.rowlink {
+  width: 100%;
+  padding: 12px 10px;
+  border-radius: 12px;
+  text-align: left;
+}
+.journey aside button:not(.q-btn):hover {
+  color: white;
+  background: #ffffff14;
+}
+.journey aside button.thread.chosen {
+  background: linear-gradient(#2084c9, #116aad);
+  color: white;
+}
+.journey .thread span:last-child,
+.journey .shrink {
+  min-width: 0;
+  flex: 1;
+}
+.journey .thread b,
+.journey header b,
+.journey header small {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.journey .thread b {
+  font-size: 14px;
+  font-weight: 600;
+}
+.journey small,
+.journey .hint,
+.journey .progressline {
+  display: block;
+  color: #607385;
+  font-size: 13px;
+  font-weight: 400;
+}
+.journey aside small,
+.journey .foot span {
+  color: #b2c6d7;
+  font-size: 12px;
+}
+.journey .rowlink small {
+  margin-left: auto;
+}
+.journey .chosen small {
+  color: #ebf5ff;
+}
+.journey .foot {
+  display: grid;
+  gap: 6px;
+  margin-top: auto;
+  border-top: 1px solid #ffffff25;
+  padding: 15px 8px 0;
+}
+.journey main {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+.journey header {
+  background: white;
+  padding: 14px 4%;
+  border-bottom: 1px solid var(--line);
+  min-height: 78px;
+  justify-content: space-between;
+  font-size: 17px;
+}
+.journey .seg {
+  display: flex;
+  background: #e7eef4;
+  border-radius: 12px;
+  padding: 3px;
+}
+.journey .seg button {
+  padding: 7px 15px;
+  color: #445974;
+  border-radius: 10px;
+  font-size: 14px;
+}
+.journey .seg button[aria-pressed='true'] {
+  background: white;
+  color: #106bb6;
+  box-shadow: 0 1px 3px #1e548c33;
+}
+.journey button.mobile {
+  display: none;
+}
+.journey .scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.journey .reading,
+.journey .dock {
+  width: min(780px, 92%);
+  margin: 0 auto;
+  overflow-wrap: anywhere;
+}
+.journey .reading {
+  padding: 42px 0 28px;
+}
+.journey h1,
+.journey h2 {
+  font:
+    600 30px/1.24 'Open Sans',
+    sans-serif;
+  letter-spacing: -1px;
+  margin: 10px 0 22px;
+}
+.journey h2 {
+  font-size: 19px;
+  letter-spacing: -0.45px;
+  margin: 26px 0 12px;
+}
+.journey p {
+  margin: 10px 0 16px;
+}
+.journey .mine,
+.journey .notice,
+.journey .choice,
+.journey .startbox,
+.journey .composer,
+.journey .usage,
+.journey .brief {
+  padding: 18px 22px;
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  background: white;
+  box-shadow: 0 2px 4px #1d395808;
+}
+.journey .mine {
+  background: #d9ebfb;
+  border-color: #cbe1f6;
+  max-width: 79%;
+  margin-left: auto;
+  margin-bottom: 32px;
+  border-bottom-right-radius: 6px;
+}
+.journey .mine p {
+  margin: 0;
+}
+.journey .notice {
+  margin: 24px 0 12px;
+}
+.journey .notice h2 {
+  margin-top: 0;
+}
+.journey .by {
+  margin: 14px 0;
+}
+.journey details {
+  margin: 22px 0;
+}
+.journey summary {
+  cursor: pointer;
+  font-size: 14px;
+  color: var(--link);
+  font-weight: 600;
+}
+.journey pre,
+.journey code,
+.journey .terminal {
+  font:
+    14px/1.7 'SF Mono',
+    Menlo,
+    monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.journey pre.diff {
+  background: #152433;
+  padding: 15px 18px;
+  border-radius: 13px;
+  color: white;
+}
+.journey del,
+.journey ins {
+  display: block;
+  color: #ffb9b3;
+  text-decoration: none;
+}
+.journey ins {
+  color: #95edca;
+}
+.journey .terminal {
+  background: #101d29;
+  color: #dae8f3;
+  --link: #79c9ff;
+}
+.journey .terminal .notice,
+.journey .terminal .choice {
+  background: #1c3042;
+  border-color: #395366;
+}
+.journey .terminal small,
+.journey .terminal .progressline {
+  color: #adbdcd;
+}
+.journey .actions,
+.journey .shortcuts,
+.journey .progressline {
+  display: flex;
+  flex-wrap: wrap;
+}
+.journey .progressline {
+  margin-top: 20px;
+}
+.journey .progressline span {
+  width: 20px;
+  height: 4px;
+  background: #0a9673;
+  border-radius: 4px;
+}
+.journey .progressline button,
+.journey .startbox .q-btn {
+  margin-left: auto;
+}
+.journey .dock {
+  padding: 8px 0 24px;
+}
+.journey .shortcuts {
+  font-size: 13px;
+  margin-bottom: 6px;
+}
+.journey .shortcuts button:last-child {
+  margin-left: auto;
+}
+.journey .composer {
+  padding: 14px 16px;
+  align-items: flex-end;
+  box-shadow: 0 5px 18px #1439550c;
+}
+.journey textarea {
+  width: 100%;
+  font: inherit;
+  background: none;
+  color: #192c3d;
+  padding: 5px;
+  border: 0;
+  resize: vertical;
+  min-height: 58px;
+}
+.journey .composer:focus-within,
+.journey .startbox:focus-within {
+  border-color: #478bd0;
+}
+.journey textarea:focus {
+  outline: 0;
+}
+.journey .startbox .actions {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  font-size: 14px;
+}
+.journey .choice,
+.journey button.choice {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  background: white;
+  padding: 16px 18px;
+  width: 100%;
+  margin: 10px 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  color: #243b4d;
+  font-weight: 500;
+  flex-wrap: wrap;
+}
+.journey .choice > span:has(b) {
+  flex: 1;
+  min-width: 104px;
+}
+.journey button.choice:hover,
+.journey button.choice[aria-pressed='true'] {
+  background: #e5f3ff;
+  border-color: #459ce2;
+}
+.journey .shade {
+  position: fixed;
+  inset: 0;
+  background: #0d233e69;
+  backdrop-filter: blur(4px);
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+}
+.journey .sheet {
+  background: #f5f8fb;
+  border-radius: 24px;
+  box-shadow: 0 22px 56px #09162838;
+  width: min(540px, 100%);
+  max-height: 94dvh;
+  overflow: auto;
+  padding: 24px 30px 30px;
+}
+.journey .top,
+.journey .usage {
+  justify-content: space-between;
+}
+.journey .paircode {
+  font-size: 32px;
+  letter-spacing: 6px;
+  font-weight: 600;
+  color: #126fae;
+}
+.journey button.danger {
+  color: #b02e28;
+}
+.journey .update {
+  margin-top: 22px;
+}
+@media (max-width: 840px) {
+  .journey {
+    display: block;
+  }
+  .journey main,
+  .journey aside {
+    height: 100dvh;
+  }
+  .journey:not(.listing) aside,
+  .journey.listing main {
+    display: none;
+  }
+  .journey button.mobile {
+    display: block;
+  }
+  .journey header {
+    flex-wrap: wrap;
+    gap: 8px;
+    font-size: 15px;
+    padding: 10px 4%;
+  }
+  .journey .seg {
+    order: 5;
+    width: 100%;
+  }
+  .journey .seg button {
+    flex: 1;
+    text-align: center;
+  }
+  .journey .reading {
+    padding: 21px 0;
+  }
+  .journey .shortcuts {
+    gap: 6px;
+    font-size: 12px;
+  }
+  .journey .mine {
+    max-width: 94%;
+  }
+  .journey .dock {
+    padding-bottom: calc(10px + env(safe-area-inset-bottom));
+  }
+  .journey .sheet {
+    padding: 16px 20px;
+  }
+  .journey h1 {
+    font-size: 25px;
+  }
+  .journey .startbox .q-btn {
+    width: 100%;
+  }
+}
+.journey .composer .q-btn {
+  flex: none;
+  white-space: nowrap;
+  min-width: 78px;
+}
+.journey .composer textarea {
+  min-width: 0;
+}
+.journey .terminal {
+  white-space: normal;
+}
+.journey .terminal .mine {
+  background: #203444;
+  color: #f1f8fe;
+  border-color: #35495a;
+}
+.journey .terminal .reading {
+  max-width: 1050px;
+  width: 94%;
+}
+.journey .choice .hd-icon-lit-shadow,
+.journey .thread .hd-icon-lit-shadow {
+  flex: none;
+}
+.journey .reading .diff {
+  white-space: normal;
+}
+.journey .reading .diff > * {
+  white-space: pre-wrap;
+}
+@media (max-width: 540px) {
+  .journey .choice {
+    gap: 8px;
+  }
+  .journey .choice > span:has(b) {
+    flex: 1 0 64%;
+  }
+  .journey .choice button {
+    margin-left: 0;
+  }
+}
