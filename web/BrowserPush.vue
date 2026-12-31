@@ -12,7 +12,8 @@ const supported =
   'PushManager' in window &&
   'serviceWorker' in navigator
 let manager, subscription
-const removing = ref('')
+const removing = ref(''),
+  confirmForget = ref(false)
 async function request(Action, Subscription, Device) {
   const res = await apiFetch('/auth/push', {
     method: 'POST',
@@ -35,6 +36,7 @@ async function request(Action, Subscription, Device) {
   return res.json()
 }
 async function update(action, device) {
+  confirmForget.value = false
   removing.value = ''
   busy.value = true
   error.value = ''
@@ -175,6 +177,33 @@ onMounted(() => update('status'))
                 >
               </li>
             </ol>
+            <q-btn
+              v-if="!confirmForget"
+              flat
+              dense
+              no-caps
+              :disable="busy"
+              label="Clear delivery history"
+              @click="confirmForget = true"
+            />
+            <template v-else>
+              <p>Clear past attempts and keep all registered browsers?</p>
+              <q-btn
+                flat
+                dense
+                no-caps
+                color="negative"
+                label="Clear history"
+                @click="update('forget')"
+              />
+              <q-btn
+                flat
+                dense
+                no-caps
+                label="Cancel"
+                @click="confirmForget = false"
+              />
+            </template>
           </template>
         </details>
         <template v-if="state.count">
@@ -189,7 +218,8 @@ onMounted(() => update('status'))
           />
           <template v-else>
             <p>
-              Stop Web Push on every device? Each browser must opt in again.
+              Stop Web Push on every device and clear delivery history? Each
+              browser must opt in again.
             </p>
             <q-btn
               flat

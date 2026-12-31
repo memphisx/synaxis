@@ -35,6 +35,7 @@ var accessEvents = map[string]string{
 	"revoke":       "Client pairing revoked",
 	"push-enable":  "Web Push enabled",
 	"push-disable": "Web Push disabled",
+	"push-forget":  "Web Push delivery history cleared",
 	"push-clear":   "Web Push registrations cleared",
 	"revoke-all":   "All dashboard sessions revoked",
 }

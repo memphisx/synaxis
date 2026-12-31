@@ -193,6 +193,8 @@ func (a *accounts) pushRegistration(w http.ResponseWriter, r *http.Request) {
 			s.Devices = slices.DeleteFunc(s.Devices, func(d wp.Subscription) bool { return deviceRef(d) == req.Device })
 			return nil
 		}
+	case "forget":
+		update = func(s *pushState) error { s.Receipts = nil; return nil }
 	case "clear":
 		update = func(s *pushState) error { s.Devices = nil; s.Receipts = nil; return nil }
 	case "enable", "disable":

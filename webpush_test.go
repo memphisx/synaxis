@@ -110,6 +110,13 @@ func TestPushRegistration(t *testing.T) {
 	if err != nil || len(state.Devices) != 1 || state.Devices[0] != sub {
 		t.Fatal("wrong browser retained")
 	}
+	if call("forget", sub, 200) != 1 {
+		t.Fatal("history removal changed registrations")
+	}
+	state, err = a.push.state(t.Context(), nil)
+	if err != nil || len(state.Receipts) != 0 {
+		t.Fatal("history retained")
+	}
 	if call("clear", sub, 200) != 0 {
 		t.Fatal("clear")
 	}
