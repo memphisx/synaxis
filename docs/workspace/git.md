@@ -32,7 +32,7 @@ Git access is disabled by default. Enable it on a client with Git installed, str
 ### Choose a checkout
 
 **Independent local clone** copies the committed repository history into a new sibling directory with independent Git objects, a new `synaxis/<name>` branch and no configured remotes. Uncommitted changes remain in the original checkout. A failed or timed-out clone may leave an incomplete directory. Inspect it locally before retrying.
-For a shared Git history, choose **New worktree** on a main checkout below the workspace root. For example, naming the worktree `review` in `projects/app` creates the branch `synaxis/review` and sibling directory `projects/app-review`. It starts from the inspected commit. The original checkout keeps its changes.
+For a shared Git history, choose **New worktree** on a main checkout below the workspace root. For example, naming the worktree `review` in `projects/app` creates the branch `synaxis/review` and sibling directory `projects/app-review`. Choose the inspected HEAD or a local branch under **Start from**. Synaxis shows the commit and refuses to proceed if the selected branch moves before creation. The original checkout keeps its changes.
 Choose **Use new worktree**, review the launch settings and start a session. Repeat with a different name for another agent. Worktrees share Git history and refs. Commit or preserve changes before cleaning them up locally. Synaxis does not remove worktrees automatically.
 
 In **Sessions → Session details → Review workspace changes**, inspect a running or retained session whose launch directory is the repository root. The diff reflects the current checkout, including edits made by other processes. It is a live review aid and does not preserve historical patches.

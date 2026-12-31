@@ -160,12 +160,20 @@ func (a *agent) workspaceGit(c Command) *gitResult {
 	r.CanCreate = a.gitMode == "worktree" && info.IsDir() && c.WorkDir != a.workspaceRoot
 	r.CanClone = r.CanCreate
 	r.CanImport = r.CanCreate && a.gitSources[c.WorkDir] != ""
-	if c.Operation == "worktree" || c.Operation == "stage-worktree" || c.Operation == "clone-local" {
+	if c.Operation == "branch-worktree" || c.Operation == "worktree" || c.Operation == "stage-worktree" || c.Operation == "clone-local" {
 		r.Error = "Repository changed or cannot create a sibling checkout. Inspect Git again."
 		if !r.CanCreate || c.RequestID != r.Head {
 			return r
 		}
 		base := r.Head
+		if c.Operation == "branch-worktree" {
+			r.Error = "The selected branch changed or disappeared. Inspect Git again."
+			tip := run(512, "show-ref", "--verify", "--hash", "refs/heads/"+c.BranchRef)
+			if err != nil || tip != c.BaseCommit {
+				return r
+			}
+			base = tip
+		}
 		if c.Operation == "stage-worktree" {
 			r.Error = "The published commit is unavailable in this repository. Make it available locally before retrying."
 			if !commitID.MatchString(c.BaseCommit) {
@@ -236,7 +244,19 @@ func (a *agent) workspaceGit(c Command) *gitResult {
 	}
 	r.Branch = run(1024, "branch", "--show-current")
 	r.Status = run(8192, "status", "--short", "--untracked-files=normal", "--ignore-submodules=all")
-	r.Branches = run(4096, "for-each-ref", "--sort=-committerdate", "--format=%(refname:short)", "refs/heads/")
+	refs := run(12288, "for-each-ref", "--sort=-committerdate", "--format=%(objectname) %(refname:strip=2)", "refs/heads/")
+	var names []string
+	for line := range strings.SplitSeq(refs, "\n") {
+		head, branch, ok := strings.Cut(line, " ")
+		if !ok || !commitID.MatchString(head) || branch == "" {
+			continue
+		}
+		names = append(names, branch)
+		if r.CanCreate && len(branch) <= 255 && branch != r.Branch {
+			r.BranchTips = append(r.BranchTips, gitCheckout{Branch: branch, Head: head})
+		}
+	}
+	r.Branches = strings.Join(names, "\n")
 	r.History = run(4096, "log", "-8", "--format=%h %s", "HEAD")
 	r.Conflicts = run(4096, "diff", "--name-only", "--diff-filter=U", "--no-ext-diff", "--no-textconv", "--")
 	raw := run(32768, "worktree", "list", "--porcelain", "-z")

@@ -155,6 +155,7 @@ git -C "$repo" init -q -b main
 echo original > "$repo/fixture.txt"
 git -C "$repo" add fixture.txt
 git -C "$repo" -c core.hooksPath=/dev/null -c commit.gpgsign=false -c user.name=Fixture -c user.email=test@example.invalid commit -qm "Initial fixture"
+git -C "$repo" branch preview
 echo modified > "$repo/fixture.txt"
 gitpath=$(dirname "$(command -v git)")
 export SYNAXIS_FIXTURE_ATLAS="$tmp/start-atlas"

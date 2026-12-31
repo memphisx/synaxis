@@ -149,6 +149,14 @@ func TestWorkspaceGit(t *testing.T) {
 	}
 
 	folder = c.WorkDir
+	fork := Command{ID: "fork", WorkDir: folder, Operation: "branch-worktree", NewName: "parallel", RequestID: git("rev-parse", "HEAD"), BranchRef: "synaxis/review", BaseCommit: status.Head}
+	if a.workspaceGit(fork).Error == "" {
+		t.Fatal("accepted stale branch")
+	}
+	fork.BaseCommit = published
+	if got := a.workspaceGit(fork); got.Error != "" || git("-C", got.Created, "rev-parse", "HEAD") != published {
+		t.Fatal(got)
+	}
 	next := Command{ID: "next", WorkDir: folder, Operation: "stage-worktree", RequestID: git("rev-parse", "HEAD"), NewName: "stage2", BaseCommit: strings.Repeat("0", 40)}
 	if result := a.workspaceGit(next); result.Error == "" || result.Created != "" {
 		t.Fatal("missing commit used HEAD")

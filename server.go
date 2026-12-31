@@ -236,6 +236,7 @@ type gitCheckout struct {
 	Path, Branch, Head string
 }
 type gitResult struct {
+	BranchTips                                                                   []gitCheckout `json:",omitempty"`
 	CanClone                                                                     bool          `json:",omitempty"`
 	CanImport                                                                    bool          `json:",omitempty"`
 	SessionID                                                                    string        `json:",omitempty"`
@@ -258,6 +259,8 @@ func (c Command) validGit(mode, root string) bool {
 		return mode == "worktree" && c.Parent != "" && commitID.MatchString(c.RequestID)
 	case "status", "diff":
 		return mode == "read" || mode == "worktree"
+	case "branch-worktree":
+		return mode == "worktree" && root != c.WorkDir && treeName.MatchString(c.NewName) && commitID.MatchString(c.RequestID) && commitID.MatchString(c.BaseCommit) && len(c.BranchRef) > 0 && len(c.BranchRef) <= 255 && c.Parent == ""
 	case "worktree", "stage-worktree", "clone-local":
 		return mode == "worktree" && root != c.WorkDir && treeName.MatchString(c.NewName) && commitID.MatchString(c.RequestID)
 	}
@@ -435,6 +438,7 @@ func (c Command) validOpen() bool {
 }
 
 type Command struct {
+	BranchRef                              string           `json:",omitempty"`
 	Image                                  string           `json:",omitempty"`
 	Open                                   string           `json:",omitempty"`
 	Conversation                           string           `json:",omitempty"`
@@ -982,7 +986,10 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 				return
 			}
 			git := Command{Node: c.Node, Action: c.Action, ID: c.ID, Operation: c.Operation, WorkDir: c.WorkDir, NewName: c.NewName, RequestID: c.RequestID}
-			if c.Operation == "stage-worktree" {
+			if c.Operation == "branch-worktree" {
+				git.BaseCommit = c.BaseCommit
+				git.BranchRef = c.BranchRef
+			} else if c.Operation == "stage-worktree" {
 				if b == nil || !p.CanHandoff {
 					w.WriteHeader(409)
 					return

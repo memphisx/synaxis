@@ -135,6 +135,7 @@ try {
   await page.getByText(/Independent clone created at/).waitFor()
   await click('Refresh Git')
   await page.getByText('New worktree', { exact: true }).click()
+  await page.getByRole('button', { name: /^preview · / }).click()
   await page.getByLabel('Worktree name').fill('test-task')
   await click('Create worktree')
   await click('Use new worktree')

@@ -14,6 +14,11 @@ const props = defineProps({
   busy: Boolean,
 })
 const emit = defineEmits(['choose', 'publish'])
+const branch = ref(null)
+function chooseBase(tip, source = '') {
+  branch.value = tip
+  sourceID.value = source
+}
 const pending = ref(''),
   issue = ref(''),
   result = ref(null),
@@ -63,6 +68,7 @@ watch(
     clearTimeout(timeout)
     pending.value = ''
     issue.value = next.Error
+    branch.value = null
     result.value = next.Error ? null : next
     clearTimeout(expiry)
     expiry = setTimeout(() => {
@@ -87,7 +93,14 @@ async function request(action) {
     await props.api({
       Action: 'git',
       Operation:
-        action === 'worktree' && source.value ? 'stage-worktree' : action,
+        action === 'worktree' && branch.value
+          ? 'branch-worktree'
+          : action === 'worktree' && source.value
+            ? 'stage-worktree'
+            : action,
+      ...(action === 'worktree' && branch.value
+        ? { BaseCommit: branch.value.Head, BranchRef: branch.value.Branch }
+        : {}),
       Parent: props.review?.SessionID,
       TaskID: props.launch?.ID || props.review?.ID,
       RequestID: action === 'stage-diff' ? result.value.Head : undefined,
@@ -135,9 +148,7 @@ async function request(action) {
     <p v-if="issue" role="alert" class="text-negative">{{ issue }}</p>
     <template v-if="result?.Created">
       <p>
-        {{
-          operation === 'clone-local' ? 'Independent clone' : 'Worktree'
-        }}
+        {{ operation === 'clone-local' ? 'Independent clone' : 'Worktree' }}
         created at {{ result.Created }}
       </p>
       <q-btn
@@ -277,17 +288,36 @@ async function request(action) {
       </details>
       <details v-if="!inspectOnly && result.CanCreate">
         <summary>New worktree</summary>
-        <q-select
-          v-if="sources.length"
-          label="Starting commit"
-          v-model="sourceID"
-          :options="bases"
-          emit-value
-          map-options
-          outlined
-          dense
-          :disable="!!pending"
-        />
+        <div
+          class="branch-options"
+          v-if="sources.length || (!launch && result.BranchTips?.length)"
+          role="group"
+          aria-label="Start worktree from"
+        >
+          <strong>Start from</strong>
+          <button
+            type="button"
+            v-for="base in bases"
+            :key="base.value"
+            :disabled="!!pending"
+            :aria-pressed="!branch && sourceID === base.value"
+            @click="chooseBase(null, base.value)"
+          >
+            {{ base.label }}
+          </button>
+          <template v-if="!launch">
+            <button
+              type="button"
+              v-for="tip in result.BranchTips"
+              :key="tip.Branch"
+              :disabled="!!pending"
+              :aria-pressed="branch?.Branch === tip.Branch"
+              @click="chooseBase(tip)"
+            >
+              {{ tip.Branch }} · {{ tip.Head.slice(0, 12) }}
+            </button>
+          </template>
+        </div>
         <p v-if="source">Published result · {{ source.Result }}</p>
         <p v-if="source && result.CanImport">
           If the commit is missing, this client will fetch it from its
@@ -305,8 +335,9 @@ async function request(action) {
         <p v-if="validName">
           Create <code>synaxis/{{ name }}</code> at
           <code>{{ path }}-{{ name }}</code> from
-          {{ (source?.Handoff.Head || result.Head).slice(0, 12) }}. Uncommitted
-          changes stay in the original checkout.
+          {{
+            (branch?.Head || source?.Handoff.Head || result.Head).slice(0, 12)
+          }}. Uncommitted changes stay in the original checkout.
         </p>
         <q-btn
           no-caps
@@ -349,5 +380,27 @@ pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   font-size: 13px;
+}
+.branch-options {
+  display: grid;
+  gap: 4px;
+  max-height: 180px;
+  overflow: auto;
+  margin-block: 8px;
+}
+.branch-options button {
+  font: inherit;
+  text-align: left;
+  background: transparent;
+  color: inherit;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding: 4px 8px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.branch-options button[aria-pressed='true'] {
+  color: var(--q-primary);
+  border-color: currentColor;
 }
 </style>
