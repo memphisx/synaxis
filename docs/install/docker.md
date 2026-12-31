@@ -21,7 +21,7 @@ From a checkout containing [docker-compose.yml](../../docker-compose.yml), creat
   set -euC
   umask 077
   {
-    echo 'SYNAXIS_IMAGE=ghcr.io/memphisx/synaxis:v0.11.0'
+    echo 'SYNAXIS_IMAGE=ghcr.io/memphisx/synaxis:v0.16.0'
     echo 'SYNAXIS_BIND=127.0.0.1'
     echo 'SYNAXIS_PORT=8080'
   } > .env

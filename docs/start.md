@@ -7,8 +7,8 @@ You need Docker and a macOS or Linux machine with at least one of `codex`, `clau
 ## 1. Start the dashboard
 
 ```sh
-docker run -d --name synaxis -p 127.0.0.1:8080:8080 \
-  -v synaxis-data:/data ghcr.io/memphisx/synaxis:v0.11.0
+docker run -d --pull=always --name synaxis -p 127.0.0.1:8080:8080 \
+  -v synaxis-data:/data ghcr.io/memphisx/synaxis:latest
 ```
 
 If you already started the container from the README, go straight to [the dashboard](http://127.0.0.1:8080). Create your owner account with a password of at least 12 characters. The first account controls all connected machines. Keep the server private until setup is complete.
@@ -17,7 +17,7 @@ For an existing installation that requests an operator key, see [upgrading a key
 
 ## 2. Install the client
 
-Download the archive for your machine and [SHA256SUMS](https://github.com/memphisx/synaxis/releases/download/v0.11.0/SHA256SUMS) from [v0.11.0](https://github.com/memphisx/synaxis/releases/tag/v0.11.0). Keep both files together in a new directory. If you use another server version, download that release instead.
+Download the archive for your machine and `SHA256SUMS` from the [latest release](https://github.com/memphisx/synaxis/releases/latest). Keep both files together in a new directory. If you use another server version, download that release instead.
 
 | Machine | Archive |
 | --- | --- |
@@ -50,6 +50,10 @@ Compare the eight characters printed in the terminal with the request in **Clien
 2. Choose **New session**. Select the machine, tool and profile. Set the working directory to an existing absolute path on the client.
 3. In **Structured chat**, enter a prompt and select **Start session**. Try asking, “What does this project do, and how do I run its tests? Please leave the files unchanged.”
 4. Send a follow-up when the conversation shows **Ready**. For native menus and keyboard input, choose **Terminal** when starting a session.
+
+## Find a task
+
+Press **Ctrl+K** or **⌘K** to search the dashboard. Try “sign in” to find Profiles or “pair a machine” to find Clients. Use the arrow keys to choose a result and Enter to open it. Esc closes the search. When the terminal owns the keyboard, use the **Search** button.
 
 ## Where to go next
 

@@ -20,8 +20,8 @@ Start a coding session on your workstation, ask a second agent on a Linux server
 Run the dashboard with Docker. This starts on localhost and saves the account and history in a named volume.
 
 ```sh
-docker run -d --name synaxis -p 127.0.0.1:8080:8080 \
-  -v synaxis-data:/data ghcr.io/memphisx/synaxis:v0.11.0
+docker run -d --pull=always --name synaxis -p 127.0.0.1:8080:8080 \
+  -v synaxis-data:/data ghcr.io/memphisx/synaxis:latest
 ```
 
 Open [Synaxis](http://127.0.0.1:8080), create your owner account and select **Clients → Pair a client**. [Install the matching macOS or Linux client](docs/start.md#2-install-the-client) on the host where your CLI runs. One client can manage all three tools.

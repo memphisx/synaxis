@@ -11,6 +11,8 @@
 
 ## Release validation
 
+- [x] Tested 2608551 on one Docker host. Eight sessions delivered 32,659 batches to two viewers in ten minutes with 23.6 ms p95 latency. Rolled three replicas back to v0.15.0 and forward again. All three served the original session three seconds after PostgreSQL standby promotion. Verified a separate backup restore, recovered tasks and history, and issued a command after failover.
+
 - [x] Single-host endurance drill on e24dbf2 with eight sessions and two viewers. Delivered 32,455 batches in ten minutes at 24.5 ms p95 latency. Rolled three replicas back to v0.12.0 and forward again. Standby promotion recovered the session in three seconds. Verified the backup through a separate control plane.
 
 - [x] Rehearsed a local three-replica upgrade from v0.11.0, rollback and re-upgrade with a pending command. Separate disposable PostgreSQL promotion restored the original session on every replica in two seconds. The one-minute terminal load test delivered 3,273 batches across eight sessions to two viewers with 25.5 ms p95 latency. These measurements describe a single local Docker host.
@@ -190,6 +192,7 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [x] Browser-local dashboard layouts and split sessions with a read-only second terminal.
 - [x] Mobile overflow menu keyboard navigation and touch keys for interactive terminals.
 - [x] Account setup and a first-client onboarding guide on Overview.
+- [x] Keyboard skip link, named main landmarks, page titles, focus indicators and task-based search across workspace pages.
 - [ ] Accessibility, contextual help and consistent loading, empty and error states across remaining pages.
 
 ### Mobile
