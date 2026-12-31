@@ -23,6 +23,9 @@ const props = defineProps({
 function capacity(value) {
   return (value / 1073741824).toFixed(1) + ' GiB'
 }
+function gpuLabel(gpu) {
+  return (gpu.NVIDIA ? 'NVIDIA GPU ' : 'GPU ') + gpu.Card
+}
 function platform(os) {
   if (os === 'darwin') return 'macOS'
   if (os === 'linux') return 'Linux'
@@ -195,6 +198,26 @@ const current = computed(
             </div>
             <progress :max="total" :value="value" :aria-label="label" />
           </template>
+        </div>
+        <div
+          v-for="gpu in client.host.GPUs"
+          :key="gpuLabel(gpu)"
+          class="gpu-row"
+        >
+          <div class="row justify-between">
+            <span>{{ gpuLabel(gpu) }}</span>
+            <span
+              ><template v-if="gpu.Total"
+                >{{ (gpu.Used / 1073741824).toFixed(1) }} /
+                {{ capacity(gpu.Total) }} VRAM · </template
+              >{{ gpu.Busy }}%</span
+            >
+          </div>
+          <progress
+            :max="100"
+            :value="gpu.Busy"
+            :aria-label="gpuLabel(gpu) + ' utilization'"
+          />
         </div>
         <HostTrend :host="client.host" />
       </div>

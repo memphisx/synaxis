@@ -92,16 +92,6 @@ function percent(key) {
       <span>Load · 1 / 5 / 15 min</span
       ><span>{{ host.Load.map((v) => v.toFixed(2)).join(' / ') }}</span>
     </div>
-    <div v-for="gpu in host.GPUs" :key="gpu.Card" class="row justify-between">
-      <span>GPU {{ gpu.Card }}</span
-      ><span
-        >{{ gpu.Busy }}% busy
-        <template v-if="gpu.Total"
-          >· {{ Math.round(gpu.Used / 1048576) }} /
-          {{ Math.round(gpu.Total / 1048576) }} MiB VRAM</template
-        ></span
-      >
-    </div>
     <div v-if="host.Network" class="row justify-between">
       <span>Network</span
       ><span

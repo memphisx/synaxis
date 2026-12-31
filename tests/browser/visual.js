@@ -89,6 +89,19 @@ function fixtures(mode, i) {
           LimitMode: 'watchdog',
           Capacity: { Limit: 12 },
           Host: {
+            GPUs:
+              j === 1
+                ? [
+                    { Card: 0, Busy: 16 },
+                    {
+                      NVIDIA: true,
+                      Card: 0,
+                      Busy: 74,
+                      Used: 6144 * 2 ** 20,
+                      Total: 12288 * 2 ** 20,
+                    },
+                  ]
+                : [],
             Sampled: time(30 - i),
             Trend: Array.from({ length: 45 }, (_, k) => ({
               Stamp: time((45 - k) * 60),
@@ -514,6 +527,29 @@ async function capture(theme, width, height, mode = 'busy') {
             measured.some(([a, b, n]) => a !== b || n !== 2)
           )
             throw Error('Machine trend layout')
+          await p
+            .locator('.machine-list button')
+            .filter({ hasText: 'Orion' })
+            .click()
+          const gpu = p.locator('.gpu-row')
+          await gpu.filter({ hasText: 'NVIDIA GPU 0' }).waitFor()
+          if (
+            (await gpu.count()) !== 2 ||
+            !(
+              await gpu.filter({ hasText: 'NVIDIA GPU 0' }).innerText()
+            ).includes('6.0 / 12.0 GiB VRAM')
+          )
+            throw Error('Mixed GPU metrics')
+          const meter = gpu.getByRole('progressbar', {
+            name: 'NVIDIA GPU 0 utilization',
+          })
+          if ((await meter.getAttribute('value')) !== '74')
+            throw Error('GPU utilization')
+          await shot('GPU resources')
+          await p
+            .locator('.machine-list button')
+            .filter({ hasText: 'Atlas' })
+            .click()
         }
         if (name === 'New session') {
           if (await p.locator('.launch .q-select:visible').count())

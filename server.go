@@ -153,6 +153,7 @@ type toolOptions struct {
 }
 type networkRate struct{ Receive, Send uint64 }
 type gpuUsage struct {
+	NVIDIA      bool `json:",omitempty"`
 	Card        int
 	Busy        int
 	Used, Total uint64

@@ -8,9 +8,18 @@ Monitor host usage, set limits and control where new work runs.
 
 ## Read host metrics
 
-The **Clients** page shows the client OS, architecture, logical CPU count, available tools and resource limit mode. Host meters sample whole-machine CPU, RAM and the home volume every ten seconds. Aggregate network rates use the change between two host counter samples. They include local traffic and can include virtual interfaces. **Recent host usage** charts up to 60 CPU and memory samples while Clients stays open. Expand **Sample values** for a table. On startup each discovered harness receives a bounded `--version` probe with a temporary home. Only recognized numeric versions are reported. Session CPU and resident memory totals cover running Synaxis sessions only. CPU can exceed 100% across cores. Upgrade the client binary to enable machine and profile discovery.
+The **Clients** page shows the client OS, architecture, logical CPU count, available tools and resource limit mode. Clients report uptime and system load where supported. Host meters sample whole-machine CPU, RAM and the home volume every ten seconds. Aggregate network rates use the change between two host counter samples. They include local traffic and can include virtual interfaces. **Recent host usage** charts up to 60 CPU and memory samples while Clients stays open. Expand **Sample values** for a table. On startup each discovered harness receives a bounded `--version` probe with a temporary home. Only recognized numeric versions are reported. Session CPU and resident memory totals cover running Synaxis sessions only. CPU can exceed 100% across cores. Upgrade the client binary to enable machine and profile discovery.
 
 Set `SYNAXIS_HOST_HISTORY=1` on a client before starting it or installing its service to keep a one-hour CPU and RAM chart across restarts. Once a minute the client writes up to 60 timestamped readings to a local file under `~/.synaxis`, scoped to the client name and server URL. It includes these readings in host reports. Expiry runs while sampling. Stopping the client or disabling the option leaves its last file on disk. The default chart samples only while Clients is open.
+
+### GPU utilization on Linux
+
+Select a machine in **Clients → Host resources**. Each GPU bar shows device utilization. The accompanying VRAM figures show used and total memory when available. These are whole-device readings across all processes. Synaxis displays up to 16 devices and does not enforce GPU limits.
+
+- **NVIDIA** requires [nvidia-smi](https://docs.nvidia.com/deploy/nvidia-smi/index.html) on the Linux client's PATH. The client allows two seconds per query.
+- **Other Linux drivers** can expose `gpu_busy_percent` and optional VRAM counters through `/sys/class/drm`. These readings remain available if the NVIDIA query fails.
+
+NVIDIA indices and DRM card numbers are independent. The client compares PCI addresses locally to avoid counting the same device twice. It sends numeric readings and the card index with a source flag. Missing utilization is omitted, while a measured zero appears as 0%.
 
 ## Manage client capacity
 
@@ -18,7 +27,7 @@ Set **Maintenance starts** and **Maintenance ends** in the browser’s local tim
 
 **Clients → Session capacity** sets a per-client limit of 1 to 12 concurrent sessions, with 12 as the default. On supporting clients, **Sessions per profile** also limits each harness and profile pair independently. Set it to 0 to use only the client limit. Profile names match regardless of case. Running sessions and pending launches consume slots. Lowering the limit leaves active processes alone. **Drain client** pauses new launches, retries, follow-ups and supervisor launches while existing sessions continue. Wait for the live count to reach zero before maintenance. **Resume launches** restores availability, including for waiting supervisors. The client saves confirmed settings in `~/.synaxis/capacity-NAME.json` and reports them after restart.
 
-An empty New session form can suggest another online client in the same group with more available capacity for the selected harness and existing profile. Confirm the destination and workspace before starting. Clients report uptime and system load where supported. Linux clients also read GPU utilization and optional VRAM usage from DRM drivers that provide `gpu_busy_percent` under `/sys/class/drm`. Unsupported counters are omitted.
+An empty New session form can suggest another online client in the same group with more available capacity for the selected harness and existing profile. Confirm the destination and workspace before starting.
 
 ## Client spending thresholds
 

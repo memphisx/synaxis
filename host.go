@@ -62,7 +62,7 @@ func (a *agent) monitorHost(ctx context.Context, home, name, server string) {
 			usage.Free = v.Free
 		}
 		if runtime.GOOS == "linux" {
-			usage.GPUs = readGPUUsage("/sys/class/drm")
+			usage.GPUs = readGPUUsage("/sys/class/drm", nvidiaUsage(ctx))
 		}
 		usage.Uptime, _ = host.UptimeWithContext(ctx)
 		if averages, err := load.AvgWithContext(ctx); err == nil {
@@ -143,14 +143,28 @@ func networkSample(prev *hostnet.IOCountersStat, cur hostnet.IOCountersStat, ela
 }
 
 // DRM exposes these optional counters on some Linux drivers, including AMDGPU.
-// Missing counters stay unavailable. No vendor binaries or device IDs are needed.
-func readGPUUsage(root string) []gpuUsage {
+// PCI addresses are used only on the client to avoid reporting a GPU twice.
+func readGPUUsage(root string, vendor []nvidiaSample) []gpuUsage {
 	cards, _ := filepath.Glob(filepath.Join(root, "card[0-9]*"))
 	var out []gpuUsage
+	for _, sample := range vendor {
+		out = append(out, sample.usage)
+	}
+	if len(out) >= 16 {
+		return out[:16]
+	}
 	for _, card := range cards {
 		n, err := strconv.Atoi(strings.TrimPrefix(filepath.Base(card), "card"))
 		if err != nil {
 			continue
+		}
+		if len(vendor) > 0 {
+			if target, err := os.Readlink(filepath.Join(card, "device")); err == nil {
+				bus := pciAddress(filepath.Base(target))
+				if bus != "" && slices.ContainsFunc(vendor, func(sample nvidiaSample) bool { return sample.bus == bus }) {
+					continue
+				}
+			}
 		}
 		read := func(name string) (uint64, bool) {
 			b, err := os.ReadFile(filepath.Join(card, "device", name))
@@ -190,4 +204,67 @@ func hostTrend(rows []hostSample, h *hostUsage) ([]hostSample, bool) {
 	}
 	out = append(out, sample)
 	return out[max(0, len(out)-60):], true
+}
+
+type nvidiaSample struct {
+	bus   string
+	usage gpuUsage
+}
+
+var pciPattern = regexp.MustCompile(`^(?:0000)?([0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\.[0-7])$`)
+
+func pciAddress(raw string) string {
+	m := pciPattern.FindStringSubmatch(strings.ToLower(raw))
+	if m == nil {
+		return ""
+	}
+	return m[1]
+}
+
+func nvidiaUsage(ctx context.Context) []nvidiaSample {
+	probe, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(probe, "nvidia-smi", "--query-gpu=index,pci.bus_id,utilization.gpu,memory.used,memory.total", "--format=csv,noheader,nounits")
+	cmd.Dir = "/"
+	cmd.Env = []string{"LC_ALL=C"}
+	cmd.WaitDelay = 250 * time.Millisecond
+	out := &previewBuffer{max: 8192}
+	cmd.Stdout = out
+	if err := cmd.Run(); err != nil || out.partial {
+		return nil
+	}
+	return parseNvidia(out.buf.String())
+}
+
+func parseNvidia(data string) []nvidiaSample {
+	var samples []nvidiaSample
+	for line := range strings.SplitSeq(data, "\n") {
+		fields := strings.Split(line, ",")
+		if len(fields) != 5 {
+			continue
+		}
+		for i := range fields {
+			fields[i] = strings.TrimSpace(fields[i])
+		}
+		index, indexErr := strconv.ParseUint(fields[0], 10, 16)
+		bus := pciAddress(fields[1])
+		busy, busyErr := strconv.ParseUint(fields[2], 10, 8)
+		if indexErr != nil || bus == "" || busyErr != nil || busy > 100 {
+			continue
+		}
+		if slices.ContainsFunc(samples, func(s nvidiaSample) bool { return s.bus == bus || s.usage.Card == int(index) }) {
+			continue
+		}
+		g := gpuUsage{Card: int(index), NVIDIA: true, Busy: int(busy)}
+		used, usedErr := strconv.ParseUint(fields[3], 10, 32)
+		total, totalErr := strconv.ParseUint(fields[4], 10, 32)
+		if usedErr == nil && totalErr == nil && used <= total {
+			g.Used, g.Total = used<<20, total<<20
+		}
+		samples = append(samples, nvidiaSample{bus, g})
+		if len(samples) == 16 {
+			break
+		}
+	}
+	return samples
 }

@@ -99,7 +99,8 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [x] Host load averages and uptime, Linux DRM GPU utilization and VRAM counters where supported.
 - [x] Download client diagnostics with allowlisted platform, resource and version fields.
 - [x] Opt-in persistent one-hour client CPU and RAM history across dashboard and worker restarts.
-- [ ] Additional GPU backends.
+- [x] Linux NVIDIA utilization and VRAM with mixed DRM device support.
+- [ ] Validate readings on physical NVIDIA and mixed-GPU Linux hosts.
 - [ ] Harness installation, environment and MCP management, health checks.
 - [x] Persistent per-client concurrency limits, capacity-aware supervisor dispatch and client drain and resume controls.
 - [x] Per-profile concurrency limits for manual, scheduled and supervised launches.
