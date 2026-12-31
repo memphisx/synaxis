@@ -28,7 +28,7 @@ Use Conventional Commits for changes landing on main, including squash merge tit
 | `feat(client)!: change the wire protocol` or a `BREAKING CHANGE: ...` footer on a conventional commit | Major |
 | `docs:`, `test:`, `ci:`, `build:`, `chore:` or `refactor:` without a breaking change | None |
 
-The main workflow publishes the versioned image alongside latest and the SHA tag, then creates a GitHub release with generated notes targeting the same commit. Allow Actions to write repository contents for tags and releases. Merge commits are skipped. Preview the next tag with `python3 .github/scripts/version.py` in a full checkout. Empty output means no release.
+The main workflow stages the image under its commit SHA. If main advances during testing, the newer build handles the release. For a version bump, the workflow creates the GitHub release with its verified downloads before promoting the staged digest to the version tag and latest. If promotion fails after release creation, rerun the publish job while that commit is still current. Allow Actions to write repository contents for tags and releases. Merge commits are skipped. Preview the next tag with `python3 .github/scripts/version.py` in a full checkout. Empty output means no release.
 
 ## Sign Android builds
 

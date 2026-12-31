@@ -197,9 +197,6 @@ jobs:
           images: ghcr.io/${{ github.repository }}
           flavor: latest=false
           tags: |
-            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
-            type=ref,event=tag
-            type=raw,value=${{ steps.version.outputs.tag || 'unused' }},enable=${{ steps.version.outputs.tag != '' }}
             type=sha,format=long
       - name: Build a native image for smoke testing
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -251,7 +248,8 @@ jobs:
           done
           sha256sum synaxis-*.tar.gz synaxis-android.apk > SHA256SUMS
           sha256sum -c SHA256SUMS
-      - name: Publish Linux images
+      - name: Stage Linux images under the commit SHA
+        id: staged
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
@@ -262,9 +260,9 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           secrets: |
             npm_token=${{ secrets.ETESIAN_PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
-      - name: Create GitHub release after image publication
-        if: steps.version.outputs.tag != ''
+      - name: Publish the release and promote its verified image
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.version.outputs.tag }}
-        run: gh release create "$TAG" release/*.tar.gz release/synaxis-android.apk release/SHA256SUMS --target "$GITHUB_SHA" --title "$TAG" --generate-notes
+          DIGEST: ${{ steps.staged.outputs.digest }}
+        run: bash .github/scripts/promote.sh
