@@ -151,6 +151,9 @@ func walkState(dir string, visit func(string, string, []byte) error) error {
 		} else if name == ".pairings" {
 			key = "pairings"
 			value = &[]pair{}
+		} else if name == ".access" {
+			key = "access"
+			value = &[]accessEvent{}
 		} else if name == ".webpush" {
 			key = "webpush"
 			value = &pushState{}
@@ -179,6 +182,10 @@ func walkState(dir string, visit func(string, string, []byte) error) error {
 			return fmt.Errorf("unexpected data in %s", entry.Name())
 		}
 		switch v := value.(type) {
+		case *[]accessEvent:
+			if !validAccessHistory(*v) {
+				return fmt.Errorf("invalid access history")
+			}
 		case *pushState:
 			if !v.valid() {
 				return errPushState

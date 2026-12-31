@@ -87,6 +87,11 @@ func (a *accounts) changePassword(w http.ResponseWriter, r *http.Request) {
 	}
 	status := a.replaceOwner(ctx, before, u)
 	if status == 200 {
+		if input.Action == "" {
+			a.recordAccess("password")
+		} else {
+			a.recordAccess(input.Action)
+		}
 		status = 204
 	}
 	w.WriteHeader(status)

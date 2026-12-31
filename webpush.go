@@ -201,6 +201,9 @@ func (a *accounts) pushRegistration(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(503)
 		return
 	}
+	if update != nil {
+		a.recordAccess("push-" + req.Action)
+	}
 	enabled := false
 	for _, d := range s.Devices {
 		if d == req.Subscription {

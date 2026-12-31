@@ -33,3 +33,11 @@ For a reporting integration, choose **Issue a read-only API key**. A history key
 ## Upgrade from an operator key
 
 Keep the existing `SYNAXIS_ADMIN` or `SYNAXIS_ADMIN_FILE` configuration. Enter the old key once to authorize creating your account. **Use operator key** remains available for legacy access while configured. After verifying password sign-in, remove that setting to disable key access. For PostgreSQL, follow the [cluster key transition](../../deploy/HA.md#dashboard-accounts-and-cluster-key-transition) first. An existing deployment without an account must retain its original admin setting during setup.
+
+## Review account activity
+
+As the owner, open **Settings → Account activity → View activity**. The newest event appears first. **Export activity** downloads the displayed snapshot as JSON. Reload activity to see newer changes from another replica.
+
+The control plane retains the last 256 events. It records timestamps and event types for setup, sign-in, rejected credentials, password and authenticator changes, member and API key changes, pairing decisions, Web Push changes and global dashboard sign-out. It omits account names, addresses, command text, request bodies and credentials. Malformed requests and throttled attempts are excluded. Storage failures produce a server log warning. This is an operational history and is not tamper-proof.
+
+Use **Sign out all devices** to end current dashboard sessions across replicas, including your own. Confirm the action and sign in again. Rotate a compromised password separately. Revoke client registrations and API keys in their respective controls. Use **Remove all browsers** under Web Push to stop notifications on a lost device.

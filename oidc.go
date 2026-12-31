@@ -161,5 +161,6 @@ func (a *accounts) oidcLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
+	a.recordAccess("oidc")
 	json.NewEncoder(w).Encode(map[string]string{"token": token, "role": "owner"})
 }

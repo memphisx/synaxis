@@ -96,7 +96,11 @@ func (a *accounts) consumeFactor(ctx context.Context, u *operatorAccount, code, 
 			return 503
 		}
 		u.Hash = hash
-		return a.replaceOwner(ctx, before, u)
+		status := a.replaceOwner(ctx, before, u)
+		if status == 200 {
+			a.recordAccess("recovery")
+		}
+		return status
 	}
 	if !u.Factor.accept(code, a.factorTime()) {
 		return 401

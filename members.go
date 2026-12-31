@@ -205,6 +205,9 @@ func (a *accounts) manage(internal string) http.HandlerFunc {
 				return
 			}
 		}
+		if r.Method == "POST" {
+			a.recordAccess(input.Action)
+		}
 		out := []memberView{}
 		for _, m := range u.Members {
 			out = append(out, memberView{ID: m.ID, Username: m.Username, Role: m.Role, Expires: m.Expires})

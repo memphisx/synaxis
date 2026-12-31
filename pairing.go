@@ -253,6 +253,9 @@ func (p *pairings) routes(next http.Handler, a *accounts, admin string) http.Han
 			w.WriteHeader(status)
 			return
 		}
+		if !public && r.Method == "POST" {
+			a.recordAccess(in.Action)
+		}
 		if !public && r.Method == "GET" {
 			for name := range p.static {
 				rows = append(rows, pair{Name: name, State: "configured"})

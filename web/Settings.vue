@@ -1,4 +1,5 @@
 <script setup>
+import AccessHistory from './AccessHistory.vue'
 import BrowserPush from './BrowserPush.vue'
 import OwnerPassword from './OwnerPassword.vue'
 import SystemHealth from './SystemHealth.vue'
@@ -202,6 +203,7 @@ async function background(enabled) {
       :nodes="nodes"
       :connected="connected"
     />
+    <AccessHistory v-if="ownerToken" :token="ownerToken" />
     <OwnerPassword v-if="ownerToken" :token="ownerToken" />
     <OperatorMembers v-if="ownerToken" :token="ownerToken" />
     <PhoneLink />

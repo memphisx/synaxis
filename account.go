@@ -36,6 +36,7 @@ func (u operatorAccount) derive(password string) ([]byte, error) {
 }
 
 type accounts struct {
+	auditMu     sync.Mutex
 	push        *browserPush
 	factorClock func() time.Time
 	sso         *ownerSSO
@@ -223,6 +224,8 @@ func (a *accounts) routes(next http.Handler, internal string) http.Handler {
 		mux.HandleFunc("GET /auth/oidc/callback", a.oidcLogin)
 		mux.HandleFunc("POST /auth/oidc/finish", a.oidcLogin)
 	}
+	mux.HandleFunc("GET /auth/access", a.accessLog)
+	mux.HandleFunc("POST /auth/access", a.accessLog)
 	mux.HandleFunc("POST /auth/push", a.pushRegistration)
 	mux.HandleFunc("POST /auth/enrollment", a.enrollment)
 	mux.HandleFunc("POST /auth/password", a.changePassword)
@@ -356,6 +359,7 @@ func (a *accounts) authenticate(w http.ResponseWriter, r *http.Request) {
 		}
 		hash, err := u.derive(input.Password)
 		if err != nil || subtle.ConstantTimeCompare(hash, u.Hash) != 1 || input.Username != u.Username {
+			a.recordAccess("denied")
 			w.WriteHeader(401)
 			return
 		}
@@ -366,6 +370,9 @@ func (a *accounts) authenticate(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if status := a.consumeFactor(ctx, u, strings.TrimSpace(input.Code), input.Password); status != 200 {
+			if status == 401 {
+				a.recordAccess("denied")
+			}
 			w.WriteHeader(status)
 			return
 		}
@@ -384,6 +391,11 @@ func (a *accounts) authenticate(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(401)
 			return
 		}
+	}
+	if setup {
+		a.recordAccess("setup")
+	} else {
+		a.recordAccess(role)
 	}
 	json.NewEncoder(w).Encode(map[string]string{"token": token, "role": role})
 }

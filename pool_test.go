@@ -40,6 +40,17 @@ func TestSharedReplicas(t *testing.T) {
 		defer server.Close()
 		servers = append(servers, server)
 	}
+	t.Run("access events across replicas", func(t *testing.T) {
+		var writes sync.WaitGroup
+		for _, p := range replicas {
+			writes.Go(func() { newAccounts(p.db, "", "").recordAccess("viewer") })
+		}
+		writes.Wait()
+		rows, err := newAccounts(replicas[1].db, "", "").accessHistory(ctx, "")
+		if err != nil || len(rows) != len(replicas) {
+			t.Fatal("missing audit events", err)
+		}
+	})
 	t.Run("shared browser push", func(t *testing.T) {
 		var writes sync.WaitGroup
 		for i, p := range replicas {
