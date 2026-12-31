@@ -259,6 +259,8 @@ func (c Command) validGit(mode, root string) bool {
 		return mode == "worktree" && c.Parent != "" && commitID.MatchString(c.RequestID)
 	case "status", "diff":
 		return mode == "read" || mode == "worktree"
+	case "clone-remote":
+		return mode == "worktree" && root == c.WorkDir && treeName.MatchString(c.NewName) && c.Parent == ""
 	case "branch-worktree":
 		return mode == "worktree" && root != c.WorkDir && treeName.MatchString(c.NewName) && commitID.MatchString(c.RequestID) && commitID.MatchString(c.BaseCommit) && len(c.BranchRef) > 0 && len(c.BranchRef) <= 255 && c.Parent == ""
 	case "worktree", "stage-worktree", "clone-local":
@@ -350,6 +352,7 @@ type Node struct {
 	CapacityError    bool                     `json:",omitempty"`
 	CanTimeRuns      bool                     `json:",omitempty"`
 	CanHandoff       bool                     `json:",omitempty"`
+	GitRemotes       []string                 `json:",omitempty"`
 	GitMode          string                   `json:",omitempty"`
 	Git              *gitResult               `json:",omitempty"`
 	LaunchRoot       string                   `json:",omitempty"`
@@ -981,7 +984,7 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 			w.WriteHeader(204)
 			return
 		case "git":
-			if !c.validGit(p.GitMode, p.LaunchRoot) {
+			if !c.validGit(p.GitMode, p.LaunchRoot) || c.Operation == "clone-remote" && !slices.Contains(p.GitRemotes, c.NewName) {
 				w.WriteHeader(400)
 				return
 			}

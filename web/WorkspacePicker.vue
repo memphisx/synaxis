@@ -15,6 +15,7 @@ const open = ref(false),
   pending = ref(''),
   page = ref(null),
   issue = ref('')
+const cloning = ref('')
 const key = 'synaxis.workspaces.' + props.node.Name
 function saved() {
   try {
@@ -61,27 +62,52 @@ watch(
     }
   },
 )
-async function browse(relative = '') {
+watch(
+  () => props.node.Git,
+  (result) => {
+    if (!cloning.value || result?.Request !== pending.value) return
+    clearTimeout(timeout)
+    pending.value = ''
+    cloning.value = ''
+    issue.value = result.Error
+    if (!issue.value && result.Created) choose(result.Created)
+  },
+)
+async function browse(relative = '', remote = '') {
   if (pending.value || !props.online) return
   const id = Array.from(crypto.getRandomValues(new Uint32Array(3))).join('-')
+  cloning.value = remote
   pending.value = id
   issue.value = ''
   open.value = true
-  timeout = setTimeout(() => {
-    pending.value = ''
-    issue.value = 'Directory request timed out. Try again.'
-  }, 10000)
+  timeout = setTimeout(
+    () => {
+      pending.value = ''
+      issue.value = remote
+        ? 'Clone status unknown. Refresh the workspace root before retrying.'
+        : 'Directory request timed out. Try again.'
+      cloning.value = ''
+    },
+    remote ? 130000 : 10000,
+  )
   try {
     await props.api({
       Node: props.node.Name,
-      Action: 'browse',
-      WorkDir: relative,
+      ...(remote
+        ? {
+            Action: 'git',
+            Operation: 'clone-remote',
+            NewName: remote,
+            WorkDir: props.node.LaunchRoot,
+          }
+        : { Action: 'browse', WorkDir: relative }),
       ID: id,
     })
   } catch (e) {
     if (pending.value === id) {
       clearTimeout(timeout)
       pending.value = ''
+      cloning.value = ''
       issue.value = e.message
     }
   }
@@ -148,10 +174,30 @@ function choose(dir) {
         <b>{{ node.Name }} · Workspaces</b>
         <q-btn dense flat no-caps label="Close browser" @click="open = false" />
       </div>
-      <p v-if="pending" role="status">Reading directories…</p>
+      <p v-if="pending" role="status">
+        {{ cloning ? `Cloning ${cloning}…` : 'Reading directories…' }}
+      </p>
       <p v-if="issue" role="alert" class="text-negative">{{ issue }}</p>
       <template v-if="page && !pending">
         <p>{{ page.Path }}</p>
+        <details v-if="!page.Relative && node.GitRemotes?.length">
+          <summary>Clone a repository</summary>
+          <p>
+            Select a repository approved on this machine. Cloning creates a
+            folder here and selects it as your workspace.
+          </p>
+          <q-btn
+            v-for="alias in node.GitRemotes"
+            :key="alias"
+            dense
+            flat
+            no-caps
+            color="primary"
+            :label="'Clone ' + alias"
+            :disable="!online || page.Dirs?.some((d) => d.Name === alias)"
+            @click="browse('', alias)"
+          />
+        </details>
         <WorkspaceGit
           v-if="page.Repository && node.GitMode"
           :key="page.Path"

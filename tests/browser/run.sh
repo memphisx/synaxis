@@ -161,6 +161,7 @@ gitpath=$(dirname "$(command -v git)")
 export SYNAXIS_FIXTURE_ATLAS="$tmp/start-atlas"
 (
  while [[ ! -e "$SYNAXIS_FIXTURE_ATLAS" ]];do sleep .2;done
+ export SYNAXIS_GIT_REMOTES='{"demo":"https://example.invalid/demo.git"}'
  export SYNAXIS_WORKSPACE_GIT=worktree SYNAXIS_WORKSPACE_STRICT=1 SYNAXIS_WORKSPACE_ROOT="$tmp/work" HOME="$tmp" PATH="$tmp:/bin:/usr/bin:$gitpath" SYNAXIS_KEY=test-only-client-123456789
  mkdir -p "$HOME/.codex"
  "$tmp/native" -client Atlas -server "http://127.0.0.1:$worker_port" -link codex fixture

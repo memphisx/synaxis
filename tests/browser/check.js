@@ -120,6 +120,13 @@ try {
   )
   await directory.fill('')
   await click('Browse workspaces')
+  await page.getByText('Clone a repository', { exact: true }).click()
+  await page.getByRole('button', { name: 'Clone demo', exact: true }).waitFor()
+  assert(
+    !(await page.locator('body').innerText()).includes(
+      'https://example.invalid/demo.git',
+    ),
+  )
   await page.getByRole('button', { name: /Review project/ }).click()
   await page.getByText('No matching folders.').waitFor()
   await click('Inspect Git')

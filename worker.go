@@ -9,12 +9,14 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"net/http"
 	"os"
 	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -52,6 +54,7 @@ type agent struct {
 	workspaceRoot          string
 	gitMode                string
 	gitSources             map[string]string
+	gitRemotes             map[string]string
 	gitResult              *gitResult
 	gitBusy                bool
 	launchRoot             *os.File
@@ -659,6 +662,10 @@ func worker(name, server, key string, shell, local bool) {
 	if err != nil {
 		log.Fatal(err)
 	}
+	a.gitRemotes, err = trustedRemotes(os.Getenv("SYNAXIS_GIT_REMOTES"), a.gitMode)
+	if err != nil {
+		log.Fatal(err)
+	}
 	if a.gitMode != "" {
 		if _, err := exec.LookPath("git"); err != nil {
 			log.Fatal("Workspace Git requires git on PATH")
@@ -828,6 +835,7 @@ func (a *agent) stream(ctx context.Context, url, key string, rep *Report) error 
 		n.ProfileResult = a.profileResult
 		n.Workspace = a.workspace
 		n.Git = a.gitResult
+		n.GitRemotes = slices.Sorted(maps.Keys(a.gitRemotes))
 		n.Check = a.check
 		for _, p := range a.jobs {
 			n.Sessions = append(n.Sessions, p.Session)

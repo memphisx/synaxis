@@ -40,3 +40,15 @@ In **Sessions → Session details → Review workspace changes**, inspect a runn
 Connected operators can see requested Git previews, including filenames, commit subjects and any secrets in a displayed diff. The client clears the preview after one minute. Git runs with hooks disabled, but local repository configuration can still affect operations, including checkout filters. Use a dedicated OS account for isolation. If an operation times out, inspect local branches and worktrees before trying again.
 
 For agent-to-agent review, see [commit handoff](../automation/workflows.md#hand-off-a-committed-stage-for-independent-review).
+
+## Clone an approved HTTPS repository
+
+On a client with strict workspace and worktree mode enabled, set the approved repositories before starting the client or installing its service.
+
+```sh
+export SYNAXIS_GIT_REMOTES='{"demo":"https://github.com/memphisx/synaxis.git"}'
+```
+
+In **New session → Browse workspaces**, open **Clone a repository** at the workspace root. Select **Clone demo**. The client creates the `demo` directory and selects it when ready. An existing directory is never replaced.
+
+Choose up to 32 trusted public repositories. Names start with a letter or digit and use up to 48 letters, digits, underscores or hyphens. Use direct HTTPS addresses without credentials, query strings or redirects. The client clones the default branch without tags or submodules. The checkout retains the remote. Inspect the directory locally if the transfer fails or exceeds two minutes.

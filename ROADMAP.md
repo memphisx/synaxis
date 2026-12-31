@@ -82,7 +82,8 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [x] Create independent local repository clones on a new branch at the reviewed commit.
 - [x] GitHub comparison links for published commits and a local draft with a handoff to the pull request form.
 - [x] Start an isolated branch from a selected local branch tip with stale revision checks.
-- [ ] Remote repository cloning and integrated pull request status and review.
+- [x] Clone public HTTPS repositories approved on each client into new workspace folders.
+- [ ] Integrated pull request status and review.
 
 ### Durable conversations
 - [x] Opt-in encrypted chat snapshots in browser storage with manual redaction, expiry, export, deletion and line search.

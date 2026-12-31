@@ -112,6 +112,9 @@ func (a *agent) workspaceGit(c Command) *gitResult {
 	if !sameDirectory(dir, c.WorkDir) {
 		return r
 	}
+	if c.Operation == "clone-remote" {
+		return a.cloneRemote(c, r)
+	}
 	marker := filepath.Join(c.WorkDir, ".git")
 	info, err := os.Lstat(marker)
 	if err != nil || (!info.IsDir() && !info.Mode().IsRegular()) {
