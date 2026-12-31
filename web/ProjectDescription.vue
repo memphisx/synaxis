@@ -15,6 +15,7 @@ const available = computed(() =>
     return (
       n?.Online &&
       n.CanRunOnce &&
+      !n.Machine?.Archived?.[r.Tool]?.includes(r.Profile) &&
       n.TaskTools?.includes(r.Tool) &&
       (r.Tool !== 'Hermes' || n.HermesStream)
     )

@@ -15,7 +15,7 @@ function expireSnapshots() {
 expireSnapshots()
 const expiryTimer = setInterval(expireSnapshots, 60000)
 onUnmounted(() => clearInterval(expiryTimer))
-import { withinRoot, projectPresets } from './workspaces.js'
+import { withinRoot, projectPresets, projectRoleIssue } from './workspaces.js'
 import CodexThreads from './CodexThreads.vue'
 import CommandPalette from './CommandPalette.vue'
 import Dictation from './Dictation.vue'
@@ -416,6 +416,7 @@ const presets = computed(() =>
   projectPresets(delegations.value?.projects || [], node.value),
 )
 async function usePreset({ role, project }) {
+  if (projectRoleIssue(role, node.value)) return
   if (prompt.value.trim() || starting.value || runTask.value) return
   tool.value = role.Tool
   profile.value = role.Profile
@@ -439,6 +440,7 @@ const validDir = computed(
       new TextEncoder().encode(workDir.value).length <= 4096),
 )
 async function prepareRole(role, project) {
+  if (projectRoleIssue(role, nodes.value[role.Client])) return
   await openClient(role.Client, null, {
     tool: role.Tool,
     profile: role.Profile,
@@ -1401,11 +1403,11 @@ watch(
                 <div>
                   <button
                     v-for="r in presets"
-                    :key="r.label"
-                    :disabled="!!prompt.trim() || starting"
+                    :key="r.project.ID + '-' + r.role.Role"
+                    :disabled="r.disable || !!prompt.trim() || starting"
                     @click="usePreset(r)"
                   >
-                    {{ r.label }}
+                    {{ r.label }}<span v-if="r.reason"> · {{ r.reason }}</span>
                   </button>
                 </div>
               </div>
@@ -2362,6 +2364,7 @@ watch(
         :connected="connected"
         :nodes="nodes"
         @inspect="inspectTask"
+        @open-session="showConversation"
         @launch-role="prepareRole"
       />
       <Analytics

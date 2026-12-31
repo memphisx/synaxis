@@ -57,7 +57,7 @@ function fixtures(mode, i) {
         ID: ids[k],
         Profile: ['work', 'release', 'ci', 'docs', 'work'][k],
         Tool: providers[k % 3],
-        WorkDir: '~/Git/harbour',
+        WorkDir: k === 0 ? '/workspace/harbour' : '~/Git/harbour',
         Status: 'running',
         CPU: Math.round(
           24 + 13 * Math.cos(i * 0.8 + k) + 9 * Math.sin(i * 2.5),
@@ -112,6 +112,7 @@ function fixtures(mode, i) {
             OS: j ? 'linux' : 'darwin',
             Arch: j === 1 ? 'amd64' : 'arm64',
             CPUs: 12,
+            Archived: { Codex: ['retired'] },
             Profiles: {
               Codex: ['work', 'docs', 'ext-personal'],
               'Claude Code': ['release'],
@@ -300,7 +301,7 @@ async function capture(theme, width, height, mode = 'busy') {
                 Tool: providers[i % 3],
                 Role: providers[i % 3],
                 WorkDir: '/workspace/' + Name,
-                Profile: 'default',
+                Profile: i === 0 ? 'retired' : 'default',
               },
             ],
           })),
@@ -434,6 +435,16 @@ async function capture(theme, width, height, mode = 'busy') {
         if (name === 'Sessions') await p.locator('.xterm').first().waitFor()
         await shot(name)
         if (name === 'Projects') {
+          await p.locator('.project-row').nth(1).click()
+          await p.getByText('Profile archived', { exact: true }).waitFor()
+          if (
+            !(await p
+              .getByRole('button', { name: 'Prepare session', exact: true })
+              .isDisabled())
+          )
+            throw Error('Archived role enabled')
+          const back = p.getByText('Back to projects', { exact: true })
+          if (await back.isVisible()) await back.click()
           await p.locator('.project-row').first().click()
           await shot('Project detail')
           await p
@@ -448,6 +459,9 @@ async function capture(theme, width, height, mode = 'busy') {
             .click()
           await shot('Project edit')
           await p.getByRole('button', { name: 'Cancel', exact: true }).click()
+          await p.locator('.project-session').click()
+          await p.waitForURL('**/#sessions/Atlas/' + ids[0])
+          await p.locator('.conversation-bar').waitFor()
         }
         if (name === 'Clients') {
           const measured = await p

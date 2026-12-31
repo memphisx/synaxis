@@ -509,6 +509,8 @@ synaxis scan -client desk -server http://control-plane.local:8080 -recursive ~/G
 
 Open **Projects** to search by name, folder, branch, machine or harness. **Edit project** lets you rename the project and change profiles or instructions. Rescanning the same client and path refreshes the source preview and preserves your edits. It does not recreate deleted roles, unarchive projects or delete entries for missing folders. Moving a directory gives it a new identity. **Prepare session** still checks the client’s workspace permissions.
 
+Select a running session in Projects to open its chat or terminal. Synaxis matches the exact client and folder from the scan or a team role. A session can appear in several projects that share a folder. These links do not change spending attribution.
+
 ### Draft a description
 
 As the owner, select **Draft description** on a project with an online role that supports structured output. Review and edit the context before choosing a profile. The button starts a normal one-shot CLI session with the role’s model and profile. The prompt asks for one sentence using only the supplied text. The harness runs with its usual permissions and may incur provider charges. Review the suggestion and choose **Save description**. The description is separate from the project goal and shared instructions.

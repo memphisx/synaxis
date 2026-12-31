@@ -28,7 +28,7 @@ const props = defineProps({
   connected: Boolean,
   nodes: Object,
 })
-const emit = defineEmits(['inspect', 'navigate', 'launch-role'])
+const emit = defineEmits(['inspect', 'navigate', 'launch-role', 'open-session'])
 const projects = ref([])
 async function saveNote(body) {
   await request(body)
@@ -786,6 +786,7 @@ const hasDecisions = computed(() =>
     :workflows="workflows"
     @plan="(p) => showWorkflow('', p)"
     @inspect="showWorkflow"
+    @open-session="(client, id) => emit('open-session', client, id)"
     @launch="(role, p) => emit('launch-role', role, p)"
   />
   <section

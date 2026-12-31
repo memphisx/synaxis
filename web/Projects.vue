@@ -1,4 +1,6 @@
 <script setup>
+import RunVitals from './RunVitals.vue'
+import { projectSessions, projectRoleIssue } from './workspaces.js'
 import { copyText } from './copy.js'
 import WorkspaceIcon from './WorkspaceIcon.vue'
 import ProviderAvatar from './ProviderAvatar.vue'
@@ -20,7 +22,7 @@ const props = defineProps({
   save: Function,
   saveNote: Function,
 })
-defineEmits(['launch', 'plan', 'inspect'])
+defineEmits(['open-session', 'launch', 'plan', 'inspect'])
 const draft = ref(null),
   busy = ref(false),
   archived = ref(false),
@@ -63,6 +65,9 @@ const selected = ref(''),
   detail = ref(false)
 const current = computed(
   () => visible.value.find((p) => p.ID === selected.value) || visible.value[0],
+)
+const running = computed(() =>
+  props.connected ? projectSessions(current.value, props.nodes) : [],
 )
 function select(id) {
   selected.value = id
@@ -462,6 +467,26 @@ async function submit() {
             <code>{{ p.Folder.Metadata.Commit }}</code>
             {{ p.Folder.Metadata.Subject }}
           </div>
+          <div v-if="running.length">
+            <b>Active sessions in project folders</b>
+            <button
+              type="button"
+              class="project-session"
+              v-for="{ client, session, title } in running"
+              :key="client + '/' + session.ID"
+              @click="$emit('open-session', client, session.ID)"
+            >
+              <ProviderAvatar :tool="session.Tool" :size="30" />
+              <span class="session-title"
+                >{{ title
+                }}<span
+                  >{{ client }} · {{ session.Profile }} ·
+                  {{ session.WorkDir }}</span
+                ></span
+              >
+              <RunVitals :cpu="session.CPU" :memory="session.RSS / 1024" />
+            </button>
+          </div>
           <ProjectDescription
             v-if="owner && !p.Archived"
             :project="p"
@@ -496,7 +521,10 @@ async function submit() {
                   {{ role.Tool === role.Role ? '' : role.Tool + ' / '
                   }}{{ role.Profile }}</span
                 >
-                <span v-if="role.WorkDir && role.WorkDir !== p.Folder?.Path">{{
+                <span v-if="projectRoleIssue(role, nodes[role.Client])">{{
+                  projectRoleIssue(role, nodes[role.Client])
+                }}</span
+                ><span v-if="role.WorkDir && role.WorkDir !== p.Folder?.Path">{{
                   role.WorkDir
                 }}</span>
               </div>
@@ -509,8 +537,7 @@ async function submit() {
               :disable="
                 p.Archived ||
                 !connected ||
-                !nodes[role.Client]?.Online ||
-                !nodes[role.Client]?.Tools?.includes(role.Tool)
+                !!projectRoleIssue(role, nodes[role.Client])
               "
               @click="$emit('launch', role, p)"
             />
@@ -667,6 +694,35 @@ summary {
 }
 .detail h2 {
   font-size: 20px;
+}
+.project-session {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  color: inherit;
+  cursor: pointer;
+  padding: 8px 0;
+  font: inherit;
+}
+.session-title {
+  flex: 1 1 180px;
+  min-width: 0;
+  color: var(--q-primary);
+  overflow-wrap: anywhere;
+}
+.session-title > span {
+  font-size: 12px;
+  display: block;
+  color: var(--muted);
+}
+.project-session:hover .session-title {
+  text-decoration: underline;
 }
 .detail .member {
   padding: 9px 0 0;
