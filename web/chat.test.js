@@ -54,7 +54,7 @@ test('fork includes retained prompts and answers only up to the selected reply',
   assert.equal(forkDraft(rows, rows[2], 'Codex'), '')
 })
 
-import { codexScreen } from './chat.js'
+import { codexScreen, codexResumePicker } from './chat.js'
 test('interactive Codex prose wraps to the reader without reformatting diffs or code', () => {
   const output =
     '› Previous prompt\n• I checked the\n  package and found\n  a follow-\n  up.\n\n  - old\n  + new\n\n• Code:\n```\n  retain\n  indentation\n```'
@@ -66,4 +66,18 @@ test('interactive Codex prose wraps to the reader without reformatting diffs or 
   )
   assert.equal(result[2].text, 'Code:\n```\n  retain\n  indentation\n```')
   assert.deepEqual(codexScreen('a\n  b'), [{ text: 'a\n  b' }])
+})
+
+test('Codex resume controls stay out of chat only while active', () => {
+  const footer =
+    '\n'.repeat(24) +
+    '──── 0 / 0 · 100% ─\n enter resume  esc start new  ^c quit  tab focus sort/filter  ←/→ change option\n^o comfortable view  ^t transcript  ^e expand  ↑/↓ browse'
+  assert.equal(codexResumePicker(footer), true)
+  assert.deepEqual(codexScreen(footer), [])
+  assert.equal(codexResumePicker(footer + '\n• Ready'), false)
+  assert.equal(
+    codexResumePicker('Explain enter resume esc start new ^c quit'),
+    false,
+  )
+  assert.deepEqual(codexScreen('\n  \n  code'), [{ text: '  code' }])
 })

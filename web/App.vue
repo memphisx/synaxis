@@ -35,6 +35,7 @@ import LimitEditor from './LimitEditor.vue'
 import SessionUsage from './SessionUsage.vue'
 import { recordUsage } from './resources.js'
 import PermissionCard from './PermissionCard.vue'
+import { codexResumePicker } from './chat.js'
 import SessionChat from './SessionChat.vue'
 import AccountAccess from './AccountAccess.vue'
 import SavedConnections from './SavedConnections.vue'
@@ -210,6 +211,12 @@ const thread = computed(() => {
   return rows
 })
 const rendered = ref('')
+const pickingConversation = computed(
+  () =>
+    job.value?.Tool === 'Codex' &&
+    !job.value.OneShot &&
+    codexResumePicker(rendered.value),
+)
 function switchView(mode) {
   view.value = mode
   try {
@@ -953,6 +960,7 @@ function send(Action, Input = '', Adjustment) {
   return request
 }
 async function submitChat() {
+  if (pickingConversation.value) return
   const state = conversation.value
   if (
     !chat.value ||
@@ -2042,7 +2050,7 @@ watch(
               v-for="s in node?.Sessions"
               :key="s.ID"
               :aria-pressed="s.ID === id"
-              @click="showConversation(name, s.ID)"
+              @click="id = s.ID"
             >
               <i :class="{ up: online(node) && s.Status === 'running' }"></i
               >{{
@@ -2107,8 +2115,23 @@ watch(
             <p v-if="job?.CanContinue && launchBlocked" role="status">
               {{ launchBlocked }}
             </p>
+            <div v-if="chat && pickingConversation" class="picker-notice">
+              <ProviderAvatar tool="Codex" :size="36" />
+              <strong>Choose a Codex conversation</strong>
+              <span
+                >In Terminal, press Enter to resume a selection or Esc to start
+                a new chat.</span
+              >
+              <q-btn
+                no-caps
+                unelevated
+                color="primary"
+                label="Switch to Terminal"
+                @click="switchView('Terminal')"
+              />
+            </div>
             <SessionChat
-              v-if="chat && conversation"
+              v-else-if="chat && conversation"
               :key="JSON.stringify([name, id])"
               :tool="job.Tool"
               :client="name"
@@ -2434,6 +2457,19 @@ watch(
 .session-work {
   padding: 0;
   overflow: hidden;
+}
+.picker-notice {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  text-align: center;
+  min-height: 300px;
+}
+.picker-notice span {
+  max-width: 36ch;
+  color: var(--muted);
 }
 .session-work.split {
   display: grid;

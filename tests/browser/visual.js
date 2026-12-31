@@ -47,6 +47,9 @@ const text = [
   '• Checking the change against',
   '  the API contract now.',
 ].join('\r\n')
+const picker =
+  '\r\n'.repeat(24) +
+  '──── 0 / 0 · 100% ─\r\n enter resume  esc start new  ^c quit  tab focus sort/filter\r\n^o comfortable view  ^t transcript  ^e expand  ↑/↓ browse'
 function fixtures(mode, i) {
   if (mode === 'empty') return {}
   return Object.fromEntries(
@@ -63,7 +66,7 @@ function fixtures(mode, i) {
           24 + 13 * Math.cos(i * 0.8 + k) + 9 * Math.sin(i * 2.5),
         ),
         RSS: 1024 * (620 + Math.round(125 * Math.cos(i * 0.4)) + k * 100),
-        Output: Buffer.from(text).toString('base64'),
+        Output: Buffer.from(k === 3 ? picker : text).toString('base64'),
         Offset: 0,
         Columns: 72,
       }))
@@ -625,6 +628,30 @@ async function capture(theme, width, height, mode = 'busy') {
             p.getByRole('button', { name, exact: true }).click()
           await click('Chat')
           await shot('Chat')
+          const tabs = p.locator('.session-tabs button')
+          const url = p.url()
+          const draft = p.locator('.composer textarea')
+          await draft.fill('Keep my draft')
+          await tabs.first().click()
+          await p.locator('.picker-notice').waitFor()
+          if (
+            p.url() !== url ||
+            (await p.locator('.focused, .composer, .feed').count())
+          )
+            throw Error('Tab navigation or picker leaked into chat')
+          await shot('Codex picker')
+          await click('Switch to Terminal')
+          await p
+            .locator('.xterm-rows')
+            .getByText(/enter resume/)
+            .first()
+            .waitFor()
+          await tabs.last().click()
+          await click('Chat')
+          await draft.waitFor()
+          if ((await draft.inputValue()) !== 'Keep my draft')
+            throw Error('Draft lost')
+          await draft.fill('')
           await click('Split view')
           await p.getByLabel('Monitor session').click()
           await p.getByRole('option').first().click()

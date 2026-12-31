@@ -52,9 +52,18 @@ export function forkDraft(messages, reply, tool) {
   )
 }
 
+// Only match the active footer. A later reply ends picker mode.
+export function codexResumePicker(text) {
+  return /(?:^|\n)\s*enter\s+resume\s+esc\s+start new\s+\^c\s+quit(?:\s+tab focus sort\/filter)?(?:\s+←\/→ change option)?(?:\s+\^o comfortable view)?(?:\s+\^t transcript)?(?:\s+\^e expand)?(?:\s+↑\/↓ browse)?\s*$/i.test(
+    text.slice(-600),
+  )
+}
+
 // Codex draws its own hanging indents, even when xterm has more columns.
 // Reflow only bullet prose. Keep terminal formatting for code, lists and diffs.
 export function codexScreen(text) {
+  if (codexResumePicker(text)) return []
+  text = text.replace(/^(?:[ \t]*\n)+/, '')
   const lines = text.split('\n')
   if (!lines.some((l) => /^• /.test(l))) return [{ text }]
   const messages = []
