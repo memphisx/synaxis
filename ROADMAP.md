@@ -11,6 +11,9 @@
 
 ## Release validation
 
+- [x] Repeated the single-host upgrade, rollback and re-upgrade between v0.17.0 and bf535fa with a command pending. Three replicas served the original session within three seconds of PostgreSQL promotion. Verified task and history recovery, command delivery and a separate restore. Eight sessions delivered 2,959 batches to two viewers in one minute at 29.5 ms p95 latency.
+- [x] Built four client archives at bf535fa. Verified the revision by running macOS arm64 and Linux arm64 and amd64. Inspected the Intel Mac executable and dynamic dependencies. An Intel Mac or compatible translation environment is still needed to run it.
+
 - [x] On one Docker host, upgraded three replicas from v0.17.0 to 5355d2c, rolled back and upgraded again with a pending command. All replicas served the original session within four seconds of PostgreSQL standby promotion. Verified command delivery, task and history recovery and a separate backup restore. The two-minute load check delivered 6,874 batches across eight sessions to two viewers at 22.9 ms p95 latency.
 
 - [x] Tested 2608551 on one Docker host. Eight sessions delivered 32,659 batches to two viewers in ten minutes with 23.6 ms p95 latency. Rolled three replicas back to v0.15.0 and forward again. All three served the original session three seconds after PostgreSQL standby promotion. Verified a separate backup restore, recovered tasks and history, and issued a command after failover.
@@ -67,7 +70,8 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [x] Checked Hermes v1.1.2 in a disposable container. Structured image input is rejected by the gateway. Verified structured text and follow-up using a local fixture provider.
 - [x] Central review of MCP questions, multiple-choice answers, proposals, results and operator decisions.
 - [x] Opt-in Claude Code permission cards, single-use decisions, notification and limited decision history, verified with a fixture.
-- [ ] Validate live provider hooks, add Hermes permission integration where supported, provider questions and scoped policies. Preserve interactive fallback.
+- [x] Resume a retained Hermes structured turn in the interactive terminal for provider questions and approvals without repeating the user prompt.
+- [ ] Validate live provider hooks and scoped decisions. The tested Hermes CLI detaches on blocking input in finite mode. Recheck support for in-chat responses when the CLI adds an interactive request channel.
 
 ### Profiles and workspaces
 - [x] Link existing or default provider directories with a client-local grant.
@@ -200,7 +204,8 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [x] Mobile overflow menu keyboard navigation and touch keys for interactive terminals.
 - [x] Account setup and a first-client onboarding guide on Overview.
 - [x] Keyboard skip link, named main landmarks, page titles, focus indicators and task-based search across workspace pages.
-- [ ] Accessibility, contextual help and consistent loading, empty and error states across remaining pages.
+- [x] Contextual help in workspace search and automated WCAG checks on the visual review fixtures. The six viewport and theme combinations produced 344 captures with no detected violations or browser errors.
+- [ ] Review keyboard and screen reader behavior with assistive technology on target devices. Check loading, empty and failure states with live data.
 
 ### Mobile
 - [x] Opt-in offline fleet counts with pre-login viewing and deletion.

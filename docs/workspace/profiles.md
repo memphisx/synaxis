@@ -75,7 +75,7 @@ The full client binary also supports local setup and status checks.
 ./synaxis -profile setup Hermes personal
 ```
 
-Local setup uses the same profile environment. **Check sign-in** reports only the status and timestamp. An unconfirmed result can also indicate a CLI error. **Prepare session** fills in the launch controls for review.
+Local setup uses the same profile environment. **Check sign-in** shows the status and check time along with available model names, quota windows or a provider-reported expiry. Raw account output stays on the client. An unconfirmed result can also indicate a CLI error. **Prepare session** fills in the launch controls for review.
 
 ## Recover from a sign-in failure
 
