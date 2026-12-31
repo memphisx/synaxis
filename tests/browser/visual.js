@@ -2,7 +2,7 @@
 // traffic is intercepted. Only assets from the local production build are served.
 import { checkIcons } from './icons.js'
 import { chromium } from 'playwright-core'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join, resolve, sep } from 'node:path'
 const out = process.argv[2] || '.cache/visual'
 const root = resolve(process.argv[3] || 'web/dist')
@@ -305,6 +305,13 @@ async function capture(theme, width, height, mode = 'busy') {
     }
     const data = {
       '/auth/status': { setup: false },
+      '/auth/diagnostics': {
+        Storage: 'PostgreSQL',
+        Platform: 'linux/arm64',
+        Revision: 'development',
+        Runtime: 'go1.27.4',
+        UptimeSeconds: 6500,
+      },
       '/auth/login': { token: 'fixture', role: 'owner' },
       '/auth/pairings': [{ Name: 'Atlas', State: 'active', ID: 'test' }],
       '/history': {
@@ -646,6 +653,28 @@ async function capture(theme, width, height, mode = 'busy') {
             .locator('.machine-list button')
             .filter({ hasText: 'Atlas' })
             .click()
+        }
+        if (name === 'Settings') {
+          await p.getByRole('button', { name: 'Check health' }).click()
+          await p.getByText(/PostgreSQL · Read succeeded/).waitFor()
+          const [download] = await Promise.all([
+            p.waitForEvent('download'),
+            p
+              .getByRole('button', { name: 'Download report', exact: true })
+              .click(),
+          ])
+          const raw = await readFile(await download.path(), 'utf8')
+          const report = JSON.parse(raw)
+          if (
+            report.Storage !== 'PostgreSQL' ||
+            report.Clients !== names.length ||
+            Object.keys(report).length !== 11 ||
+            [...names, ...ids, 'fixture', '/workspace/'].some((value) =>
+              raw.includes(value),
+            )
+          )
+            throw Error('Unexpected diagnostic export')
+          await shot('System health')
         }
         if (name === 'New session') {
           if (await p.locator('.launch .q-select:visible').count())

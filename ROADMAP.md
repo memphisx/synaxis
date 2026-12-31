@@ -198,7 +198,8 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [ ] Physical-device testing, native notifications and secure pairing.
 
 ### Administration and operations
-- [ ] Setup wizard, settings, registration, rotation, retention, backups, migrations, restore drills, audit logs, health and diagnostics.
+- [x] Owner health check and downloadable replica, storage and client diagnostics.
+- [ ] Extend setup guidance, credential rotation, retention, backup and migration tooling, restore drills and audit logs.
 - [x] First-run operator account, password sign-in and shared expiring sessions across replicas.
 - [x] Named owner, viewer and reviewer access, scoped approvals and revocation across replicas.
 - [x] Revocable read-only API keys with time limits and separate history and board scopes.

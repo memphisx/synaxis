@@ -1454,6 +1454,8 @@ watch(
     />
     <main v-if="nodes" v-show="page !== 'Overview'">
       <Settings
+        :nodes="nodes"
+        :connected="connected"
         :owner-token="accessRole === 'owner' ? key : undefined"
         v-if="page === 'Settings'"
         :view="view"

@@ -1,4 +1,5 @@
 <script setup>
+import SystemHealth from './SystemHealth.vue'
 import OperatorMembers from './OperatorMembers.vue'
 import { routes } from './notificationRoutes.js'
 import { validSchedule } from './quietHours.js'
@@ -9,7 +10,13 @@ import {
   notificationsAvailable,
   toggleNotifications,
 } from './preferences.js'
-defineProps({ ownerToken: String, view: String, pushover: Boolean })
+defineProps({
+  nodes: Object,
+  connected: Boolean,
+  ownerToken: String,
+  view: String,
+  pushover: Boolean,
+})
 defineEmits(['view'])
 async function background(enabled) {
   await toggleNotifications(enabled)
@@ -186,6 +193,12 @@ async function background(enabled) {
         />
       </div>
     </section>
+    <SystemHealth
+      v-if="ownerToken"
+      :token="ownerToken"
+      :nodes="nodes"
+      :connected="connected"
+    />
     <OperatorMembers v-if="ownerToken" :token="ownerToken" />
     <PhoneLink />
   </div>

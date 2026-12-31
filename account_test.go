@@ -190,3 +190,26 @@ func TestScopedServiceKeys(t *testing.T) {
 		}
 	}
 }
+
+func TestDiagnosticsOwnerOnly(t *testing.T) {
+	const admin = "fixture-private-operator-secret"
+	dir := t.TempDir()
+	a := newAccounts(nil, dir, admin)
+	h := a.routes(http.NotFoundHandler(), admin)
+	for _, token := range []string{"", "not-allowed", admin} {
+		req := httptest.NewRequest("GET", "/auth/diagnostics", nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		if token != admin {
+			if w.Code != 403 {
+				t.Fatal(w.Code)
+			}
+			continue
+		}
+		var fields map[string]any
+		if w.Code != 200 || w.Header().Get("Cache-Control") != "no-store" || json.Unmarshal(w.Body.Bytes(), &fields) != nil || len(fields) != 5 || fields["Storage"] != "Local files" || strings.Contains(w.Body.String(), dir) || strings.Contains(w.Body.String(), admin) {
+			t.Fatal(w.Code, w.Body.String())
+		}
+	}
+}

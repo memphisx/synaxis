@@ -212,6 +212,7 @@ type accountContext struct{}
 func (a *accounts) routes(next http.Handler, internal string) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/auth/members", a.manage(internal))
+	mux.HandleFunc("GET /auth/diagnostics", a.diagnostics(internal))
 	mux.HandleFunc("GET /auth/status", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Content-Type", "application/json")

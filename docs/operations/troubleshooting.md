@@ -2,6 +2,10 @@
 
 # Troubleshooting
 
+## Check system health
+
+As the owner, open **Settings → System health → Check health**. The check reads account storage on the replica that handled your request. The dashboard counts connected clients reporting history, recovery, capacity or usage storage errors. A different client build can be expected during an upgrade. Use **Download report** to save the platform, build, runtime, check time, uptime and counts without machine names or conversation data. A successful read does not test writes or the other replicas.
+
 ## The dashboard asks for an operator key on first use
 
 A fresh installation opens account creation. Check whether the server has `SYNAXIS_ADMIN` or `SYNAXIS_ADMIN_FILE` configured, including through Compose. These enable legacy access independently of the database. If this is an existing installation, follow the [account migration steps](../install/accounts.md#upgrade-from-an-operator-key) before changing those settings. Clearing the database loses state and leaves environment settings in place.
