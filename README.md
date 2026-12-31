@@ -296,7 +296,7 @@ The **Clients** page shows the client OS, architecture, logical CPU count, avail
 
 Choose a profile under a tool to prepare a session, then review its limits and press Start. Enter a new profile name to create it on launch. Names accept 1–48 letters (ASCII), digits, underscores or hyphens. Clients report up to 64 profile directory names per available tool in alphabetical order, refreshed about every 15 seconds and on launch. Profile discovery skips symlinks and never reads credentials. A listed profile does not imply an active login.
 
-Each managed session gets HOME, CODEX_HOME, CLAUDE_CONFIG_DIR and HERMES_HOME pointing at `~/.synaxis/profiles/<tool>/<profile>` on that client, with private XDG paths and a minimal environment. This separates file locations only. OS keychains, project configuration and filesystem permissions can still be shared. Verify each provider's login behavior before using real accounts. No credentials are imported from existing profiles. Login prompts and any secrets printed by a CLI are visible to the control plane.
+Managed sessions set provider configuration directories, XDG paths and normally `HOME` under `~/.synaxis/profiles/<tool>/<profile>` on the client. On macOS, Claude Code keeps the client account’s real `HOME`, `USER` and `LOGNAME` for Keychain access. `CLAUDE_CONFIG_DIR` still selects the profile. Other tools Claude runs may use the real home directory. This separates file locations only. OS keychains, project configuration and filesystem permissions can still be shared. Verify each provider's login behavior before using real accounts. No credentials are imported from existing profiles. Login prompts and any secrets printed by a CLI are visible to the control plane.
 
 In **Profiles → Profile defaults**, save an optional description, colour, preferred model, reasoning effort, CPU and memory limits. These values are shared with operators. Keep sensitive data out of the fields. Synaxis stores them in `.synaxis-profile.json` inside the isolated profile, so they follow renames and archive restores. **Prepare session** on the profile page loads the defaults. From **New session**, select **Apply profile defaults** to replace the corresponding form values before launch. Project assignments, automatic workflows and existing runs keep their own settings.
 
@@ -343,7 +343,7 @@ Close other writers before resuming. The worker blocks simultaneous explicit ope
 
 ### Share a local terminal
 
-Enable **Clients → Pair a client → Enable local run and attach**, or add `-local` when starting the client or installing its service. Only run one instance of that client. Programs running under the same OS account can access its private Unix socket. Anyone with dashboard session access can see terminal activity. Keep login prompts in a separate local terminal.
+Enable **Clients → Pair a client → Enable local run and attach**, or add `-local` when starting the client or installing its service. Only run one instance of that client. Programs running under the same OS account can access its private Unix socket. Anyone with dashboard session access can see terminal activity. Use **Profiles** for provider sign-in.
 
 ```sh
 synaxis -client desk -server http://control-plane.local:8080 -local
@@ -361,9 +361,23 @@ Use **Ctrl+]** to detach. Run `synaxis attach SESSION_ID` with the Synaxis ID pr
 
 `synaxis run codex` and `synaxis run hermes` use the managed `default` profile unless you specify `-profile` or `SYNAXIS_PROFILE`. Provider modes are available through `-open resume`, `-open agents` and `-open attach` with `-conversation ID` where required. Local starts observe client capacity, maintenance and workspace restrictions. When spending thresholds require server admission, launch on the dashboard and attach locally. Interactive sessions use the existing history, watch and supervision controls. Structured runs and machine shells cannot be attached through this socket.
 
-### Local profile setup
+### Sign in from the control plane
 
-Open **Profiles**, select a client and harness, then choose or enter a profile name. Run the displayed command directly in a local terminal on the client machine, as the user who runs the client. Use the updated full Synaxis binary. The control-plane image does not include the helper.
+Upgrade both the control plane and client. As the owner, open **Profiles**, choose the client and harness, then select a linked or managed profile or enter a new managed name. From a session, expand **Session information** to sign in again with its current profile.
+
+- **Sign in to Claude Code** runs `claude auth login`. Open the provider link in your browser and submit the authorization code if prompted. Enter passwords only on the provider site.
+- **Sign in to Codex** runs `codex login --device-auth`. Follow the device instructions in the panel. The provider account or workspace must allow device authorization.
+- **Configure provider** opens the interactive `hermes model` selector.
+
+The worker uses the same profile as a normal launch and automatically checks status after a successful Claude or Codex login. A running CLI may need to be restarted to pick up changes. Signing in to a linked profile changes the account used by other processes sharing it.
+
+One sign-in runs per client. The worker cancels it after ten minutes or when its control connection drops. If the control plane switches replicas, check the profile before retrying. The panel relays prompts and responses through the control plane in memory. They are excluded from dashboard snapshots, session history and persistent command queues. **HTTP carries this traffic in clear text.** Use HTTPS or an isolated trusted network.
+
+On macOS, [Claude Code manages its own credential storage](https://code.claude.com/docs/en/authentication). A Keychain write failure can still require attention on the Mac. Synaxis does not unlock Keychain or store the Mac login password.
+
+### Optional local setup
+
+The full client binary also supports local setup and status checks.
 
 ```sh
 ./synaxis -profile setup Codex work
@@ -373,7 +387,7 @@ Open **Profiles**, select a client and harness, then choose or enter a profile n
 ./synaxis -profile setup Hermes personal
 ```
 
-Setup runs the harness login or Hermes provider selector with the same profile environment used by sessions. Local status is available for Codex and Claude Code. On supported clients, **Check sign-in** runs the status command for an existing profile. The client keeps only the latest result and timestamp in memory. CLI output stays off the control plane. An unconfirmed result can also indicate a CLI error. Avoid entering secrets in streamed terminals or chat. **Prepare session** fills in the launch controls for review.
+Local setup uses the same profile environment. **Check sign-in** reports only the status and timestamp. An unconfirmed result can also indicate a CLI error. **Prepare session** fills in the launch controls for review.
 
 ## Streaming and upgrades
 

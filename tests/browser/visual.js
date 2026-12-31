@@ -80,6 +80,7 @@ function fixtures(mode, i) {
           CanSetWorkDir: true,
           CanAdjust: true,
           CanCheckProfile: true,
+          CanProfileLogin: true,
           CanTimeRuns: true,
           CanRunOnce: true,
           CanEditProfiles: true,

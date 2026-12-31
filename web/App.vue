@@ -44,6 +44,7 @@ import WorkspacePicker from './WorkspacePicker.vue'
 import WorkspaceGit from './WorkspaceGit.vue'
 import WorkspaceNav, { links } from './WorkspaceNav.vue'
 import Profiles from './Profiles.vue'
+import ProfileLogin from './ProfileLogin.vue'
 import Clients from './Clients.vue'
 syncAppearance()
 const fleetUsage = ref([])
@@ -1190,6 +1191,7 @@ watch(
         :pushover="Object.values(nodes).some((n) => n.Pushover)"
       />
       <Profiles
+        :owner="accessRole === 'owner'"
         :initial-client="name"
         :api="api"
         v-if="page === 'Profiles'"
@@ -1929,6 +1931,20 @@ watch(
             <summary>Session information</summary>
             <code>{{ job.ID }}</code>
             <p v-if="job.WorkDir">{{ job.WorkDir }}</p>
+            <ProfileLogin
+              v-if="
+                accessRole === 'owner' &&
+                node.CanProfileLogin &&
+                ['Codex', 'Claude Code', 'Hermes'].includes(job.Tool)
+              "
+              :key="JSON.stringify([name, job.Tool, job.Profile])"
+              :api="api"
+              :client="name"
+              :tool="job.Tool"
+              :profile="job.Profile"
+              :linked="node.Machine?.Links?.[job.Tool]?.[job.Profile]"
+              :disabled="!online(node) || node.Check?.State === 'checking'"
+            />
           </details>
           <details
             v-if="node?.GitMode && job.WorkDir"

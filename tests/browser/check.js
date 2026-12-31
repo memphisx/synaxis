@@ -358,6 +358,27 @@ try {
     0,
   )
   await page.getByLabel('Profile name', { exact: true }).fill('default')
+  await click('Sign in to Codex')
+  await page.getByRole('link', { name: /Open Codex authorization/ }).waitFor()
+  await click('Cancel sign-in')
+  await page.getByLabel('Harness', { exact: true }).click()
+  await page.getByRole('option', { name: 'Claude Code' }).click()
+  await click('Sign in to Claude Code')
+  const authorize = page.getByRole('link', {
+    name: /Open Claude Code authorization/,
+  })
+  await authorize.waitFor()
+  assert.equal(
+    await authorize.getAttribute('href'),
+    'https://claude.ai/oauth/authorize?fixture=sample',
+  )
+  await page.getByLabel('Authorization code').fill('demo-reply')
+  await click('Submit code')
+  await page.getByText('Provider setup completed.').waitFor()
+  await click('Close')
+  await page.getByText(/CLI confirmed sign-in/).waitFor()
+  await page.getByLabel('Harness', { exact: true }).click()
+  await page.getByRole('option', { name: 'Codex', exact: true }).click()
   await click('Check sign-in')
   await page.getByText(/CLI confirmed sign-in/).waitFor()
   assert.equal(await page.getByText('private status output').count(), 0)

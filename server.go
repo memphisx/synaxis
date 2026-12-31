@@ -288,6 +288,7 @@ type Node struct {
 	Workspace        *workspacePage           `json:",omitempty"`
 	HermesStream     bool                     `json:",omitempty"`
 	Check            *profileCheck            `json:",omitempty"`
+	CanProfileLogin  bool                     `json:",omitempty"`
 	CanCheckProfile  bool                     `json:",omitempty"`
 	CanAdjust        bool                     `json:",omitempty"`
 	Host             *hostUsage               `json:",omitempty"`
@@ -382,12 +383,24 @@ type Command struct {
 	Node, Action, ID, Tool, Profile, Input string
 	Seq                                    int
 }
+
+// Private login output travels only on the authenticated worker stream and
+// owner POSTs holding the flow ID. Keep it out of Node and dashboard snapshots.
+type loginFrame struct {
+	ID, State string
+	Output    []byte `json:",omitempty"`
+}
 type Report struct {
+	Login *loginFrame `json:",omitempty"`
+
 	Node
 	Ack      int
 	Instance string
 }
 type peer struct {
+	login      *loginFrame
+	loginUntil time.Time
+
 	connection   string
 	observations map[string]*observation
 	Node
@@ -549,6 +562,16 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 		peers[name] = p
 		if delta {
 			mergeOutput(p.Node, report.Node)
+		}
+		if p.login != nil {
+			if time.Now().After(p.loginUntil) {
+				p.login = nil
+			} else if f := report.Login; f != nil && f.ID == p.login.ID && len(f.Output) <= 65536 {
+				p.login = f
+				if f.State != "running" {
+					p.login.Output = nil
+				}
+			}
 		}
 		p.Node = report.Node
 		p.Name = name
@@ -869,6 +892,59 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 				return
 			}
 			c = Command{Node: c.Node, Action: c.Action, ID: c.ID, WorkDir: c.WorkDir}
+		case "profile-login":
+			if !p.CanProfileLogin {
+				w.WriteHeader(409)
+				return
+			}
+			switch c.Operation {
+			case "begin":
+				if !valid.MatchString(c.Profile) || !slices.Contains(p.Tools, c.Tool) || (c.Tool != "Claude Code" && c.Tool != "Codex" && c.Tool != "Hermes") || (p.login != nil && time.Now().Before(p.loginUntil) && (p.login.State == "starting" || p.login.State == "running")) || p.Check != nil && p.Check.State == "checking" {
+					w.WriteHeader(409)
+					return
+				}
+				c = Command{Node: c.Node, Action: c.Action, Operation: "begin", Tool: c.Tool, Profile: c.Profile, ID: rand.Text()}
+			case "poll", "input", "cancel":
+				if p.login == nil || c.ID != p.login.ID || time.Now().After(p.loginUntil) {
+					w.WriteHeader(409)
+					return
+				}
+				if c.Operation == "poll" {
+					w.Header().Set("Content-Type", "application/json")
+					json.NewEncoder(w).Encode(p.login)
+					return
+				}
+				if c.Operation == "input" && (len(c.Input) > 4096 || p.login.State != "running") {
+					w.WriteHeader(409)
+					return
+				}
+				c = Command{Node: c.Node, Action: c.Action, Operation: c.Operation, ID: c.ID, Input: c.Input}
+			default:
+				w.WriteHeader(400)
+				return
+			}
+			if err := enqueue(p, c); err != nil {
+				w.WriteHeader(503)
+				return
+			}
+			if c.Operation == "begin" {
+				p.login = &loginFrame{ID: c.ID, State: "starting"}
+				p.loginUntil = time.Now().Add(11 * time.Minute)
+				// Expire output even when the worker goes offline mid-flow.
+				flowID := c.ID
+				time.AfterFunc(11*time.Minute, func() {
+					mu.Lock()
+					defer mu.Unlock()
+					if p.login != nil && p.login.ID == flowID {
+						p.login = nil
+					}
+				})
+			}
+			if c.Operation == "cancel" {
+				p.login = nil
+			}
+			w.Write([]byte(c.ID))
+			return
 		case "edit-profile":
 			if !p.CanEditProfiles || (c.Operation == "purge" && (!p.CanPurge || p.Machine == nil || !slices.Contains(p.Machine.Archived[c.Tool], c.Profile))) || (c.Defaults != nil && !p.CanSetDefaults) || !c.validProfileEdit() || !slices.Contains(p.Tools, c.Tool) {
 				w.WriteHeader(400)

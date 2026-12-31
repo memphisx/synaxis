@@ -2,10 +2,12 @@
 import { computed, ref, watch } from 'vue'
 import { colors, profileDefaults } from './profileDefaults.js'
 import LinkProfile from './LinkProfile.vue'
+import ProfileLogin from './ProfileLogin.vue'
 import ProfileActions from './ProfileActions.vue'
 import { Notify } from 'quasar'
 const props = defineProps({
   initialClient: String,
+  owner: Boolean,
   api: Function,
   nodes: Object,
   connected: Boolean,
@@ -61,9 +63,6 @@ const linked = computed(
 )
 const known = computed(() => names.value?.includes(profile.value))
 const valid = computed(() => /^[a-zA-Z0-9_-]{1,48}$/.test(profile.value))
-const args = computed(() =>
-  tool.value === 'Claude Code' ? "'Claude Code'" : tool.value,
-)
 const sessions = computed(
   () =>
     node.value?.Sessions?.filter(
@@ -190,10 +189,7 @@ watch(tool, () => {
           Client offline. Profile information may be out of date.
         </p>
         <p v-else-if="archived">Restore this profile to use it again.</p>
-        <p v-else-if="known">
-          This directory exists on {{ client }}. Sign-in status is checked
-          locally.
-        </p>
+        <p v-else-if="known">This profile is stored on {{ client }}.</p>
         <p v-else>Setup creates the directory on {{ client }} if needed.</p>
         <p v-if="defaults?.Description">{{ defaults.Description }}</p>
         <ProfileActions
@@ -209,6 +205,23 @@ watch(tool, () => {
           @select="profile = $event"
         />
         <template v-if="!archived">
+          <div class="login-actions" v-if="owner">
+            <ProfileLogin
+              v-if="node.CanProfileLogin"
+              :key="JSON.stringify([client, tool, profile])"
+              :api="api"
+              :client="client"
+              :tool="tool"
+              :profile="profile"
+              :linked="linked"
+              :disabled="
+                !connected || !node.Online || node.Check?.State === 'checking'
+              "
+            />
+            <p v-else>
+              Update the Synaxis client on {{ client }} to sign in here.
+            </p>
+          </div>
           <div
             v-if="known && node.CanCheckProfile && tool !== 'Hermes'"
             class="check"
@@ -266,32 +279,15 @@ watch(tool, () => {
             :profile="profile"
             :linked="linked"
           />
-          <template v-else>
-            <hr />
-            <h2>
-              {{ tool === 'Hermes' ? 'Configure provider' : 'Sign in' }} on
-              {{ client }}
-            </h2>
-            <p>
-              Run this in a local terminal as the user running the client.
-              Complete any prompts there. Keep sign-in codes out of Synaxis chat
-              and terminal sessions.
-            </p>
-            <code>./synaxis -profile setup {{ args }} {{ profile }}</code>
-            <template v-if="tool !== 'Hermes'">
-              <p>Check sign-in status locally</p>
-              <code>./synaxis -profile status {{ args }} {{ profile }}</code>
-            </template>
-            <p>
-              Directory names refresh automatically within about 15 seconds.
-            </p></template
-          >
         </template>
       </section>
     </template>
   </div>
 </template>
 <style scoped>
+.login-actions {
+  margin: 14px 0;
+}
 .check {
   margin-bottom: 18px;
   font-size: 13px;

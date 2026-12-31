@@ -29,6 +29,11 @@ unset SYNAXIS_ADMIN_FILE SYNAXIS_CLIENTS_FILE SYNAXIS_DATABASE_URL SYNAXIS_DATAB
 cat >"$tmp/codex" <<'FAKE'
 #!/bin/sh
 if [ "$1" = --version ]; then echo 'Codex 1.2.3';exit 0;fi
+if [ "$*" = 'login --device-auth' ];then
+ echo 'https://auth.openai.com/codex/device'
+ read -r answer
+ exit 1
+fi
 if [ "$1" = login ] && [ "$2" = status ];then echo 'private status output';exit 0;fi
 if [ "$1" = resume ] && [ "$#" -eq 1 ] && [ "$CODEX_HOME" -ef "$HOME/.codex" ];then echo 'Picker ready';read -r line;exit 0;fi
 if [ "$#" -eq 0 ];then echo 'Ready';read -r line;exit 0;fi
@@ -88,6 +93,14 @@ cat >"$tmp/claude" <<'FAKE'
 #!/bin/sh
 if [ "$1" = --version ];then echo "Claude Code 2.0.0";exit 0;fi
 if [ "$1" = --help ];then printf '%s\n' "--model <model> alias 'fixture-model'" "--effort <level> (low, medium, high, xhigh, max)" "--include-partial-messages";exit 0;fi
+if [ "$*" = 'auth status' ];then test -f "$CLAUDE_CONFIG_DIR/fixture-ready";exit $?;fi
+if [ "$*" = 'auth login' ];then
+ echo 'https://claude.ai/oauth/authorize?fixture=sample'
+ read -r answer
+ test "$answer" = demo-reply || exit 1
+ touch "$CLAUDE_CONFIG_DIR/fixture-ready"
+ exit $?
+fi
 test "$1" = --settings || exit 1
 case "$2" in *PermissionRequest*) ;; *) exit 2;; esac
 test "$3" = --include-partial-messages || exit 5

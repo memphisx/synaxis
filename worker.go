@@ -37,6 +37,7 @@ type proc struct {
 	input chan string
 }
 type agent struct {
+	login           *profileLogin
 	loadedCodex     *codexInventory
 	links           string
 	capacity        *launchPolicy
@@ -115,6 +116,11 @@ func (a *agent) apply(c Command) {
 	a.applyLocked(c)
 }
 func (a *agent) applyLocked(c Command) {
+	if c.Action == "profile-login" {
+		a.handleLogin(c)
+		return
+	}
+
 	if c.Action == "capacity" {
 		a.capacityError = !c.Capacity.valid() || a.capacityPath == "" || saveJSON(a.capacityPath, c.Capacity) != nil
 		if !a.capacityError {
@@ -640,7 +646,7 @@ func worker(name, server, key string, shell, local bool) {
 	if err := a.restore(); err != nil {
 		log.Fatal(err)
 	}
-	rep := Report{Node: Node{LocalTerminal: local, CanOpenProvider: true, CanSetBudgets: true, CanReportIssues: true, ClientBuild: buildRevision, CanScheduleMaintenance: true, CanLimitProfiles: true, CanHandoff: a.gitMode != "", GitMode: a.gitMode, LaunchRoot: launchRoot, CanReview: true, Recovery: a.recovery != nil, CanTimeRuns: true, CanSetDefaults: true, CanEditProfiles: true, CanPurge: true, CanBrowse: a.workspaceRoot != "", HermesStream: a.hermes.stream, CanCheckProfile: true, CanAdjust: true, CanRunOnce: true, CanSetWorkDir: true, Name: name, Tools: a.tools, TaskTools: taskTools, LimitMode: a.mode}, Instance: rand.Text()}
+	rep := Report{Node: Node{LocalTerminal: local, CanOpenProvider: true, CanSetBudgets: true, CanReportIssues: true, ClientBuild: buildRevision, CanScheduleMaintenance: true, CanLimitProfiles: true, CanHandoff: a.gitMode != "", GitMode: a.gitMode, LaunchRoot: launchRoot, CanReview: true, Recovery: a.recovery != nil, CanTimeRuns: true, CanSetDefaults: true, CanEditProfiles: true, CanPurge: true, CanBrowse: a.workspaceRoot != "", HermesStream: a.hermes.stream, CanCheckProfile: true, CanProfileLogin: true, CanAdjust: true, CanRunOnce: true, CanSetWorkDir: true, Name: name, Tools: a.tools, TaskTools: taskTools, LimitMode: a.mode}, Instance: rand.Text()}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	var closeBroker func()
@@ -713,6 +719,7 @@ func (a *agent) stream(ctx context.Context, url, key string, rep *Report) error 
 		return err
 	}
 	defer c.Close()
+	defer a.disconnectLogin()
 	if !supportsProtocol(res.Header.Get(protocolHeader)) {
 		return errWorkerProtocol
 	}
@@ -761,6 +768,10 @@ func (a *agent) stream(ctx context.Context, url, key string, rep *Report) error 
 			n.Sessions = append(n.Sessions, p.Session)
 		}
 		frame := *rep
+		if a.login != nil {
+			f := a.login.frame
+			frame.Login = &f
+		}
 		frame.Node = seen.delta(n)
 		a.Unlock()
 		return writeFrame(c, frame)
@@ -778,7 +789,7 @@ func (a *agent) stream(ctx context.Context, url, key string, rep *Report) error 
 			for _, cmd := range commands {
 				if cmd.Seq > rep.Ack {
 					a.apply(cmd)
-					if cmd.Action == "start" || cmd.Action == "edit-profile" {
+					if cmd.Action == "start" || cmd.Action == "profile-login" && cmd.Operation == "begin" || cmd.Action == "edit-profile" {
 						refreshAt = time.Time{}
 					}
 					rep.Ack = cmd.Seq
