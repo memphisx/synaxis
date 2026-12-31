@@ -93,6 +93,14 @@ try {
           .filter((entry) => /sessionTerminal-.*\.js$/.test(entry.name)).length,
     )
   assert.equal(await terminalResources(), 0)
+  const skip = page.getByRole('link', { name: 'Skip to content' })
+  await skip.focus()
+  await page.keyboard.press('Enter')
+  assert.equal(
+    await page.evaluate(() => document.activeElement.id),
+    'workspace-content',
+  )
+  assert.equal(await page.title(), 'Overview · Synaxis')
   await page.getByText('Getting started', { exact: true }).click()
   await page.getByText('Prepare a profile', { exact: true }).waitFor()
   await click('Save offline summary')
@@ -1097,6 +1105,12 @@ try {
   await spend.getByText('0 of 3 linked runs priced').waitFor()
   await page.keyboard.press('Control+k')
   const search = page.getByRole('combobox', { name: 'Search workspace' })
+  await search.fill('pair a machine')
+  await page.getByRole('option', { name: /Clients.*Pair a machine/ }).waitFor()
+  await search.fill('sign in')
+  await page
+    .getByRole('option', { name: /Profiles.*Sign in to a harness/ })
+    .waitFor()
   await search.fill('workflow pilot')
   await search.press('Enter')
   await overview.getByText(/Complete · 2 of 2 completed/).waitFor()

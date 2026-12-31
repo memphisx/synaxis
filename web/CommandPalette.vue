@@ -8,6 +8,21 @@ const dialog = ref(),
   query = ref(''),
   active = ref(0),
   visible = ref(false)
+const help = {
+  Overview: 'Check fleet status and customize the dashboard layout',
+  Clients: 'Pair a machine, inspect CPU, GPU and memory, or set capacity',
+  Sessions: 'Start a new session or switch between chat and terminal',
+  Inbox: 'Review alerts and notifications that need attention',
+  Projects: 'Organize repositories, review pull requests and set budgets',
+  Approvals: 'Allow or deny tool permissions and pending requests',
+  Delegations: 'Assign a task to another agent and review its output',
+  Factory: 'Build workflows with stages and review gates',
+  Supervision: 'Monitor idle sessions and assign a backup supervisor',
+  Profiles: 'Sign in to a harness, link an account or change CLI defaults',
+  Settings: 'Change your password, set up an authenticator or manage access',
+  Analytics: 'Compare token usage and costs by model or client',
+  History: 'Find past runs and inspect their results',
+}
 const items = computed(() => {
   if (!visible.value) return []
   const options = links.map(([label]) => ({ kind: 'Page', label }))
@@ -31,12 +46,21 @@ const items = computed(() => {
     }
   }
   const words = query.value.toLowerCase().trim().split(/\s+/)
-  return options.filter((o) => {
-    const text = [o.kind, o.label, o.id, ...(o.tags || [])]
+  const direct = []
+  const related = []
+  for (const item of options) {
+    const text = [item.kind, item.label, item.id, ...(item.tags || [])]
       .join(' ')
       .toLowerCase()
-    return words.every((w) => text.includes(w))
-  })
+    const hint = item.kind === 'Page' && help[item.label]
+    if (words.every((w) => text.includes(w))) direct.push(item)
+    else if (
+      hint &&
+      words.every((w) => text.includes(w) || hint.toLowerCase().includes(w))
+    )
+      related.push({ ...item, hint })
+  }
+  return direct.concat(related)
 })
 watch(query, () => move(0))
 watch(
@@ -123,11 +147,12 @@ onUnmounted(() => window.removeEventListener('keydown', shortcut, true))
         @click="choose(item)"
       >
         <span>{{ item.kind }}</span
-        >{{ item.label }}
+        >{{ item.label }}<small v-if="item.hint">{{ item.hint }}</small>
       </div>
     </div>
     <p v-if="!items.length" role="status">
-      No matches. Try a client name, project or session tag.
+      No matches. Try a client, project, session tag or a task like “pair a
+      machine”.
     </p>
     <footer>↑ ↓ Navigate · Enter Open · Esc Close</footer>
   </dialog>
@@ -175,6 +200,11 @@ input {
   border-radius: 9px;
   cursor: pointer;
   overflow-wrap: anywhere;
+}
+small {
+  grid-column: 2;
+  color: var(--muted);
+  line-height: 1.4;
 }
 [role='option']:hover,
 [aria-selected='true'] {

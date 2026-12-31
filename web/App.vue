@@ -103,6 +103,11 @@ function checkAffectedProfile(client, tool, profile) {
   profileIssue.value = { tool, profile }
   navigate('Profiles')
 }
+function skipNavigation() {
+  const target = document.getElementById('workspace-content')
+  target?.focus({ preventScroll: true })
+  window.scrollTo(0, 0)
+}
 watch(page, (p) => {
   if (p !== 'Profiles') profileIssue.value = null
   if (p !== 'Clients') pairing.value = false
@@ -1402,6 +1407,15 @@ watch(
   },
   { flush: 'post' },
 )
+watch(
+  [() => !!nodes.value, focused, page],
+  ([signedIn, conversation, name]) => {
+    document.title = signedIn
+      ? (conversation ? 'Conversation' : name) + ' · Synaxis'
+      : 'Synaxis'
+  },
+  { immediate: true },
+)
 </script>
 <template>
   <div :class="{ workspace: nodes, focused, 'access-screen': !nodes }">
@@ -1410,6 +1424,12 @@ watch(
         page === 'New session' ? prompt : inSessions ? conversation?.draft : ''
       "
     />
+    <a
+      v-if="nodes && !focused"
+      href="#workspace-content"
+      class="skip-navigation"
+      @click.prevent="skipNavigation"
+    >Skip to content</a>
     <WorkspaceNav
       v-if="nodes && !focused"
       :page="page === 'New session' ? 'Sessions' : page"
@@ -1449,7 +1469,7 @@ watch(
       <SavedConnections />
       <OfflineSummary />
     </section>
-    <p v-if="error" class="text-negative text-center">{{ error }}</p>
+    <p v-if="error" class="text-negative text-center" role="alert">{{ error }}</p>
     <p
       class="text-negative text-center"
       v-if="Object.values(nodes || {}).some((n) => n.HistoryError)"
@@ -1457,6 +1477,10 @@ watch(
       Session history could not be saved. Check the server storage.
     </p>
     <Overview
+      id="workspace-content"
+      role="main"
+      aria-label="Overview"
+      tabindex="-1"
       :owner="accessRole === 'owner'"
       :captions="captions"
       @prepare-codex="(r) => prepareCodex(r, r.client)"
@@ -1471,7 +1495,13 @@ watch(
       @launch="newSession"
       @navigate="navigate"
     />
-    <main v-if="nodes" v-show="page !== 'Overview'">
+    <main
+      v-if="nodes"
+      v-show="page !== 'Overview'"
+      :id="page === 'Overview' ? undefined : 'workspace-content'"
+      :aria-label="focused ? 'Conversation' : page"
+      tabindex="-1"
+    >
       <Settings
         :nodes="nodes"
         :connected="connected"

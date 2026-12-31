@@ -721,3 +721,22 @@
   box-shadow: none;
   border: 0;
 }
+
+.workspace .skip-navigation {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 3000;
+  transform: translateY(calc(-100% - 16px));
+  background: var(--canvas);
+  color: var(--link);
+  padding: 8px 12px;
+  border-radius: 8px;
+}
+.workspace .skip-navigation:focus {
+  transform: none;
+}
+.workspace :where(a, button, summary, [tabindex="0"]):focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: 2px;
+}
