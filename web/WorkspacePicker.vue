@@ -120,24 +120,29 @@ function choose(dir) {
         @click="toggle"
       />
     </div>
-    <q-select
-      v-if="available.length"
-      dense
-      outlined
-      label="Bookmarked workspaces"
-      :options="available"
-      :model-value="bookmarks.includes(path) ? path : null"
-      @update:model-value="choose"
-    />
-    <q-select
-      v-if="recent.length"
-      dense
-      outlined
-      label="Recent workspaces"
-      :options="recent"
-      :model-value="recent.includes(path) ? path : null"
-      @update:model-value="choose"
-    />
+    <template
+      v-for="[title, paths] in [
+        ['Bookmarked workspaces', available],
+        ['Recent workspaces', recent],
+      ]"
+      :key="title"
+    >
+      <div
+        v-if="paths.length"
+        class="quick-paths"
+        role="group"
+        :aria-label="title"
+      >
+        <button
+          v-for="dir in paths"
+          :key="dir"
+          @click="choose(dir)"
+          :aria-pressed="path === dir"
+        >
+          {{ dir }}
+        </button>
+      </div></template
+    >
     <section v-if="open" class="directory">
       <div class="row justify-between items-center">
         <b>{{ node.Name }} · Workspaces</b>

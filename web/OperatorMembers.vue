@@ -68,165 +68,178 @@ onMounted(() => load())
 </script>
 <template>
   <section>
-    <small>OPERATOR ACCESS</small>
-    <p>
-      Viewers can read the entire dashboard, including live terminals and
-      project instructions. Reviewers can also approve or reject existing tasks
-      without editing them. Approval makes work available for clients to claim.
-      Only the owner controls sessions and accounts.
-    </p>
-    <div
-      v-for="person in people"
-      :key="person.ID"
-      class="row items-center q-gutter-sm"
-    >
-      <strong>{{ person.Username }}</strong
-      ><span>{{ person.Role }}</span>
-      <span v-if="person.Expires"
-        >API key · expires {{ new Date(person.Expires).toLocaleString() }}</span
+    <div>
+      <h2>Operator access</h2>
+      <p>
+        Viewers can read the entire dashboard, including live terminals and
+        project instructions. Reviewers can also approve or reject existing
+        tasks without editing them. Approval makes work available for clients to
+        claim. Only the owner controls sessions and accounts.
+      </p>
+    </div>
+    <div class="controls">
+      <div
+        v-for="person in people"
+        :key="person.ID"
+        class="row items-center q-gutter-sm"
       >
-      <template v-if="deleting === person.ID">
-        <q-btn flat no-caps label="Keep account" @click="deleting = ''" />
+        <strong>{{ person.Username }}</strong
+        ><span>{{ person.Role }}</span>
+        <span v-if="person.Expires"
+          >API key · expires
+          {{ new Date(person.Expires).toLocaleString() }}</span
+        >
+        <template v-if="deleting === person.ID">
+          <q-btn flat no-caps label="Keep account" @click="deleting = ''" />
+          <q-btn
+            flat
+            no-caps
+            color="negative"
+            :label="
+              person.Expires
+                ? 'Confirm key revocation'
+                : 'Confirm account removal'
+            "
+            :disable="busy"
+            @click="load({ Action: 'remove', ID: person.ID })"
+          />
+        </template>
         <q-btn
+          v-else
           flat
           no-caps
           color="negative"
-          :label="
-            person.Expires
-              ? 'Confirm key revocation'
-              : 'Confirm account removal'
-          "
-          :disable="busy"
-          @click="load({ Action: 'remove', ID: person.ID })"
+          :label="'Remove ' + person.Username"
+          @click="deleting = person.ID"
         />
-      </template>
+      </div>
+      <details>
+        <summary>Issue a read-only API key</summary>
+        <p>
+          History includes paths, labels and usage. Board access includes
+          private project notes, tasks and results. Neither grants live terminal
+          access. Use HTTPS and store the key privately.
+        </p>
+        <q-input
+          v-model="keyName"
+          dense
+          outlined
+          label="Key name"
+          maxlength="48"
+        />
+        <q-select
+          dense
+          outlined
+          label="Read scope"
+          v-model="scope"
+          :options="['history', 'board']"
+        />
+        <q-input
+          dense
+          outlined
+          label="Expires in days"
+          hint="1 to 90"
+          v-model="days"
+          inputmode="numeric"
+        />
+        <q-btn
+          no-caps
+          color="primary"
+          label="Issue API key"
+          :disable="
+            busy ||
+            !!issued ||
+            !/^[A-Za-z0-9_-]{1,48}$/.test(keyName) ||
+            !/^[1-9][0-9]?$/.test(days) ||
+            Number(days) > 90
+          "
+          @click="
+            load({
+              Action: 'issue',
+              Username: keyName,
+              Role: scope,
+              Days: Number(days),
+            })
+          "
+        />
+      </details>
+      <div v-if="issued">
+        <p>Save this key now. It will not be shown again.</p>
+        <q-input
+          outlined
+          dense
+          readonly
+          label="Issued API key"
+          :model-value="issued"
+        />
+        <q-btn flat no-caps label="Hide key" @click="issued = ''" />
+      </div>
+      <details>
+        <summary>Add a dashboard account</summary>
+        <q-input
+          outlined
+          dense
+          autocomplete="off"
+          label="New username"
+          v-model="name"
+          maxlength="48"
+          hint="Letters, digits, underscores and hyphens"
+        />
+        <q-select
+          dense
+          outlined
+          :options="['viewer', 'reviewer']"
+          label="Account role"
+          v-model="role"
+        />
+        <q-input
+          outlined
+          dense
+          type="password"
+          autocomplete="new-password"
+          label="New account password"
+          v-model="password"
+          hint="At least 12 characters"
+        />
+        <q-btn
+          color="primary"
+          no-caps
+          label="Create dashboard account"
+          :disable="!valid || busy"
+          @click="
+            load({
+              Action: 'add',
+              Username: name,
+              Password: password,
+              Role: role,
+            })
+          "
+        />
+      </details>
+      <p v-if="problem" role="alert">{{ problem }}</p>
       <q-btn
-        v-else
         flat
         no-caps
-        color="negative"
-        :label="'Remove ' + person.Username"
-        @click="deleting = person.ID"
+        label="Refresh accounts"
+        :disable="busy"
+        @click="load()"
       />
     </div>
-    <details>
-      <summary>Issue a read-only API key</summary>
-      <p>
-        History includes paths, labels and usage. Board access includes private
-        project notes, tasks and results. Neither grants live terminal access.
-        Use HTTPS and store the key privately.
-      </p>
-      <q-input
-        v-model="keyName"
-        dense
-        outlined
-        label="Key name"
-        maxlength="48"
-      />
-      <q-select
-        dense
-        outlined
-        label="Read scope"
-        v-model="scope"
-        :options="['history', 'board']"
-      />
-      <q-input
-        dense
-        outlined
-        label="Expires in days"
-        hint="1 to 90"
-        v-model="days"
-        inputmode="numeric"
-      />
-      <q-btn
-        no-caps
-        color="primary"
-        label="Issue API key"
-        :disable="
-          busy ||
-          !!issued ||
-          !/^[A-Za-z0-9_-]{1,48}$/.test(keyName) ||
-          !/^[1-9][0-9]?$/.test(days) ||
-          Number(days) > 90
-        "
-        @click="
-          load({
-            Action: 'issue',
-            Username: keyName,
-            Role: scope,
-            Days: Number(days),
-          })
-        "
-      />
-    </details>
-    <div v-if="issued">
-      <p>Save this key now. It will not be shown again.</p>
-      <q-input
-        outlined
-        dense
-        readonly
-        label="Issued API key"
-        :model-value="issued"
-      />
-      <q-btn flat no-caps label="Hide key" @click="issued = ''" />
-    </div>
-    <details>
-      <summary>Add a dashboard account</summary>
-      <q-input
-        outlined
-        dense
-        autocomplete="off"
-        label="New username"
-        v-model="name"
-        maxlength="48"
-        hint="Letters, digits, underscores and hyphens"
-      />
-      <q-select
-        dense
-        outlined
-        :options="['viewer', 'reviewer']"
-        label="Account role"
-        v-model="role"
-      />
-      <q-input
-        outlined
-        dense
-        type="password"
-        autocomplete="new-password"
-        label="New account password"
-        v-model="password"
-        hint="At least 12 characters"
-      />
-      <q-btn
-        color="primary"
-        no-caps
-        label="Create dashboard account"
-        :disable="!valid || busy"
-        @click="
-          load({
-            Action: 'add',
-            Username: name,
-            Password: password,
-            Role: role,
-          })
-        "
-      />
-    </details>
-    <p v-if="problem" role="alert">{{ problem }}</p>
-    <q-btn
-      flat
-      no-caps
-      label="Refresh accounts"
-      :disable="busy"
-      @click="load()"
-    />
   </section>
 </template>
 <style scoped>
+.controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+.controls > .q-btn {
+  justify-self: start;
+}
 summary {
   cursor: pointer;
   color: var(--hd-c-link);
-  margin: 14px 0;
+  margin: 5px 0;
 }
 .q-field {
   margin-top: 12px;

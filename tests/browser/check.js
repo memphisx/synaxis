@@ -247,8 +247,7 @@ try {
     await page.getByRole('link', { name, exact: true }).click()
   }
   await nav('Approvals')
-  await page.getByLabel('Answer for Atlas').click()
-  await page.getByRole('option', { name: 'Debug' }).click()
+  await click('Debug')
   await click('Send reply')
   await page.getByText('No approvals waiting').waitFor()
   await page.getByText('Decision history').click()
@@ -332,10 +331,7 @@ try {
   await page.getByRole('link', { name: '← Sessions' }).click()
   await click('+ New session')
   await click('ext-fixture')
-  await page
-    .getByRole('combobox', { name: 'Conversation', exact: true })
-    .click()
-  await page.getByRole('option', { name: 'Resume conversation' }).click()
+  await click('Resume conversation')
   await page.getByLabel('Conversation UUID (optional)').waitFor()
   await click('Start session')
   await page.locator('.focused .conversation-bar').waitFor()
@@ -449,8 +445,7 @@ try {
   )
   await nav('Sessions')
   await click('+ New session')
-  await page.getByLabel('Harness', { exact: true }).click()
-  await page.getByRole('option', { name: 'Hermes' }).click()
+  await click('Hermes')
   await page.getByText('Structured chat').click()
   await click('Recover from snapshot')
   await page.getByLabel('Snapshot passphrase').fill('browser fixture only')
@@ -461,6 +456,7 @@ try {
     /Browser fixture redacted/,
   )
   await page.getByLabel('Prompt', { exact: true }).fill('Read docs')
+  await page.locator('.limits summary').click()
   const timeoutField = page.getByLabel('Runtime limit (minutes)')
   await timeoutField.fill('10081')
   assert(
@@ -610,9 +606,9 @@ try {
   await click('Resume workflow')
   await page.getByRole('button', { name: 'Pause workflow' }).waitFor()
   await nav('Inbox')
-  await page.locator('article.unread').nth(1).waitFor()
+  await page.locator('.task-row.unread').nth(1).waitFor()
   await click('Mark visible read')
-  assert.equal(await page.locator('article.unread').count(), 0)
+  assert.equal(await page.locator('.task-row.unread').count(), 0)
   await nav('Factory')
   await click('Cancel remaining work')
   await click('Confirm cancellation')
@@ -700,6 +696,11 @@ try {
   await agentTask('message', 'Checking published artifacts')
   await nav('Inbox')
   await page
+    .locator('.task-row')
+    .filter({ hasText: 'Check the release notes' })
+    .first()
+    .click()
+  await page
     .getByText('Checking published artifacts', { exact: true })
     .waitFor()
   await page.getByLabel('Message participants').fill('Include mobile')
@@ -714,16 +715,15 @@ try {
   )
   await nav('Sessions')
   await click('+ New session')
-  await page.getByLabel('Harness', { exact: true }).click()
-  await page.getByRole('option', { name: 'Claude Code' }).click()
+  await click('Claude Code')
   await page.getByText('Structured chat').click()
+  await page.locator('.model-options summary').click()
   await click('fixture-model')
   assert.equal(
     await page.getByLabel('Model (optional)').inputValue(),
     'fixture-model',
   )
-  await page.getByLabel('Reasoning effort').click()
-  await page.getByRole('option', { name: 'xhigh', exact: true }).click()
+  await click('xhigh')
   await page.getByText('Review Claude permission requests').click()
   await page.getByLabel('Prompt', { exact: true }).fill('Run tests')
   await click('Start session')
@@ -817,14 +817,16 @@ try {
   await page.getByRole('button', { name: 'Plan workflow' }).waitFor()
   await nav('Sessions')
   await click('+ New session')
-  await page.getByLabel('Load project role').click()
-  await page.getByRole('option', { name: /Release pilot · Reviewer/ }).click()
+  await page.getByText('Load project role').click()
+  await page.getByRole('button', { name: /Release pilot · Reviewer/ }).click()
   assert.equal(
     await page.getByLabel('Prompt', { exact: true }).inputValue(),
     'Review deployment',
   )
-  await page.getByLabel('Recent workspaces').click()
-  await page.getByRole('option', { name: /work$/ }).click()
+  await page
+    .getByRole('group', { name: 'Recent workspaces' })
+    .getByRole('button', { name: /work$/ })
+    .click()
   assert.match(await directory.inputValue(), /work$/)
   await nav('Projects')
   await click('Plan workflow')

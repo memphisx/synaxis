@@ -296,9 +296,6 @@
   height: clamp(260px, 44dvh, 520px);
   padding: 10px 6px;
 }
-.workspace .launch .review {
-  background: var(--tint);
-}
 @media (max-width: 1100px) {
   .workspace .session-panel {
     grid-template-columns: minmax(0, 1fr);

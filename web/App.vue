@@ -42,6 +42,8 @@ import OfflineSummary from './OfflineSummary.vue'
 import Overview from './Overview.vue'
 import Activity from './Activity.vue'
 import Delegations from './Delegations.vue'
+import ProviderAvatar from './ProviderAvatar.vue'
+import WorkspaceIcon from './WorkspaceIcon.vue'
 import WorkspacePicker from './WorkspacePicker.vue'
 import WorkspaceGit from './WorkspaceGit.vue'
 import WorkspaceNav, { links } from './WorkspaceNav.vue'
@@ -397,6 +399,18 @@ watch(
   },
   { flush: 'sync' },
 )
+const customProfile = ref(false)
+const profileChoices = computed(() => [
+  ...new Set([
+    'default',
+    ...(node.value?.Machine?.Profiles?.[tool.value] || []),
+  ]),
+])
+watch([name, tool, page], () => (customProfile.value = false))
+function setProfile(p) {
+  profile.value = p
+  customProfile.value = false
+}
 const starting = ref(false)
 const presets = computed(() =>
   projectPresets(delegations.value?.projects || [], node.value),
@@ -1018,6 +1032,18 @@ function chooseSuggested() {
   id.value = ''
   watchNext.value = preferences.pushover && !!n.Pushover
 }
+// Keep an unsent draft only on explicit picker changes. Navigation and
+// delegated launches must still clear the previous session's inputs.
+async function changeLaunchTarget(n, t) {
+  if (starting.value) return
+  const draft = prompt.value
+  const structured = oneShot.value
+  if (n !== node.value) choose(n)
+  if (t && tools.value.includes(t)) tool.value = t
+  await nextTick()
+  prompt.value = draft
+  oneShot.value = structured && !!canRunOnce.value
+}
 function choose(n) {
   resetRun()
   runTask.value = null
@@ -1333,16 +1359,27 @@ watch(
           />
         </div>
         <section>
-          <small>CLIENT AND WORKSPACE</small>
-          <q-select
-            label="Client"
-            outlined
-            dense
-            :model-value="name"
-            :options="Object.keys(nodes)"
-            :disable="!!runTask"
-            @update:model-value="choose(nodes[$event])"
-          />
+          <div class="pick" role="group" aria-label="Client">
+            <b>Machine</b>
+            <div>
+              <button
+                v-for="n in nodes"
+                :key="n.Name"
+                :aria-pressed="n.Name === name"
+                :disabled="!!runTask || starting"
+                @click="n.Name !== name && changeLaunchTarget(n, tool)"
+              >
+                <WorkspaceIcon
+                  art="monitor"
+                  :size="28"
+                  :color="online(n) ? '#1789ba' : '#687689'"
+                /><span
+                  >{{ n.Name
+                  }}<small>{{ online(n) ? 'Online' : 'Offline' }}</small></span
+                >
+              </button>
+            </div>
+          </div>
           <q-btn
             v-if="suggested && suggested.name !== name"
             flat
@@ -1358,21 +1395,22 @@ watch(
           />
           <p v-if="!node">Waiting for a client to connect…</p>
           <template v-else>
-            <q-select
-              v-if="!runTask && presets.length"
-              outlined
-              dense
-              label="Load project role"
-              :model-value="null"
-              :options="presets"
-              :disable="!!prompt.trim() || starting"
-              :hint="
-                prompt.trim()
-                  ? 'Clear the prompt to load another role.'
-                  : 'Fill in the harness, profile, workspace and supported prompt settings.'
-              "
-              @update:model-value="usePreset"
-            />
+            <details v-if="!runTask && presets.length">
+              <summary>Load project role</summary>
+              <div class="pick">
+                <div>
+                  <button
+                    v-for="r in presets"
+                    :key="r.label"
+                    :disabled="!!prompt.trim() || starting"
+                    @click="usePreset(r)"
+                  >
+                    {{ r.label }}
+                  </button>
+                </div>
+              </div>
+              <p v-if="prompt.trim()">Clear the prompt to load another role.</p>
+            </details>
             <template v-if="runTask">
               <b>Destination · {{ runTask.To }}</b>
               <p style="white-space: pre-wrap; overflow-wrap: anywhere">
@@ -1385,36 +1423,48 @@ watch(
                 @click="runTask = null"
               />
             </template>
-            <q-select
-              outlined
-              dense
-              v-model="tool"
-              label="Harness"
-              :options="tools"
-            />
+            <div class="pick" role="group" aria-label="Harness">
+              <b>Harness</b>
+              <div>
+                <button
+                  v-for="t in tools"
+                  :key="t"
+                  :aria-pressed="tool === t"
+                  @click="changeLaunchTarget(node, t)"
+                >
+                  <ProviderAvatar :tool="t" :size="28" />{{ t }}
+                </button>
+              </div>
+            </div>
+            <div class="pick" role="group" aria-label="Profile">
+              <b>Profile</b>
+              <div>
+                <button
+                  v-for="p in profileChoices"
+                  :key="p"
+                  :aria-pressed="profile === p && !customProfile"
+                  @click="setProfile(p)"
+                >
+                  {{ p }}
+                </button>
+                <button
+                  :aria-pressed="
+                    customProfile || !profileChoices.includes(profile)
+                  "
+                  @click="customProfile = true"
+                >
+                  Other profile
+                </button>
+              </div>
+            </div>
             <q-input
+              v-if="customProfile || !profileChoices.includes(profile)"
               outlined
               dense
               label="Profile"
               v-model="profile"
               maxlength="48"
-              hint="Use letters, digits, - or _"
-            />
-            <div
-              v-if="node.Machine?.Profiles?.[tool]?.length"
-              class="row q-gutter-xs"
-            >
-              <q-btn
-                v-for="p in node.Machine.Profiles[tool]"
-                :key="p"
-                dense
-                flat
-                color="primary"
-                no-caps
-                :label="p"
-                @click="profile = p"
-              />
-            </div>
+              hint="Use letters, digits, - or _" />
             <div v-if="selectedDefaults && !runTask">
               <p v-if="selectedDefaults.Description">
                 {{ selectedDefaults.Description }}
@@ -1428,31 +1478,48 @@ watch(
                 @click="applyDefaults"
               />
             </div>
+            <div
+              v-if="canRunOnce && !runTask"
+              class="pick"
+              role="group"
+              aria-label="Session mode"
+            >
+              <b>Start in</b>
+              <div>
+                <button :aria-pressed="!oneShot" @click="oneShot = false">
+                  Terminal
+                </button>
+                <button :aria-pressed="oneShot" @click="oneShot = true">
+                  {{
+                    tool === 'Hermes' && !node.HermesStream
+                      ? 'Run one prompt and exit'
+                      : 'Structured chat'
+                  }}
+                </button>
+              </div>
+            </div>
             <q-toggle
-              v-if="canRunOnce"
+              v-if="canRunOnce && runTask"
               v-model="oneShot"
-              :label="
-                runTask
-                  ? 'Use one-shot options'
-                  : tool === 'Hermes' && !node.HermesStream
-                    ? 'Run one prompt and exit'
-                    : 'Structured chat'
-              "
-            />
+              label="Use one-shot options" />
             <p v-if="node.Machine?.Links?.[tool]?.[profile]">
               {{ node.Machine.Links[tool][profile] }} · Uses your existing
               {{ tool }} account.
             </p>
             <template v-if="canOpen">
-              <q-select
-                dense
-                outlined
-                v-model="openMode"
-                label="Conversation"
-                emit-value
-                map-options
-                :options="openOptions"
-              />
+              <div class="pick" role="group" aria-label="Conversation">
+                <b>Conversation</b>
+                <div>
+                  <button
+                    v-for="o in openOptions"
+                    :key="o.value"
+                    :aria-pressed="openMode === o.value"
+                    @click="openMode = o.value"
+                  >
+                    {{ o.label }}
+                  </button>
+                </div>
+              </div>
               <q-input
                 v-if="openMode === 'resume' || openMode === 'attach'"
                 dense
@@ -1498,78 +1565,72 @@ watch(
               </p>
             </template>
             <template v-if="oneShot">
-              <q-input
-                v-if="!runTask"
-                outlined
-                autogrow
-                label="Prompt"
-                v-model="prompt"
-                maxlength="4096"
-                hint="Do not include credentials."
-              />
-              <Dictation
-                v-if="!runTask"
-                :key="JSON.stringify(['voice', name, tool, profile])"
-                v-model="prompt"
-                :disabled="starting || !online(node)"
-              />
-              <TranscriptDialog
-                v-if="!runTask"
-                insert
-                :disabled="starting"
-                :key="JSON.stringify(['snapshot', name, tool, profile])"
-                @restore="recoverText"
-              />
-              <PromptFile
-                v-if="!runTask"
-                :key="JSON.stringify([name, tool, profile])"
-                v-model="prompt"
-                :disabled="starting"
-              />
-              <q-input
-                outlined
-                dense
-                label="Model (optional)"
-                v-model="model"
-                maxlength="128"
-                hint="Leave blank to use the harness default."
-              />
-              <template
-                v-for="[label, choices] in [
-                  ['CLI suggestions', options.models],
-                  ['Recent on this profile', options.recent],
-                ]"
-                :key="label"
+              <details
+                class="model-options"
+                :open="!!model || effort !== 'Default'"
               >
-                <div
-                  v-if="choices.length"
-                  class="row items-center q-gutter-xs"
-                  role="group"
-                  :aria-label="label"
+                <summary>
+                  Model and reasoning
+                  <span
+                    >{{ model || 'Harness default' }}
+                    {{ effort === 'Default' ? '' : '· ' + effort }}</span
+                  >
+                </summary>
+                <q-input
+                  outlined
+                  dense
+                  label="Model (optional)"
+                  v-model="model"
+                  maxlength="128"
+                  hint="Leave blank to use the harness default."
+                />
+                <template
+                  v-for="[label, choices] in [
+                    ['CLI suggestions', options.models],
+                    ['Recent on this profile', options.recent],
+                  ]"
+                  :key="label"
                 >
-                  <small>{{ label }}</small>
-                  <q-btn
-                    v-for="choice in choices"
-                    :key="choice"
-                    dense
-                    no-caps
-                    outline
-                    color="primary"
-                    :label="choice"
-                    :aria-pressed="model === choice"
-                    @click="model = model === choice ? '' : choice"
-                    style="max-width: 100%; overflow-wrap: anywhere"
-                  />
+                  <div
+                    v-if="choices.length"
+                    class="row items-center q-gutter-xs"
+                    role="group"
+                    :aria-label="label"
+                  >
+                    <small>{{ label }}</small>
+                    <q-btn
+                      v-for="choice in choices"
+                      :key="choice"
+                      dense
+                      no-caps
+                      outline
+                      color="primary"
+                      :label="choice"
+                      :aria-pressed="model === choice"
+                      @click="model = model === choice ? '' : choice"
+                      style="max-width: 100%; overflow-wrap: anywhere"
+                    />
+                  </div>
+                </template>
+                <div
+                  class="pick"
+                  role="group"
+                  aria-label="Reasoning effort"
+                  v-if="options.efforts.length > 1 || effort !== 'Default'"
+                >
+                  <b>Reasoning effort</b>
+                  <div>
+                    <button
+                      v-for="e in options.efforts"
+                      :key="e"
+                      :aria-pressed="e === effort"
+                      @click="effort = e"
+                    >
+                      {{ e }}
+                    </button>
+                  </div>
                 </div>
-              </template>
-              <q-select
-                v-if="options.efforts.length > 1 || effort !== 'Default'"
-                dense
-                outlined
-                label="Reasoning effort"
-                v-model="effort"
-                :options="options.efforts"
-              />
+              </details>
               <template v-if="tool === 'Claude Code' && node.CanReview">
                 <q-toggle
                   v-model="reviewTools"
@@ -1593,7 +1654,7 @@ watch(
               <p v-if="!options.efforts.includes(effort)" class="text-negative">
                 Choose a reasoning effort supported by this client.
               </p>
-              <p v-else-if="!validRun" class="text-negative">
+              <p v-else-if="!validRun && prompt.trim()" class="text-negative">
                 Check the prompt length and model identifier.
               </p>
             </template>
@@ -1618,8 +1679,7 @@ watch(
                     node.LaunchRoot +
                     ' without symlinks.'
                   : 'Enter an absolute path supported by this client, up to 4096 bytes.'
-              "
-            />
+              " />
             <p v-else>
               This client uses its launch directory. Update the client to choose
               a different path.
@@ -1655,102 +1715,150 @@ watch(
               :api="api"
               :node="node"
               :valid="validDir"
-              :online="online(node)"
-            />
-          </template>
-        </section>
-        <section v-if="node">
-          <small>RESOURCES AND ALERTS</small>
-          <template v-if="node.LimitMode">
-            <small>{{
-              node.LimitMode === 'cgroup' ? 'KERNEL LIMITS' : 'STOP THRESHOLDS'
-            }}</small>
-            <q-input
-              outlined
-              dense
-              v-model="cpuLimit"
-              inputmode="numeric"
-              label="CPU (%)"
-            />
-            <q-input
-              outlined
-              dense
-              v-model="memoryLimit"
-              inputmode="numeric"
-              label="Memory (MiB)"
-            />
-            <div class="text-caption">
-              Blank means unrestricted. 100% CPU is one core.
-              {{
-                node.LimitMode === 'watchdog'
-                  ? 'The client stops the process group after 3 high CPU samples or 2 high memory samples, taken every 2 seconds.'
-                  : 'Linux throttles CPU. Exceeding the memory limit can kill processes.'
-              }}
-            </div>
-            <div v-if="!limitsValid" class="text-negative">
-              Use whole numbers from 1 to 102400% or 16777216 MiB.
-            </div>
-          </template>
-          <div v-else class="text-caption">
-            Resource limits unavailable on this client.
-          </div>
-          <q-input
-            v-if="node.CanTimeRuns"
-            outlined
-            dense
-            inputmode="numeric"
-            label="Runtime limit (minutes)"
-            v-model="timeoutMinutes"
-            :error="!validTimeout"
-            error-message="Choose 1 to 10080 minutes or leave blank."
-            hint="Applies to each run and follow-up. Leave blank for no time limit."
-          />
-          <q-toggle
-            v-if="node.Pushover"
-            v-model="watchNext"
-            label="Notify on exit"
-          />
-          <div class="review">
-            <small>REVIEW</small>
-            <strong
-              >{{ tool || 'No harness available' }} · {{ profile }} on
-              {{ name }}</strong
+              :online="online(node)" />
+            <details
+              class="limits"
+              :open="!!(cpuLimit || memoryLimit || timeoutMinutes || watchNext)"
             >
-            <div>
-              {{ workDir || node.LaunchRoot || 'Client launch directory' }}
-            </div>
-            <div v-if="selectedBase">
-              Required commit · {{ selectedBase.head.slice(0, 12) }}
-              <span v-if="selectedBase.source">
-                · Stage {{ selectedBase.source.Workflow.Number }}</span
-              >
-            </div>
-            <div v-if="launchBlocked" class="text-negative">
-              {{ launchBlocked }}
-            </div>
-            <div v-if="!online(node)" class="text-negative">
-              Waiting for the client to reconnect.
-            </div>
-          </div>
-          <q-btn
-            :loading="starting"
-            unelevated
-            no-caps
-            color="primary"
-            :label="runTask ? 'Run task on ' + runTask.To : 'Start session'"
-            :disable="
-              !!launchBlocked ||
-              !validRun ||
-              !validTimeout ||
-              !validDir ||
-              !online(node) ||
-              !tools.includes(tool) ||
-              (runTask && runTask.To !== name) ||
-              !/^[a-zA-Z0-9_-]{1,48}$/.test(profile) ||
-              !limitsValid
-            "
-            @click="send('start')"
-          />
+              <summary>
+                Resources and alerts
+                <span>{{
+                  [
+                    cpuLimit && cpuLimit + '% CPU',
+                    memoryLimit && memoryLimit + ' MiB',
+                    timeoutMinutes && timeoutMinutes + ' min',
+                    watchNext && 'Notify on exit',
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')
+                }}</span>
+              </summary>
+              <div class="limit-fields">
+                <template v-if="node.LimitMode">
+                  <small>{{
+                    node.LimitMode === 'cgroup'
+                      ? 'KERNEL LIMITS'
+                      : 'STOP THRESHOLDS'
+                  }}</small>
+                  <q-input
+                    outlined
+                    dense
+                    v-model="cpuLimit"
+                    inputmode="numeric"
+                    label="CPU (%)"
+                  />
+                  <q-input
+                    outlined
+                    dense
+                    v-model="memoryLimit"
+                    inputmode="numeric"
+                    label="Memory (MiB)"
+                  />
+                  <div class="text-caption">
+                    Blank means unrestricted. 100% CPU is one core.
+                    {{
+                      node.LimitMode === 'watchdog'
+                        ? 'The client stops the process group after 3 high CPU samples or 2 high memory samples, taken every 2 seconds.'
+                        : 'Linux throttles CPU. Exceeding the memory limit can kill processes.'
+                    }}
+                  </div>
+                  <div v-if="!limitsValid" class="text-negative">
+                    Use whole numbers from 1 to 102400% or 16777216 MiB.
+                  </div>
+                </template>
+                <div v-else class="text-caption">
+                  Resource limits unavailable on this client.
+                </div>
+                <q-input
+                  v-if="node.CanTimeRuns"
+                  outlined
+                  dense
+                  inputmode="numeric"
+                  label="Runtime limit (minutes)"
+                  v-model="timeoutMinutes"
+                  :error="!validTimeout"
+                  error-message="Choose 1 to 10080 minutes or leave blank."
+                  hint="Applies to each run and follow-up. Leave blank for no time limit."
+                />
+                <q-toggle
+                  v-if="node.Pushover"
+                  v-model="watchNext"
+                  label="Notify on exit"
+                />
+              </div>
+            </details>
+            <template v-if="oneShot">
+              <q-input
+                v-if="!runTask"
+                outlined
+                autogrow
+                label="Prompt"
+                v-model="prompt"
+                maxlength="4096"
+                hint="Do not include credentials."
+              />
+              <div v-if="!runTask" class="row items-start">
+                <Dictation
+                  :key="JSON.stringify(['voice', name, tool, profile])"
+                  v-model="prompt"
+                  :disabled="starting || !online(node)"
+                />
+                <TranscriptDialog
+                  v-if="!runTask"
+                  insert
+                  :disabled="starting"
+                  :key="JSON.stringify(['snapshot', name, tool, profile])"
+                  @restore="recoverText"
+                />
+                <PromptFile
+                  :key="JSON.stringify([name, tool, profile])"
+                  v-model="prompt"
+                  :disabled="starting"
+                />
+              </div>
+            </template>
+            <div class="launch-footer">
+              <div class="review">
+                <strong
+                  >{{ tool || 'No harness available' }} · {{ profile }} on
+                  {{ name }}</strong
+                >
+                <div>
+                  {{ workDir || node.LaunchRoot || 'Client launch directory' }}
+                </div>
+                <div v-if="selectedBase">
+                  Required commit · {{ selectedBase.head.slice(0, 12) }}
+                  <span v-if="selectedBase.source">
+                    · Stage {{ selectedBase.source.Workflow.Number }}</span
+                  >
+                </div>
+                <div v-if="launchBlocked" class="text-negative">
+                  {{ launchBlocked }}
+                </div>
+                <div v-if="!online(node)" class="text-negative">
+                  Waiting for the client to reconnect.
+                </div>
+              </div>
+              <q-btn
+                :loading="starting"
+                unelevated
+                no-caps
+                color="primary"
+                :label="runTask ? 'Run task on ' + runTask.To : 'Start session'"
+                :disable="
+                  !!launchBlocked ||
+                  !validRun ||
+                  !validTimeout ||
+                  !validDir ||
+                  !online(node) ||
+                  !tools.includes(tool) ||
+                  (runTask && runTask.To !== name) ||
+                  !/^[a-zA-Z0-9_-]{1,48}$/.test(profile) ||
+                  !limitsValid
+                "
+                @click="send('start')"
+              /></div
+          ></template>
         </section>
       </div>
       <EmptyState
@@ -2438,33 +2546,145 @@ watch(
 
 .launch {
   grid-column: 1/-1;
+  width: min(100%, 960px);
+  margin-inline: auto;
   display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
-  align-items: start;
-  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 12px;
+  container-type: inline-size;
 }
-.launch > div {
-  grid-column: 1/-1;
+.launch h1,
+.launch p {
+  margin: 0;
 }
-.launch section,
-.launch .review {
+.launch > section {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 12px;
   overflow-wrap: anywhere;
 }
-.launch .review {
-  background: var(--hd-c-bg);
-  padding: 18px;
+.launch .pick {
+  display: grid;
+  grid-template-columns: 135px minmax(0, 1fr);
+  align-items: center;
   gap: 8px;
-  border-radius: 12px;
+}
+.launch .pick > div,
+.launch .quick-paths {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.launch .pick button,
+.launch .quick-paths button {
+  border: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.3;
+  background: none;
+  border-radius: 10px;
+  color: inherit;
+  padding: 8px 11px;
+  cursor: pointer;
+  text-align: left;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.launch .pick button[aria-pressed='true'],
+.launch .quick-paths button[aria-pressed='true'] {
+  border-color: var(--hd-c-link);
+  background: color-mix(in srgb, var(--hd-c-link) 10%, transparent);
+}
+.launch .pick button:hover,
+.launch .quick-paths button:hover {
+  background: var(--tint);
+}
+.launch .pick small {
+  display: block;
+  text-transform: none;
+  font-size: 12px;
+  color: var(--muted);
+  letter-spacing: normal;
+}
+.launch details > summary:before {
+  content: '+';
+  margin-right: 8px;
+  color: var(--hd-c-link);
+}
+.launch details[open] > summary:before {
+  content: '−';
+}
+.launch .model-options[open] > * {
+  margin-bottom: 8px;
+}
+.launch summary {
+  cursor: pointer;
+  padding: 6px 0;
+  font-weight: 600;
+}
+.launch summary span {
+  font-size: 13px;
+  color: var(--muted);
+}
+.launch .limit-fields {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.limit-fields > :not(.q-field) {
+  grid-column: 1/-1;
+}
+.launch-footer {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.launch .review {
+  font-size: 13px;
+  color: var(--muted);
+  min-width: 0;
+}
+.launch .review strong {
+  font-size: 15px;
+  color: var(--hd-c-text);
 }
 .launch .q-btn {
   max-width: 100%;
 }
-@media (max-width: 820px) {
-  .launch {
+.launch-footer > .q-btn {
+  flex: none;
+}
+@container (max-width:680px) {
+  .launch .pick,
+  .launch .limit-fields {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .launch-footer {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .launch > section {
+    padding: 12px;
+    gap: 10px;
+  }
+  .launch .pick button {
+    padding: 6px 8px;
+    gap: 5px;
+    font-size: 13px;
+  }
+  .launch .pick > div {
+    gap: 5px;
+  }
+  .launch .pick {
+    gap: 5px;
   }
 }
 

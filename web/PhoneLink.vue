@@ -33,46 +33,59 @@ async function generate() {
 </script>
 <template>
   <section class="phone-link">
-    <small>OPEN ON PHONE</small>
-    <p>
-      Use the control plane address reachable from your phone on the same
-      network.
-    </p>
-    <q-input
-      outlined
-      type="url"
-      v-model="address"
-      label="Phone connection URL"
-      autocapitalize="off"
-      autocomplete="off"
-      spellcheck="false"
-      @keydown.enter.prevent="generate"
-    />
-    <p v-if="!origin">
-      Enter an HTTP or HTTPS server address without credentials or a path.
-      Replace localhost with the server's LAN address.
-    </p>
-    <p v-else>
-      The code contains only <strong>{{ origin }}</strong
-      >. Verify the address on your phone before signing in.
-    </p>
-    <p v-if="error" role="alert">{{ error }}</p>
-    <q-btn
-      v-if="!image"
-      outline
-      no-caps
-      label="Show QR code"
-      :loading="loading"
-      :disable="!origin"
-      @click="generate"
-    />
-    <template v-else>
-      <img :src="image" alt="Scan to open the control plane" />
-      <q-btn flat no-caps label="Hide QR code" @click="image = ''" />
-    </template>
+    <div>
+      <h2>Open on phone</h2>
+      <p>
+        Use the control plane address reachable from your phone on the same
+        network.
+      </p>
+    </div>
+    <div class="controls">
+      <q-input
+        dense
+        outlined
+        type="url"
+        v-model="address"
+        label="Phone connection URL"
+        autocapitalize="off"
+        autocomplete="off"
+        spellcheck="false"
+        @keydown.enter.prevent="generate"
+      />
+      <p v-if="!origin">
+        Enter an HTTP or HTTPS server address without credentials or a path.
+        Replace localhost with the server's LAN address.
+      </p>
+      <p v-else>
+        The code contains only <strong>{{ origin }}</strong
+        >. Verify the address on your phone before signing in.
+      </p>
+      <p v-if="error" role="alert">{{ error }}</p>
+      <q-btn
+        v-if="!image"
+        outline
+        no-caps
+        label="Show QR code"
+        :loading="loading"
+        :disable="!origin"
+        @click="generate"
+      />
+      <template v-else>
+        <img :src="image" alt="Scan to open the control plane" />
+        <q-btn flat no-caps label="Hide QR code" @click="image = ''" />
+      </template>
+    </div>
   </section>
 </template>
 <style scoped>
+.controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+.controls > .q-btn {
+  justify-self: start;
+}
 .phone-link {
   overflow-wrap: anywhere;
   min-width: 0;

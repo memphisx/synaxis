@@ -648,6 +648,24 @@ watch(
   () => (settingUp.value = false),
 )
 const queue = computed(() => props.page === 'Delegations')
+const reader = computed(() => queue.value || isInbox.value || approvals.value)
+const responseID = ref('')
+const drafting = computed(() => queue.value && composing.value)
+watch([() => props.page, decided], () => {
+  detail.value = false
+  responseID.value = ''
+  filter.value = 'All'
+  search.value = ''
+})
+function subject(i) {
+  return (
+    i.task?.Description ||
+    [i.client, i.session?.Tool, i.session?.Profile].join(' · ')
+  )
+}
+function kindName(i) {
+  return isInbox.value ? i.kind : labels[i.kind] || i.kind
+}
 const composing = ref(false),
   selected = ref(''),
   detail = ref(false),
@@ -682,17 +700,22 @@ function bucket(i) {
 }
 const matches = (i, g) => g === 'All' || bucket(i) === g
 const listed = computed(() =>
-  visible.value
-    .filter((i) => matches(i, group.value))
-    .sort((a, b) => groups.indexOf(bucket(a)) - groups.indexOf(bucket(b))),
-)
-const current = computed(
-  () => listed.value.find((i) => i.key === selected.value) || listed.value[0],
-)
-const displayed = computed(() =>
   !queue.value
     ? visible.value
-    : composing.value || !current.value
+    : visible.value
+        .filter((i) => matches(i, group.value))
+        .sort((a, b) => groups.indexOf(bucket(a)) - groups.indexOf(bucket(b))),
+)
+const current = computed(
+  () =>
+    listed.value.find(
+      (i) => i.key === (queue.value ? selected.value : responseID.value),
+    ) || listed.value[0],
+)
+const displayed = computed(() =>
+  !reader.value
+    ? visible.value
+    : drafting.value || !current.value
       ? []
       : [current.value],
 )
@@ -707,7 +730,17 @@ watch(current, (i) => {
   if (queue.value && i && !selected.value && !composing.value)
     selected.value = i.key
 })
+watch(current, (i) => {
+  if (!reader.value || queue.value) return
+  if (detail.value && i?.key !== responseID.value) detail.value = false
+  responseID.value = i?.key || ''
+})
 function choose(id) {
+  if (!queue.value) {
+    responseID.value = id
+    detail.value = true
+    return
+  }
   selected.value = id
   composing.value = false
   detail.value = true
@@ -756,7 +789,7 @@ const hasDecisions = computed(() =>
     v-else
     ref="panel"
     class="delegations"
-    :class="{ 'queue-page': queue }"
+    :class="{ 'queue-page': reader }"
   >
     <div class="row items-center justify-between">
       <h1>{{ page }}</h1>
@@ -797,10 +830,6 @@ const hasDecisions = computed(() =>
     <template v-else-if="approvals">
       <p v-if="!decided && !items.length && !requests.length && hasDecisions">
         No approvals waiting
-      </p>
-      <p>
-        Review agent questions, delegation requests and results. Replies go to
-        the requesting agent. Never include credentials.
       </p>
       <q-toggle
         v-if="hasDecisions"
@@ -846,7 +875,7 @@ const hasDecisions = computed(() =>
       :rows="historyError ? [] : rows"
       :error="historyError"
     />
-    <div class="assign" v-if="!queue && items.length">
+    <div class="assign" v-if="!reader && items.length">
       <q-input dense outlined v-model="search" label="Search" />
       <q-select
         dense
@@ -1031,23 +1060,29 @@ const hasDecisions = computed(() =>
     <div
       v-if="!firstTask"
       :class="
-        queue
+        reader
           ? [
               'delegation-grid',
-              { 'detail-open': detail || composing, solo: !items.length },
+              { 'detail-open': detail || drafting, solo: !items.length },
             ]
           : 'pass'
       "
     >
-      <div v-if="queue && items.length" class="task-queue">
+      <div v-if="reader && items.length" class="task-queue">
         <q-input
           dense
           outlined
           type="search"
           v-model="search"
-          label="Search tasks"
+          :label="
+            queue
+              ? 'Search tasks'
+              : isInbox
+                ? 'Search inbox'
+                : 'Search approvals'
+          "
         />
-        <div class="buckets">
+        <div v-if="queue" class="buckets">
           <button
             v-for="g in groups"
             :key="g"
@@ -1059,24 +1094,51 @@ const hasDecisions = computed(() =>
             <span>{{ visible.filter((i) => matches(i, g)).length }}</span>
           </button>
         </div>
-        <p v-if="!listed.length">No tasks match these filters.</p>
+        <div v-else class="buckets">
+          <button
+            v-for="f in filters"
+            :key="f"
+            :aria-pressed="filter === f"
+            @click="filter = f"
+          >
+            {{ labels[f] || f }}
+          </button>
+          <button
+            v-if="isInbox"
+            :aria-pressed="unread"
+            @click="unread = !unread"
+          >
+            Unread · {{ pending }}
+          </button>
+        </div>
+        <p v-if="!listed.length">
+          {{
+            queue
+              ? 'No tasks match these filters.'
+              : isInbox
+                ? 'No matching messages.'
+                : 'No matching requests.'
+          }}
+        </p>
         <button
           class="task-row"
           v-for="i in listed"
           :key="i.key"
-          :aria-pressed="!composing && current?.key === i.key"
+          :class="{ unread: isInbox && !read.has(i.key) }"
+          :aria-pressed="!drafting && current?.key === i.key"
           @click="choose(i.key)"
         >
-          <b>{{ i.task.Description }}</b>
+          <b>{{ subject(i) }}</b>
           <span :class="{ attention: bucket(i) === 'Needs you' }">{{
-            labels[i.kind] || i.kind
+            kindName(i)
           }}</span>
-          <small
+          <small v-if="i.task"
             >{{ i.task.From || 'Operator' }} → {{ i.task.To || 'Operator' }}
             <template v-if="i.task.TotalRuns"
               >· Run {{ i.task.Occurrence }} of {{ i.task.TotalRuns }}</template
             ></small
           >
+          <small v-else>No recent output</small>
           <small>{{
             new Date(i.updated).toLocaleString(undefined, {
               month: 'short',
@@ -1087,14 +1149,20 @@ const hasDecisions = computed(() =>
           }}</small>
         </button>
       </div>
-      <div :class="queue ? 'task-detail' : 'pass'">
+      <div :class="reader ? 'task-detail' : 'pass'">
         <q-btn
-          v-if="queue && !composing"
+          v-if="reader && !drafting && items.length"
           class="back-list"
           dense
           flat
           no-caps
-          label="Back to tasks"
+          :label="
+            queue
+              ? 'Back to tasks'
+              : isInbox
+                ? 'Back to inbox'
+                : 'Back to approvals'
+          "
           @click="closeDetail"
         />
         <form
@@ -1177,9 +1245,9 @@ const hasDecisions = computed(() =>
             "
           />
         </form>
-        <div class="task-list" v-if="!queue || !composing">
+        <div class="task-list" v-if="!drafting">
           <p
-            v-if="!queue && items.length && !visible.length && !error"
+            v-if="!reader && items.length && !visible.length && !error"
             class="empty"
           >
             {{
@@ -1198,7 +1266,7 @@ const hasDecisions = computed(() =>
             :class="{ unread: isInbox && !read.has(item.key) }"
           >
             <div class="row items-center justify-between" v-if="isInbox">
-              <small>{{ item.kind.toUpperCase() }}</small>
+              <strong>{{ item.kind }}</strong>
               <q-btn
                 flat
                 dense
@@ -1252,9 +1320,9 @@ const hasDecisions = computed(() =>
                   ></small
                 >
               </p>
-              <template v-if="queue">
+              <template v-if="reader">
                 <div class="task-meta">
-                  <strong>{{ labels[item.kind] || item.kind }}</strong
+                  <strong v-if="!isInbox">{{ kindName(item) }}</strong
                   ><small>{{ new Date(task.Updated).toLocaleString() }}</small>
                 </div>
                 <h2>{{ task.Description }}</h2>
@@ -1388,7 +1456,7 @@ const hasDecisions = computed(() =>
                 <b>Paused</b> · Resume this workflow in Factory before starting
                 work.
               </p>
-              <p v-if="!queue">{{ task.Description }}</p>
+              <p v-if="!reader">{{ task.Description }}</p>
               <p v-if="task.Workflow?.RequireCommit">
                 Requires a published commit from at least one dependency.
               </p>
@@ -1453,10 +1521,7 @@ const hasDecisions = computed(() =>
               </div>
               <template v-else>
                 <template v-if="task.Status === 'question'">
-                  <div
-                    v-if="queue && task.Choices?.length"
-                    class="destinations"
-                  >
+                  <div v-if="task.Choices?.length" class="destinations">
                     <button
                       v-for="c in task.Choices"
                       :key="c"
@@ -1466,14 +1531,6 @@ const hasDecisions = computed(() =>
                       {{ c }}
                     </button>
                   </div>
-                  <q-select
-                    v-else-if="task.Choices?.length"
-                    dense
-                    outlined
-                    :label="'Answer for ' + task.From"
-                    :options="task.Choices"
-                    v-model="results[task.ID]"
-                  />
                   <q-input
                     v-else
                     outlined
@@ -1830,6 +1887,15 @@ article p {
 .task-queue .task-row {
   border-top: 1px solid var(--line);
   font-size: 14px;
+}
+.task-row.unread b:before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  background: var(--hd-c-link);
+  margin-right: 7px;
+  border-radius: 50%;
 }
 .task-row b,
 .task-row small {
