@@ -262,6 +262,51 @@ async function capture(theme, width, height, mode = 'busy') {
   })
   await p.route('**/*', async (route) => {
     const url = new URL(route.request().url())
+    if (
+      url.origin === 'https://api.github.com' &&
+      url.pathname.startsWith('/repos/demo/harbour/pulls')
+    ) {
+      if (
+        route.request().headers().authorization ||
+        route.request().headers().cookie ||
+        route.request().headers().referer
+      )
+        throw Error('External lookup sent credentials or referrer')
+      const pr = {
+        number: 71,
+        title: 'Update release checklist',
+        state: 'open',
+        head: { sha: 'a'.repeat(40), ref: 'release' },
+        base: { sha: 'b'.repeat(40), ref: 'main' },
+        changed_files: 1,
+      }
+      const json = url.pathname.endsWith('/pulls')
+        ? [pr]
+        : url.pathname.endsWith('/files')
+          ? [
+              {
+                filename: 'release.md',
+                additions: 1,
+                deletions: 0,
+                patch: '+Check rollback',
+              },
+            ]
+          : url.pathname.endsWith('/reviews')
+            ? [
+                {
+                  id: 10,
+                  user: { login: 'reviewer' },
+                  state: 'COMMENTED',
+                  body: 'Ready to verify',
+                  commit_id: 'c'.repeat(40),
+                },
+              ]
+            : pr
+      return route.fulfill({
+        headers: { 'Access-Control-Allow-Origin': '*' },
+        json,
+      })
+    }
     if (url.origin !== 'http://synaxis.test') return route.abort()
     const path = url.pathname
     if (challenge && path === '/auth/status')
@@ -344,7 +389,7 @@ async function capture(theme, width, height, mode = 'busy') {
             BudgetUSD: 10,
             NotifyBudget: true,
             Instructions: '',
-            Repository: '',
+            Repository: 'https://github.com/demo/harbour',
             ID: 'harbour',
             Goal: 'Prepare the release candidate',
             Team: ['Codex', 'Claude Code'].map((Tool) => ({
@@ -539,6 +584,17 @@ async function capture(theme, width, height, mode = 'busy') {
           if (await back.isVisible()) await back.click()
           await p.locator('.project-row').first().click()
           await shot('Project detail')
+          const pulls = p.locator('.public-pulls')
+          await pulls.getByText('Pull requests', { exact: true }).click()
+          await pulls
+            .getByRole('button', { name: 'Load open pull requests' })
+            .click()
+          await pulls.getByRole('button', { name: /#71/ }).click()
+          await pulls.getByText(/earlier revision/).waitFor()
+          await pulls.getByText(/release.md/).click()
+          await pulls.getByText('+Check rollback', { exact: true }).waitFor()
+          await shot('Pull request review')
+          await pulls.getByText('Pull requests', { exact: true }).click()
           await p
             .getByRole('button', { name: 'Draft description', exact: true })
             .click()

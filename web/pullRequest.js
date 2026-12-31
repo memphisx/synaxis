@@ -42,3 +42,90 @@ export function reviewLinks(repository, base, handoff) {
         : '',
   }
 }
+
+// This is an explicit, read-only public lookup. Never use apiFetch or attach
+// the Synaxis bearer token to third-party requests.
+export async function publicPulls(repository, number, signal) {
+  const project = githubProject(repository)
+  if (
+    !project ||
+    (number !== null && (!Number.isSafeInteger(number) || number <= 0))
+  )
+    throw Error('Choose a GitHub repository and a valid pull request.')
+  const api =
+    project.replace('https://github.com/', 'https://api.github.com/repos/') +
+    '/pulls'
+  async function read(path) {
+    const res = await fetch(api + path, {
+      credentials: 'omit',
+      referrerPolicy: 'no-referrer',
+      redirect: 'error',
+      cache: 'no-store',
+      signal,
+    })
+    if (!res.ok)
+      throw Error(
+        {
+          404: 'Repository or pull request not found. Only public repositories are supported.',
+          403: 'GitHub refused the request. Check public access or try later.',
+          429: 'GitHub rate limit reached. Try later.',
+        }[res.status] || 'GitHub is unavailable. Try again later.',
+      )
+    return res.json()
+  }
+  if (number === null) {
+    const items = await read(
+      '?state=open&sort=updated&direction=desc&per_page=20',
+    )
+    return items
+      .filter((i) => Number.isSafeInteger(i.number) && i.number > 0)
+      .map((i) => ({
+        number: i.number,
+        title: i.title,
+        author: i.user?.login,
+        draft: i.draft,
+      }))
+  }
+  const info = await read('/' + number)
+  const [files, reviews] = await Promise.all([
+    read('/' + number + '/files?per_page=30'),
+    read('/' + number + '/reviews?per_page=30'),
+  ])
+  const current = await read('/' + number)
+  if (current.head.sha !== info.head.sha || current.base.sha !== info.base.sha)
+    throw Error(
+      'The branch changed during review. Reload to see the new revision.',
+    )
+  return {
+    number,
+    title: current.title,
+    state: current.merged
+      ? 'Merged'
+      : current.state === 'closed'
+        ? 'Closed'
+        : current.draft
+          ? 'Draft'
+          : 'Open',
+    url: project + '/pull/' + number,
+    head: current.head.sha,
+    branch: current.head.ref,
+    base: current.base.ref,
+    total: current.changed_files,
+    files: files.map((f) => ({
+      name: f.filename,
+      plus: f.additions,
+      minus: f.deletions,
+      patch: f.patch?.slice(0, 32768),
+      partial: f.patch?.length > 32768,
+    })),
+    reviews: reviews
+      .filter((r) => r.state !== 'PENDING')
+      .map((r) => ({
+        id: r.id,
+        author: r.user?.login,
+        state: r.state,
+        body: r.body?.slice(0, 1200),
+        current: r.commit_id === current.head.sha,
+      })),
+  }
+}

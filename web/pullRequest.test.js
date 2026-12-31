@@ -32,3 +32,29 @@ test('link to a published revision separately from the current branch', () => {
   ])
     assert.equal(githubProject(input), '')
 })
+
+test('cancel review when either revision changes and never send credentials', async (t) => {
+  const { publicPulls } = await import('./pullRequest.js')
+  let calls = 0
+  t.mock.method(globalThis, 'fetch', async (url, opts) => {
+    assert(url.startsWith('https://api.github.com/repos/team/app/pulls/1'))
+    assert.equal(opts.credentials, 'omit')
+    assert.equal(opts.referrerPolicy, 'no-referrer')
+    assert.equal(opts.redirect, 'error')
+    calls++
+    return Response.json(
+      url.endsWith('/1')
+        ? { head: { sha: calls === 1 ? 'old' : 'new' }, base: { sha: 'base' } }
+        : [],
+    )
+  })
+  await assert.rejects(
+    publicPulls('https://github.com/team/app', 1),
+    /branch changed/,
+  )
+  await assert.rejects(
+    publicPulls('https://example.invalid/team/app', 1),
+    /GitHub repository/,
+  )
+  assert.equal(calls, 4)
+})

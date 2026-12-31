@@ -72,3 +72,9 @@ Open a project and expand **Project files**. Choose **Add file**, check the file
 Each project can hold 16 files of up to 4 MiB each, with a combined limit of 16 MiB. Reusing a name creates a separate file. Archived projects allow downloads only. Open the dashboard in a browser for downloads on Android.
 
 The server stores the files with its other state. Include hidden files when backing up a single server. PostgreSQL backups include the files. Removing a file leaves existing backups untouched.
+
+## Review a public pull request
+
+For a project with a GitHub repository reference, expand **Pull requests** and select **Load open pull requests**. This sends the repository name directly from your browser to GitHub. The browser omits credentials and the referring URL. Leave the panel closed for private repositories.
+
+Select an item to see the current branch, commit, changed files and submitted reviews. Older reviews are labelled. A branch change during loading cancels the preview. Refresh before making a decision. Use **Open full review on GitHub** to check all changes, post comments or approve. Synaxis never submits a review automatically.

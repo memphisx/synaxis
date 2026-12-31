@@ -7,6 +7,8 @@ import ProviderAvatar from './ProviderAvatar.vue'
 import ProjectDescription from './ProjectDescription.vue'
 import EmptyState from './EmptyState.vue'
 import { ref, computed } from 'vue'
+import PublicPulls from './PublicPulls.vue'
+import { githubProject } from './pullRequest.js'
 import ProjectFiles from './ProjectFiles.vue'
 import ProjectNotes from './ProjectNotes.vue'
 import ProjectSpend from './ProjectSpend.vue'
@@ -636,6 +638,11 @@ async function submit() {
                   : 'Watching for 80%'
             }}
           </div>
+          <PublicPulls
+            v-if="githubProject(p.Repository)"
+            :key="p.Repository"
+            :repository="p.Repository"
+          />
           <ProjectFiles
             v-if="ownerToken"
             :key="p.ID"

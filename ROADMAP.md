@@ -83,7 +83,7 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [x] GitHub comparison links for published commits and a local draft with a handoff to the pull request form.
 - [x] Start an isolated branch from a selected local branch tip with stale revision checks.
 - [x] Clone public HTTPS repositories approved on each client into new workspace folders.
-- [ ] Integrated pull request status and review.
+- [x] Opt-in public GitHub pull request status, file patches and review previews. Submit decisions on GitHub.
 
 ### Durable conversations
 - [x] Opt-in encrypted chat snapshots in browser storage with manual redaction, expiry, export, deletion and line search.
