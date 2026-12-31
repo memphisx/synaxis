@@ -1297,17 +1297,40 @@ try {
           },
         },
       )
-    assert.match(scan(), /1 added/)
     await nav('Projects')
-    await page
-      .locator('.project-row')
-      .filter({ hasText: 'Scan example' })
-      .click()
+    await click('New project')
+    await page.getByText('Import existing projects from a machine').click()
+    const atlas = page
+      .locator('.import-help')
+      .getByRole('button', { name: 'Atlas', exact: true })
+    if (await atlas.count()) await atlas.click()
+    assert.match(scan(), /1 added/)
+    await page.getByRole('button', { name: /^Open Scan example/ }).click()
     await page
       .getByText('This is a sample README description.', { exact: true })
       .waitFor()
     await click('Edit project')
     await page.getByLabel('Project name').fill('Imported fixture')
+    await click('Save project')
+    await page.getByRole('heading', { name: 'Imported fixture' }).waitFor()
+    assert.match(scan(), /1 unchanged/)
+    await mkdir(folder + '/.hermes')
+    assert.match(scan(), /1 refreshed/)
+    await page
+      .locator('.project-row')
+      .filter({ hasText: 'Imported fixture' })
+      .waitFor()
+    await page.getByLabel('Find projects').fill('Hermes')
+    await page
+      .locator('.project-row')
+      .filter({ hasText: 'Imported fixture' })
+      .click()
+    await click('Edit project')
+    await page
+      .locator('summary')
+      .filter({ hasText: 'Project instructions and team' })
+      .click()
+    await click('Add Hermes')
     await click('Save project')
     await page.getByRole('heading', { name: 'Imported fixture' }).waitFor()
     assert.match(scan(), /1 unchanged/)

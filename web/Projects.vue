@@ -29,10 +29,34 @@ const draft = ref(null),
   query = ref('')
 const clients = computed(() => Object.keys(props.nodes))
 const scanClient = ref('')
-const scanCommand = computed(() => {
-  const client = clients.value.includes(scanClient.value)
+const importing = ref(false)
+const machine = computed(() =>
+  clients.value.includes(scanClient.value)
     ? scanClient.value
-    : clients.value[0]
+    : clients.value[0],
+)
+const priorIDs = ref(new Set())
+const blankDraft = ref('')
+const imports = computed(() =>
+  props.projects.filter(
+    (p) =>
+      !p.Archived &&
+      p.Folder?.Client === machine.value &&
+      !priorIDs.value.has(p.ID),
+  ),
+)
+const untouched = computed(
+  () => JSON.stringify(draft.value) === blankDraft.value,
+)
+function openImport(id) {
+  if (!untouched.value || busy.value) return
+  draft.value = null
+  archived.value = false
+  query.value = ''
+  select(id)
+}
+const scanCommand = computed(() => {
+  const client = machine.value
   return (
     'synaxis scan -client ' +
     client +
@@ -54,6 +78,7 @@ const visible = computed(() =>
         p.Folder?.Client,
         p.Folder?.Metadata?.Branch,
         p.Folder?.Metadata?.Summary,
+        ...(p.Folder?.Tools || []),
         ...(p.Team || []).map((r) => r.Tool),
       ]
         .join(' ')
@@ -82,6 +107,8 @@ function reveal(id) {
 }
 defineExpose({ reveal })
 function begin(p) {
+  importing.value = false
+  priorIDs.value = new Set(props.projects.map((row) => row.ID))
   draft.value = p
     ? { ...p, Team: (p.Team || []).map((t) => ({ ...t })) }
     : {
@@ -92,6 +119,37 @@ function begin(p) {
         Team: [],
         BudgetUSD: 0,
       }
+  blankDraft.value = JSON.stringify(draft.value)
+}
+const missingTools = computed(() => {
+  const folder = draft.value?.Folder
+  return (folder?.Tools || []).filter(
+    (tool) =>
+      !draft.value.Team.some(
+        (role) =>
+          role.Tool === tool &&
+          role.Client === folder.Client &&
+          role.WorkDir === folder.Path,
+      ),
+  )
+})
+function addDetected(tool) {
+  const { Client, Path } = draft.value.Folder
+  let Role = tool
+  for (
+    let i = 2;
+    draft.value.Team.some((r) => r.Role.toLowerCase() === Role.toLowerCase());
+    i++
+  )
+    Role = tool + ' ' + i
+  draft.value.Team.push({
+    Role,
+    Tool: tool,
+    Client,
+    WorkDir: Path,
+    Profile: 'default',
+    Model: '',
+  })
 }
 function add() {
   draft.value.Team.push({
@@ -173,8 +231,15 @@ async function submit() {
       <p v-if="draft.Folder" class="folder">
         {{ draft.Folder.Client }} · {{ draft.Folder.Path }}
       </p>
-      <details class="import-help" v-if="!draft.ID && clients.length">
-        <summary>Import existing projects from a machine</summary>
+      <div class="role-options" v-if="!draft.ID && clients.length">
+        <button :aria-pressed="!importing" @click="importing = false">
+          Create manually
+        </button>
+        <button :aria-pressed="importing" @click="importing = true">
+          Import existing projects from a machine
+        </button>
+      </div>
+      <div class="import-help" v-if="importing">
         <p>
           Run this command on the chosen machine. Replace ~/Git with your
           projects folder and use the server address you paired with.
@@ -183,7 +248,7 @@ async function submit() {
           <button
             v-for="n in clients"
             :key="n"
-            :aria-pressed="(scanClient || clients[0]) === n"
+            :aria-pressed="machine === n"
             @click="scanClient = n"
           >
             {{ n }}
@@ -202,179 +267,220 @@ async function submit() {
           -dry-run before the path to preview the folder names, README excerpts
           and Git details locally.
         </p>
-      </details>
-      <div class="fields">
-        <q-input
-          dense
-          outlined
-          label="Project name"
-          maxlength="100"
-          v-model="draft.Name"
-        />
-        <q-input
-          dense
-          outlined
-          label="Repository reference"
-          maxlength="512"
-          v-model="draft.Repository"
-        />
-        <q-input
-          dense
-          outlined
-          type="number"
-          min="0"
-          label="Budget target (USD)"
-          v-model="draft.BudgetUSD"
-        />
-      </div>
-      <q-input
-        dense
-        outlined
-        autogrow
-        label="Short description"
-        v-model="draft.Description"
-        :placeholder="draft.Folder?.Metadata?.Summary"
-        :error="size(draft.Description || '') > 1024"
-        error-message="Limit the description to 1024 bytes."
-        hide-bottom-space
-      />
-      <details class="setup" :open="!draft.Folder">
-        <summary>
-          Project instructions and team · {{ draft.Team.length }} roles
-        </summary>
-        <div class="setup-fields">
-          <q-input
-            outlined
-            autogrow
-            :label="draft.Folder ? 'Project goal (optional)' : 'Project goal'"
-            maxlength="4096"
-            v-model="draft.Goal"
-          />
-          <q-input
-            outlined
-            autogrow
-            label="Shared instructions"
-            maxlength="4096"
-            v-model="draft.Instructions"
-          />
-          <details v-if="draft.PriorBriefs?.length">
-            <summary>Previous project instructions</summary>
-            <p>
-              Restoring a revision replaces the goal, repository and
-              instructions in this draft. Review before saving.
-            </p>
-            <section v-for="brief in draft.PriorBriefs" :key="brief.Revision">
-              <b
-                >Project revision {{ brief.Revision }} ·
-                {{ new Date(brief.At).toLocaleString() }}</b
+        <div role="status">
+          <template v-if="imports.length">
+            <b
+              >{{ imports.length }} new
+              {{ imports.length === 1 ? 'project' : 'projects' }} from
+              {{ machine }}</b
+            >
+            <div v-if="untouched" class="role-options imported">
+              <button
+                v-for="item in imports"
+                :key="item.ID"
+                :disabled="busy"
+                @click="openImport(item.ID)"
               >
-              <p>{{ brief.Repository }}</p>
-              <p>{{ brief.Goal }}</p>
-              <p style="white-space: pre-wrap">{{ brief.Instructions }}</p>
-              <q-btn
-                no-caps
-                flat
-                label="Restore into draft"
-                @click="
-                  Object.assign(draft, {
-                    Goal: brief.Goal,
-                    Instructions: brief.Instructions,
-                    Repository: brief.Repository,
-                  })
-                "
-              />
-            </section>
-          </details>
-          <q-toggle
-            label="Block new workflow work at target"
-            v-model="draft.EnforceBudget"
-          />
-          <p v-if="draft.EnforceBudget">
-            Enter a positive USD target. At the target, approvals, task claims
-            and launches pause. Running work continues. Missing prices and
-            expired history can leave gaps.
-          </p>
-          <p>
-            Visible to operators. Keep secrets out of project text. Archiving
-            leaves existing workflows active.
-          </p>
-          <h2>Team</h2>
-          <div v-for="(role, i) in draft.Team" :key="i" class="fields member">
-            <q-input
-              dense
-              outlined
-              v-model="role.Role"
-              maxlength="80"
-              label="Role"
-            />
-            <div class="role-options">
-              <small>Machine</small
-              ><button
-                v-for="n in clients"
-                :key="n"
-                :aria-pressed="role.Client === n"
-                @click="role.Client = n"
-              >
-                {{ n }}</button
-              ><span v-if="role.Client && !clients.includes(role.Client)"
-                >{{ role.Client }} · Offline</span
-              >
-            </div>
-            <div class="role-options">
-              <small>Harness</small
-              ><button
-                v-for="t in ['Codex', 'Claude Code', 'Hermes']"
-                :key="t"
-                :aria-pressed="role.Tool === t"
-                @click="role.Tool = t"
-              >
-                {{ t }}
+                Open {{ item.Name }} · {{ item.Folder.Path }}
               </button>
             </div>
-            <q-input
-              dense
-              outlined
-              v-model="role.Profile"
-              maxlength="48"
-              label="Profile"
-            />
-            <q-input
-              dense
-              outlined
-              v-model="role.Model"
-              maxlength="128"
-              label="Model override"
-            />
-            <q-input
-              dense
-              outlined
-              v-model="role.WorkDir"
-              label="Working directory"
-            />
-            <q-btn
-              flat
-              no-caps
-              label="Remove role"
-              @click="draft.Team.splice(i, 1)"
-            />
-          </div>
-          <q-btn
-            flat
-            color="primary"
-            no-caps
-            label="Add role"
-            :disable="draft.Team.length >= 24 || !clients.length"
-            @click="add"
+            <p v-else>
+              Return to Create manually to finish your draft or cancel it to see
+              the imported projects.
+            </p>
+          </template>
+        </div>
+      </div>
+      <div v-else class="manual-project">
+        <div class="fields">
+          <q-input
+            dense
+            outlined
+            label="Project name"
+            maxlength="100"
+            v-model="draft.Name"
+          />
+          <q-input
+            dense
+            outlined
+            label="Repository reference"
+            maxlength="512"
+            v-model="draft.Repository"
+          />
+          <q-input
+            dense
+            outlined
+            type="number"
+            min="0"
+            label="Budget target (USD)"
+            v-model="draft.BudgetUSD"
           />
         </div>
-      </details>
-      <q-toggle v-if="draft.ID" label="Archived" v-model="draft.Archived" />
-      <p v-if="!valid">
-        Check the project name{{ draft.Folder ? '' : ' and goal' }}. Each role
-        needs a unique name, machine and valid profile.
-      </p>
+        <q-input
+          dense
+          outlined
+          autogrow
+          label="Short description"
+          v-model="draft.Description"
+          :placeholder="draft.Folder?.Metadata?.Summary"
+          :error="size(draft.Description || '') > 1024"
+          error-message="Limit the description to 1024 bytes."
+          hide-bottom-space
+        />
+        <details class="setup" :open="!draft.Folder">
+          <summary>
+            Project instructions and team · {{ draft.Team.length }} roles<span
+              v-if="missingTools.length"
+            >
+              · {{ missingTools.length }} available to add</span
+            >
+          </summary>
+          <div class="setup-fields">
+            <q-input
+              outlined
+              autogrow
+              :label="draft.Folder ? 'Project goal (optional)' : 'Project goal'"
+              maxlength="4096"
+              v-model="draft.Goal"
+            />
+            <q-input
+              outlined
+              autogrow
+              label="Shared instructions"
+              maxlength="4096"
+              v-model="draft.Instructions"
+            />
+            <details v-if="draft.PriorBriefs?.length">
+              <summary>Previous project instructions</summary>
+              <p>
+                Restoring a revision replaces the goal, repository and
+                instructions in this draft. Review before saving.
+              </p>
+              <section v-for="brief in draft.PriorBriefs" :key="brief.Revision">
+                <b
+                  >Project revision {{ brief.Revision }} ·
+                  {{ new Date(brief.At).toLocaleString() }}</b
+                >
+                <p>{{ brief.Repository }}</p>
+                <p>{{ brief.Goal }}</p>
+                <p style="white-space: pre-wrap">{{ brief.Instructions }}</p>
+                <q-btn
+                  no-caps
+                  flat
+                  label="Restore into draft"
+                  @click="
+                    Object.assign(draft, {
+                      Goal: brief.Goal,
+                      Instructions: brief.Instructions,
+                      Repository: brief.Repository,
+                    })
+                  "
+                />
+              </section>
+            </details>
+            <q-toggle
+              label="Block new workflow work at target"
+              v-model="draft.EnforceBudget"
+            />
+            <p v-if="draft.EnforceBudget">
+              Enter a positive USD target. At the target, approvals, task claims
+              and launches pause. Running work continues. Missing prices and
+              expired history can leave gaps.
+            </p>
+            <p>
+              Visible to operators. Keep secrets out of project text. Archiving
+              leaves existing workflows active.
+            </p>
+            <h2>Team</h2>
+            <div v-if="missingTools.length" class="role-options">
+              <span>Detected in {{ draft.Folder.Path }}</span>
+              <button
+                v-for="tool in missingTools"
+                :key="tool"
+                :disabled="draft.Team.length >= 24"
+                @click="addDetected(tool)"
+              >
+                Add {{ tool }}
+              </button>
+            </div>
+            <div v-for="(role, i) in draft.Team" :key="i" class="fields member">
+              <q-input
+                dense
+                outlined
+                v-model="role.Role"
+                maxlength="80"
+                label="Role"
+              />
+              <div class="role-options">
+                <small>Machine</small
+                ><button
+                  v-for="n in clients"
+                  :key="n"
+                  :aria-pressed="role.Client === n"
+                  @click="role.Client = n"
+                >
+                  {{ n }}</button
+                ><span v-if="role.Client && !clients.includes(role.Client)"
+                  >{{ role.Client }} · Offline</span
+                >
+              </div>
+              <div class="role-options">
+                <small>Harness</small
+                ><button
+                  v-for="t in ['Codex', 'Claude Code', 'Hermes']"
+                  :key="t"
+                  :aria-pressed="role.Tool === t"
+                  @click="role.Tool = t"
+                >
+                  {{ t }}
+                </button>
+              </div>
+              <q-input
+                dense
+                outlined
+                v-model="role.Profile"
+                maxlength="48"
+                label="Profile"
+              />
+              <q-input
+                dense
+                outlined
+                v-model="role.Model"
+                maxlength="128"
+                label="Model override"
+              />
+              <q-input
+                dense
+                outlined
+                v-model="role.WorkDir"
+                label="Working directory"
+              />
+              <q-btn
+                flat
+                no-caps
+                label="Remove role"
+                @click="draft.Team.splice(i, 1)"
+              />
+            </div>
+            <q-btn
+              flat
+              color="primary"
+              no-caps
+              label="Add role"
+              :disable="draft.Team.length >= 24 || !clients.length"
+              @click="add"
+            />
+          </div>
+        </details>
+        <q-toggle v-if="draft.ID" label="Archived" v-model="draft.Archived" />
+        <p v-if="!valid && !untouched">
+          Check the project name{{ draft.Folder ? '' : ' and goal' }}. Each role
+          needs a unique name, machine and valid profile.
+        </p>
+      </div>
       <div class="row q-gutter-sm">
         <q-btn
+          v-if="!importing"
           no-caps
           color="primary"
           label="Save project"
@@ -751,6 +857,7 @@ summary {
   border-top: 1px solid var(--line);
   padding-top: 10px;
 }
+.manual-project,
 .setup-fields {
   display: grid;
   gap: 10px;
@@ -760,6 +867,19 @@ summary {
 .setup-fields p,
 .import-help p {
   margin: 5px 0;
+}
+.imported {
+  max-height: 30vh;
+  overflow: auto;
+}
+.imported button {
+  max-width: 100%;
+  text-align: left;
+}
+.imported button,
+.import-help code,
+.role-options span {
+  overflow-wrap: anywhere;
 }
 .import-help code {
   display: block;

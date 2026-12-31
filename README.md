@@ -509,7 +509,9 @@ synaxis scan -client desk -server http://control-plane.local:8080 -recursive ~/G
 - The command reuses your saved pairing or `SYNAXIS_KEY` / `SYNAXIS_KEY_FILE`. A client can report folders for its own name only. No operator or MCP key is required. Running the command does not restart the worker.
 - Each scan is a single batch. If a directory cannot be read or the batch would exceed the 100-project limit, no projects are added. Scan a smaller subtree. The command exits after reporting added, refreshed and unchanged counts.
 
-Open **Projects** to search by name, folder, branch, machine or harness. **Edit project** lets you rename the project and change profiles or instructions. Rescanning the same client and path refreshes the source preview and preserves your edits. It does not recreate deleted roles, unarchive projects or delete entries for missing folders. Moving a directory gives it a new identity. **Prepare session** still checks the client’s workspace permissions.
+Keep the import panel open to see new projects from the selected machine as they arrive. If you have started entering a project manually, finish or cancel that draft before opening an import.
+
+Open **Projects** to search by name, folder, branch, machine or harness. **Edit project** lets you rename the project and change profiles or instructions. Rescanning the same client and path refreshes the source preview and detected harnesses while preserving your edits. To use a newly detected harness, open **Edit project → Project instructions and team**, choose the harness under **Team**, review its profile and save. A configuration folder alone does not confirm that the CLI is installed. It does not recreate deleted roles, unarchive projects or delete entries for missing folders. Moving a directory gives it a new identity. **Prepare session** still checks the client’s workspace permissions.
 
 Select a running session in Projects to open its chat or terminal. Synaxis matches the exact client and folder from the scan or a team role. A session can appear in several projects that share a folder. These links do not change spending attribution.
 

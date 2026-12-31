@@ -266,6 +266,7 @@ async function capture(theme, width, height, mode = 'busy') {
             Folder: {
               Client: 'Atlas',
               Path: '/workspace/harbour',
+              Tools: ['Claude Code', 'Codex', 'Hermes'],
               Metadata: {
                 Branch: 'feature/retries',
                 Commit: 'd9cec17',
@@ -458,6 +459,26 @@ async function capture(theme, width, height, mode = 'busy') {
             .getByRole('button', { name: 'Edit project', exact: true })
             .click()
           await shot('Project edit')
+          await p.getByRole('button', { name: 'Cancel', exact: true }).click()
+          await p
+            .getByRole('button', { name: 'New project', exact: true })
+            .click()
+          const manual = p.getByLabel('Project name')
+          await manual.fill('Keep this draft')
+          await p
+            .getByRole('button', {
+              name: 'Import existing projects from a machine',
+            })
+            .click()
+          if (
+            (await manual.isVisible()) ||
+            (await p.getByRole('button', { name: 'Save project' }).isVisible())
+          )
+            throw Error('Manual editor visible while importing')
+          await shot('Project import')
+          await p.getByRole('button', { name: 'Create manually' }).click()
+          if ((await manual.inputValue()) !== 'Keep this draft')
+            throw Error('Project draft lost')
           await p.getByRole('button', { name: 'Cancel', exact: true }).click()
           await p.locator('.project-session').click()
           await p.waitForURL('**/#sessions/Atlas/' + ids[0])

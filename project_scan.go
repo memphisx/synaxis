@@ -24,6 +24,7 @@ func (m folderMetadata) valid() bool {
 type projectFolder struct {
 	Client, Path string
 	Metadata     folderMetadata
+	Tools        []string `json:",omitempty"`
 }
 type scanMatch struct {
 	Path     string
@@ -36,7 +37,7 @@ func (m scanMatch) project(client string) (project, bool) {
 	if m.Path == "" || !validWorkspace(m.Path) || filepath.Clean(m.Path) != m.Path || m.Path == "/" || len(m.Tools) == 0 || len(m.Tools) > 3 {
 		return project{}, false
 	}
-	p := project{Name: filepath.Base(m.Path), Folder: &projectFolder{Client: client, Path: m.Path}}
+	p := project{Name: filepath.Base(m.Path), Folder: &projectFolder{Client: client, Path: m.Path, Tools: slices.Sorted(slices.Values(m.Tools))}}
 	if m.Metadata != nil {
 		if !m.Metadata.valid() {
 			return project{}, false
@@ -61,7 +62,7 @@ func (p project) matchesFolder(f projectFolder) bool {
 }
 
 // The worker can only propose directory names and known harnesses for itself.
-// Never accept IDs, instructions, account choices or changes to existing projects.
+// Never accept IDs, instructions, account choices or changes to existing team roles.
 func (b *board) scanProjects(w http.ResponseWriter, r *http.Request, keys map[string]string) {
 	w.Header().Set("Cache-Control", "no-store")
 	name := r.PathValue("name")
@@ -88,7 +89,10 @@ func (b *board) scanProjects(w http.ResponseWriter, r *http.Request, keys map[st
 		}
 		if i := slices.IndexFunc(rows, func(existing project) bool { return existing.matchesFolder(*p.Folder) }); i >= 0 {
 			prior := rows[i]
-			if !prior.Archived && prior.Folder != nil && m.Metadata != nil && prior.Folder.Metadata != *m.Metadata {
+			if prior.Folder != nil && m.Metadata == nil {
+				p.Folder.Metadata = prior.Folder.Metadata
+			}
+			if !prior.Archived && prior.Folder != nil && (prior.Folder.Metadata != p.Folder.Metadata || !slices.Equal(prior.Folder.Tools, p.Folder.Tools)) {
 				rows[i].Folder = p.Folder
 				rows[i].Revision++
 				rows[i].Updated = time.Now().UTC()

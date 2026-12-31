@@ -100,6 +100,15 @@ func TestProjectScan(t *testing.T) {
 	if p.Name != "Edited" || p.Description != "Operator summary" || p.Folder.Metadata.Summary != "Updated project description." || len(p.Team) != 0 {
 		t.Fatal(p)
 	}
+	if err := os.Mkdir(filepath.Join(root, ".hermes"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	scan("1 refreshed", "-no-metadata")
+	scan("2 unchanged")
+	p = b.projects[0]
+	if len(p.Team) != 0 || strings.Join(p.Folder.Tools, ",") != "Claude Code,Codex,Hermes" || p.Folder.Metadata.Summary != "Updated project description." {
+		t.Fatal(p)
+	}
 	p.Archived = true
 	if _, err = b.saveProject(p); err != nil {
 		t.Fatal(err)
