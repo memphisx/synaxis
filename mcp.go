@@ -51,6 +51,16 @@ type proposal struct {
 	To          string `json:"to" jsonschema:"Destination client name"`
 	Description string `json:"description" jsonschema:"Work to request for operator review (up to 4096 bytes)"`
 }
+type peerRequest struct {
+	ID    string `json:"id" jsonschema:"Task you currently hold a claim on"`
+	To    string `json:"to" jsonschema:"Another participating client"`
+	Brief string `json:"brief" jsonschema:"Self-contained request up to 4096 bytes. No credentials or private context."`
+}
+type textArtifact struct {
+	ID   string `json:"id"`
+	Name string `json:"name" jsonschema:"Artifact label of 1 to 48 letters digits underscores or hyphens"`
+	Text string `json:"text" jsonschema:"Plain text up to 8192 bytes shared with task participants. No credentials."`
+}
 type claim struct {
 	ID string `json:"id"`
 }
@@ -104,6 +114,17 @@ func (b taskBridge) server() *mcp.Server {
 	})
 	mcp.AddTool(s, &mcp.Tool{Name: "propose_task", Description: "Request work from another client. Requires operator approval. Never include secrets."}, func(ctx context.Context, _ *mcp.CallToolRequest, in proposal) (*mcp.CallToolResult, task, error) {
 		return b.change(ctx, taskRequest{Action: "propose", To: in.To, Description: in.Description})
+	})
+	for tool, action := range map[string]string{"request_review": "review", "request_assistance": "assist"} {
+		mcp.AddTool(s, &mcp.Tool{Name: tool, Description: "Propose a peer " + action + " request for a claimed task. Requires operator approval. Only the brief is shared. One active request per source task."}, func(ctx context.Context, _ *mcp.CallToolRequest, in peerRequest) (*mcp.CallToolResult, task, error) {
+			return b.change(ctx, taskRequest{Action: action, ID: in.ID, To: in.To, Description: in.Brief})
+		})
+	}
+	mcp.AddTool(s, &mcp.Tool{Name: "share_text_artifact", Description: "Append a named plain text artifact to the discussion of a task claimed by this client."}, func(ctx context.Context, _ *mcp.CallToolRequest, in textArtifact) (*mcp.CallToolResult, task, error) {
+		if in.Name == "" {
+			return nil, task{}, fmt.Errorf("artifact name required")
+		}
+		return b.change(ctx, taskRequest{Action: "message", ID: in.ID, Artifact: in.Name, Description: in.Text})
 	})
 	mcp.AddTool(s, &mcp.Tool{Name: "claim_task", Description: "Claim a ready task assigned to this client before starting work."}, func(ctx context.Context, _ *mcp.CallToolRequest, in claim) (*mcp.CallToolResult, task, error) {
 		return b.change(ctx, taskRequest{Action: "claim", ID: in.ID})

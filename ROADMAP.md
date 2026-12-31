@@ -11,6 +11,9 @@
 
 ## Release validation
 
+- [x] Rehearsed a local three-replica upgrade from v0.11.0, rollback and re-upgrade with a pending command. Separate disposable PostgreSQL promotion restored the original session on every replica in two seconds. The one-minute terminal load test delivered 3,273 batches across eight sessions to two viewers with 25.5 ms p95 latency. These measurements describe a single local Docker host.
+- [x] Verified the v0.12.0 release checksums for all four native archives and the APK, and checked the APK signature with the Android SDK.
+
 - [x] Local three-replica Docker test with a worker reconnect, concurrent dispatch and duplicate suppression. Restored a PostgreSQL dump to a separate database and verified tasks and history via the API.
 
 - [x] Local Docker API rehearsal from v0.8.0 through upgrade, rollback and re-upgrade with a running worker session and pending command.
@@ -120,7 +123,7 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 ### Collaboration
 - [x] Discover participating clients, task harnesses and availability across replicas with MCP list_agents.
 - [x] Scoped progress messages and operator replies for claimed tasks, with sender and time retained on the board.
-- [ ] Additional scoped tools for reviews, assistance, decisions and artifacts with audited permissions.
+- [x] Let claimants request operator-approved peer review or assistance, ask for decisions and share attributed text artifacts.
 - [x] Version project goals, repository references and shared instructions. Preview and restore into a draft.
 - [x] Link published results and Git handovers to project note revisions.
 

@@ -105,6 +105,31 @@ func TestTaskReview(t *testing.T) {
 	if updated.Tasks[0].Status != "claimed" || len(notes) != 3 || notes[0].From != "beta" || notes[1].From != "alpha" || notes[2].From != "" || notes[2].At.IsZero() {
 		t.Fatal(notes)
 	}
+	artifact := taskRequest{Action: "message", ID: id, Artifact: "notes", Description: "  private detail\n"}
+	call("alpha", artifact, 400)
+	call("third", artifact, 409)
+	call("beta", artifact, 200)
+	artifact.Artifact = "../bad"
+	call("beta", artifact, 400)
+	review := taskRequest{Action: "review", ID: id, To: "third", Description: "Check summary"}
+	call("alpha", review, 409)
+	var child task
+	response := call("beta", review, 200)
+	if json.Unmarshal([]byte(response), &child) != nil || child.SourceTask != id || child.Status != "pending" || child.RequestKind != "review" || call("beta", review, 200) != response {
+		t.Fatal(response)
+	}
+	review.Action = "assist"
+	call("beta", review, 409)
+	load()
+	if strings.Contains(call("third", list, 200), child.ID) {
+		t.Fatal("peer saw unapproved brief")
+	}
+	call("", taskRequest{Action: "approve", ID: child.ID}, 200)
+	visible := call("third", taskRequest{Action: "claim", ID: child.ID}, 200)
+	if strings.Contains(visible, id) || strings.Contains(call("third", list, 200), "private detail") {
+		t.Fatal("peer saw source context")
+	}
+	call("third", taskRequest{Action: "assist", ID: child.ID, To: "alpha", Description: "Nested"}, 409)
 	finish := taskRequest{Action: "complete", ID: id, Result: "review finished"}
 	call("alpha", finish, 409)
 	call("beta", finish, 200)

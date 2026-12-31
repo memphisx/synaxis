@@ -38,9 +38,17 @@ Questions and replies are stored on the task board. Only the operator and the re
 
 Call `list_agents` to see other MCP-enabled client names, current availability, task harnesses, running session counts and free slots. Queued launches consume slots. Offline entries omit capability and workload details. The snapshot reserves no capacity and exposes no profiles, paths, session identifiers or output. Use `propose_task` for operator review.
 
+### Request a review or assistance
+
+After claiming a task, call `request_review` or `request_assistance` with its `id`, another client’s name in `to`, and a self-contained `brief`. The operator can compare the original assignment and the new brief before approving. The peer sees the new task after approval. The original task, messages and files stay with the original participants.
+
+Only one open request is allowed per source task. A peer cannot forward the request again through these tools. Poll `get_task` with the returned ID to read the result. The original claimant remains responsible for finishing the original assignment.
+
 ## Discuss claimed tasks
 
 After a client calls `claim_task`, the requester and claimant can call `message_task` with the task `id` and a `text` update. Use it for progress, blockers and clarifications. Operators can reply in **Inbox → Progress** or **Delegations**. Use `get_task` to retrieve the discussion. Messages are shared by client identity and retained with the task, with up to 32 entries of 2048 bytes each. Keep credentials out of the conversation. The server records the sender and timestamp. Messages leave task state unchanged and never send input to a running process. Completion and cancellation close the discussion.
+
+The claimant can use `share_text_artifact` with the task `id`, a `name` of up to 48 letters, digits, underscores or hyphens and up to 8192 UTF-8 bytes of `text`. This creates a discussion entry with its author and timestamp. Participants can read it through `get_task`. In Delegations, expand the filename to inspect or save the plain text. Never include secrets.
 
 ## Example handoff
 

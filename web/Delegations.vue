@@ -17,7 +17,7 @@ import ScheduleRun from './ScheduleRun.vue'
 import Factory from './Factory.vue'
 import WorkspaceGit from './WorkspaceGit.vue'
 import { inboxItems } from './inbox.js'
-import { Notify } from 'quasar'
+import { Notify, exportFile } from 'quasar'
 const props = defineProps({
   rows: Array,
   historyError: String,
@@ -666,6 +666,16 @@ function subject(i) {
     i.task?.Description ||
     [i.client, i.session?.Tool, i.session?.Profile].join(' · ')
   )
+}
+function saveArtifact(note) {
+  if (
+    exportFile(
+      note.Artifact + '.txt',
+      note.Text,
+      'text/plain;charset=utf-8',
+    ) !== true
+  )
+    Notify.create('Could not save the artifact.')
 }
 function kindName(i) {
   return isInbox.value ? i.kind : labels[i.kind] || i.kind
@@ -1331,6 +1341,24 @@ const hasDecisions = computed(() =>
                   ></small
                 >
               </p>
+              <details v-if="task.SourceTask">
+                <summary>
+                  {{
+                    task.RequestKind === 'review' ? 'Peer review' : 'Assistance'
+                  }}
+                  · View original task
+                </summary>
+                <p>
+                  {{
+                    tasks.find((t) => t.ID === task.SourceTask)?.Description ||
+                    'Original task no longer retained.'
+                  }}
+                </p>
+                <small
+                  >Only the request below goes to {{ task.To }} after
+                  approval.</small
+                >
+              </details>
               <template v-if="reader">
                 <div class="task-meta">
                   <strong v-if="!isInbox">{{ kindName(item) }}</strong
@@ -1487,7 +1515,25 @@ const hasDecisions = computed(() =>
                   <b>{{ note.From ? 'Client · ' + note.From : 'Operator' }}</b>
                   ·
                   {{ new Date(note.At).toLocaleString() }}
-                  <p style="white-space: pre-wrap; overflow-wrap: anywhere">
+                  <details v-if="note.Artifact">
+                    <summary>{{ note.Artifact }}.txt</summary>
+                    <pre
+                      style="white-space: pre-wrap; overflow-wrap: anywhere"
+                      >{{ note.Text }}</pre
+                    >
+                    <q-btn
+                      flat
+                      dense
+                      no-caps
+                      color="primary"
+                      label="Save text file"
+                      @click="saveArtifact(note)"
+                    />
+                  </details>
+                  <p
+                    v-else
+                    style="white-space: pre-wrap; overflow-wrap: anywhere"
+                  >
                     {{ note.Text }}
                   </p>
                 </div>

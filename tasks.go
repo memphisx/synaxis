@@ -30,9 +30,10 @@ type previousAttempt struct {
 }
 
 type taskMessage struct {
-	From string
-	Text string
-	At   time.Time
+	Artifact string `json:",omitempty"`
+	From     string
+	Text     string
+	At       time.Time
 }
 
 type scheduledRun struct {
@@ -55,6 +56,8 @@ type stageRetry struct {
 	Watch          bool
 }
 type task struct {
+	SourceTask    string            `json:",omitempty"`
+	RequestKind   string            `json:",omitempty"`
 	StageRetry    *stageRetry       `json:",omitempty"`
 	RetryAfter    time.Time         `json:",omitzero"`
 	SeriesID      string            `json:",omitempty"`
@@ -78,6 +81,7 @@ type task struct {
 	Created, Updated                          time.Time
 }
 type taskRequest struct {
+	Artifact                                                 string        `json:",omitempty"`
 	Runs                                                     int           `json:",omitempty"`
 	IntervalMinutes                                          int           `json:",omitempty"`
 	Version                                                  int           `json:",omitempty"`
@@ -204,6 +208,9 @@ func (b *board) handle(w http.ResponseWriter, r *http.Request, actor, key string
 		for _, t := range b.tasks {
 			if actor == "" || (t.Schedule == nil && t.Supervisor == nil && (actor == t.From || (actor == t.To && t.Status != "blocked" && t.Status != "pending" && t.Status != "rejected"))) {
 				if actor != "" {
+					if t.From != actor {
+						t.SourceTask = ""
+					}
 					t.Decisions = publicDecisions(t.Decisions)
 					t.Assignment = nil
 					t.StageRetry = nil
@@ -343,7 +350,8 @@ func (b *board) handle(w http.ResponseWriter, r *http.Request, actor, key string
 		json.NewEncoder(w).Encode(updated)
 		return
 	}
-	if q.Action == "propose" || q.Action == "ask" {
+	linked := q.Action == "review" || q.Action == "assist"
+	if q.Action == "propose" || q.Action == "ask" || linked {
 		if !validInstruction(q.Description) {
 			w.WriteHeader(400)
 			return
@@ -373,6 +381,29 @@ func (b *board) handle(w http.ResponseWriter, r *http.Request, actor, key string
 		updated = task{ID: rand.Text(), From: actor, To: q.To, Description: q.Description, Status: status, Created: now, Updated: now}
 		if q.Action == "ask" {
 			updated.Choices = q.Choices
+		}
+		if linked {
+			// Only the claimant may invite a peer. No inherited instructions,
+			// permissions, files or nested requests.
+			if actor == "" || !slices.ContainsFunc(rows, func(t task) bool {
+				return t.ID == q.ID && t.To == actor && t.Status == "claimed" && t.SourceTask == "" && t.Schedule == nil && t.Supervisor == nil && !t.held()
+			}) {
+				w.WriteHeader(409)
+				return
+			}
+			for _, other := range rows {
+				if other.SourceTask != q.ID || closedTask(other.Status) {
+					continue
+				}
+				if other.RequestKind == q.Action && other.To == q.To && other.Description == q.Description && other.Status == "pending" {
+					json.NewEncoder(w).Encode(other)
+					return
+				}
+				w.WriteHeader(409)
+				return
+			}
+			updated.RequestKind = q.Action
+			updated.SourceTask = q.ID
 		}
 		if err := b.insert(updated); err != nil {
 			http.Error(w, err.Error(), 409)
@@ -451,7 +482,16 @@ func (b *board) handle(w http.ResponseWriter, r *http.Request, actor, key string
 			t.RetryAfter = time.Time{}
 		case q.Action == "message" && t.Supervisor == nil && t.Status == "claimed" && (actor == "" || actor == t.From || actor == t.To):
 			text := strings.TrimSpace(q.Description)
-			if text == "" || len(text) > 2048 || strings.ContainsRune(text, 0) {
+			limit := 2048
+			if q.Artifact != "" {
+				if actor == "" || actor != t.To || !valid.MatchString(q.Artifact) {
+					w.WriteHeader(400)
+					return
+				}
+				limit = 8192
+				text = q.Description
+			}
+			if strings.TrimSpace(text) == "" || len(text) > limit || strings.ContainsRune(text, 0) {
 				w.WriteHeader(400)
 				return
 			}
@@ -459,7 +499,7 @@ func (b *board) handle(w http.ResponseWriter, r *http.Request, actor, key string
 				w.WriteHeader(409)
 				return
 			}
-			t.Messages = append(slices.Clone(t.Messages), taskMessage{From: actor, Text: text, At: now})
+			t.Messages = append(slices.Clone(t.Messages), taskMessage{From: actor, Text: text, At: now, Artifact: q.Artifact})
 		case actor == t.To && q.Action == "claim" && t.Status == "ready":
 			t.Status = "claimed"
 		case actor == t.To && q.Action == "complete" && t.Status == "claimed" && len(q.Result) <= 8192 && strings.TrimSpace(q.Result) != "":
@@ -484,6 +524,9 @@ func (b *board) handle(w http.ResponseWriter, r *http.Request, actor, key string
 		return
 	}
 	if actor != "" {
+		if updated.From != actor {
+			updated.SourceTask = ""
+		}
 		updated.Decisions = publicDecisions(updated.Decisions)
 		updated.Assignment = nil
 		updated.StageRetry = nil
