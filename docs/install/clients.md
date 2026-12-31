@@ -34,6 +34,10 @@ synaxis -client desk -server http://control-plane.local:8080
 
 The client creates its own random credential and stores it under `~/.synaxis` with mode `0600`, scoped to the server URL and name. Keep that directory private. The server stores the digest in PostgreSQL or the history directory. Pairing requires no stack update. HTTP exposes traffic to the network, including the client credential on connection. Use a trusted LAN or HTTPS. Paired clients can receive workflow assignments, scheduled runs and supervisor reviews. Pairing grants no MCP access and leaves the host shell disabled. Explicit `SYNAXIS_KEY` or `SYNAXIS_KEY_FILE` values continue to use static registration.
 
+## Local terminal access
+
+After v0.11.0, the client enables [local run and attach](../workspace/resume.md#share-a-local-terminal) by default. This lets other processes under your OS account start and control interactive harness sessions. To opt out, uncheck **Enable local run and attach** when copying the command or pass `-local=false` when starting or installing the client. Remote machine shell access still requires `-shell`.
+
 ## Start the client at login
 
 Use the installed binary as your normal user. This creates one launchd LaunchAgent on macOS or one systemd user unit on Linux. Select **Start at login** under **Clients → Pair a client** to get the service command. A first install waits for dashboard approval when there is no existing key. If you already paired in the foreground, stop that process first. Installing with the same name and server reuses its credential. For a static registration, put the client key alone in `~/.synaxis/client.key` with permissions `0600`. Keep the directory private. A foreground client can also read this file via `SYNAXIS_KEY_FILE` instead of `SYNAXIS_KEY`.

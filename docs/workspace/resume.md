@@ -28,23 +28,32 @@ Close other writers before resuming. The worker blocks simultaneous explicit ope
 
 ## Share a local terminal
 
-Enable **Clients → Pair a client → Enable local run and attach**, or add `-local` when starting the client or installing its service. Only run one instance of that client. Programs running under the same OS account can access its private Unix socket. Anyone with dashboard session access can see terminal activity. Use **Profiles** for provider sign-in.
+Update the client and control plane together. Restart the client once after existing sessions finish. Local run and attach are enabled by default in builds after v0.11.0. Disable them with `-local=false` at startup or service installation. Only run one instance of each client. Programs under the same OS account can use its private socket. Dashboard users with session access can see terminal activity.
+
+In **Profiles**, select the client, harness and a managed or linked profile. Choose **Make CLI default**. Repeat for each tool. The client keeps the selection for that control plane across restarts. It applies to future local launches. Clear or change it before renaming or archiving that profile.
+
+From your project directory, run one command.
 
 ```sh
-synaxis -client desk -server http://control-plane.local:8080 -local
+synaxis run codex
+synaxis run claude
+synaxis run hermes
 ```
 
-In another terminal, open a project directory and run the following.
+The session appears on the dashboard. Both interfaces control the same terminal. **Ctrl+]** detaches without stopping the job. Stopping the client ends its managed sessions. The client retains up to 32 KiB of recent output for reconnection.
 
-```sh
-export SYNAXIS_CLIENT=desk
-export SYNAXIS_SERVER=http://control-plane.local:8080
-synaxis run -profile ext-work claude
-```
+| Command | Effect |
+| --- | --- |
+| `synaxis list` | Show local clients, connection state, configured profiles and running interactive sessions. |
+| `synaxis attach SESSION_ID` | Reconnect using the ID printed at launch or listed locally. |
+| `synaxis run codex -profile ext-personal` | Use a different profile for one session. |
+| `synaxis run claude -client desk` | Select a client when more than one is connected. Add `-server URL` if the name is shared. |
 
-Use **Ctrl+]** to detach. Run `synaxis attach SESSION_ID` with the Synaxis ID printed at startup to reconnect. The dashboard also shows the command under **Open in local terminal**. The worker retains up to 32 KiB of recent terminal output. Input goes to the same process from both interfaces. Stopping the worker terminates managed sessions.
+Flags can go before or after the tool name. A profile flag overrides `SYNAXIS_PROFILE`, then the dashboard selection, then the managed profile named `default`. If a selected profile disappears, choose another in Profiles. Synaxis stops the launch to avoid switching accounts. The optional `SYNAXIS_CLIENT` and `SYNAXIS_SERVER` environment variables narrow discovery. Unset them to use automatic selection.
 
-`synaxis run codex` and `synaxis run hermes` use the managed `default` profile unless you specify `-profile` or `SYNAXIS_PROFILE`. Provider modes are available through `-open resume`, `-open agents` and `-open attach` with `-conversation ID` where required. Local starts observe client capacity, maintenance and workspace restrictions. When spending thresholds require server admission, launch on the dashboard and attach locally. Interactive sessions use the existing history, watch and supervision controls. Structured runs and machine shells cannot be attached through this socket.
+On v0.11.0, start the client with `-local` and specify the connection explicitly, for example `synaxis run -client desk -server http://control-plane.local:8080 -profile ext-work claude`.
+
+Provider modes are available through `-open resume`, `-open agents` and `-open attach` with `-conversation ID` where required. Local starts observe client capacity, maintenance and workspace restrictions. When spending thresholds require server admission, launch on the dashboard and attach locally. Interactive sessions use the existing history, watch and supervision controls. Structured runs and machine shells cannot be attached through this socket.
 
 ## Save a local snapshot
 

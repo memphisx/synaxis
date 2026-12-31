@@ -63,6 +63,8 @@ func (s clientService) render() (string, error) {
 	args := []string{s.exe, "-client", s.name, "-server", s.server}
 	if s.local {
 		args = append(args, "-local")
+	} else {
+		args = append(args, "-local=false")
 	}
 	if s.shell {
 		args = append(args, "-shell")

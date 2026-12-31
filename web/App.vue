@@ -2259,13 +2259,14 @@ watch(
             "
           >
             <summary>Open in local terminal</summary>
-            <code
+            <code v-if="node.CanChooseLocalProfile"
+              >synaxis attach {{ job.ID }}</code
+            >
+            <code v-else
               >synaxis attach -client {{ name }} -server {{ origin }}
               {{ job.ID }}</code
             >
-            <p>
-              Run on {{ name }} with the paired server URL. Ctrl+] detaches.
-            </p>
+            <p>Run on {{ name }}. Ctrl+] detaches.</p>
           </details>
 
           <div v-if="job?.Limits?.Mode" class="text-caption">

@@ -9,9 +9,18 @@ const props = defineProps({
   tool: String,
   profile: String,
   known: Boolean,
+  linked: Boolean,
   archived: Boolean,
   busy: Boolean,
 })
+const localProfile = computed(
+  () => props.node.Machine?.LocalProfiles?.[props.tool],
+)
+const isLocal = computed(() => localProfile.value === props.profile)
+const cli = computed(
+  () =>
+    ({ 'Claude Code': 'claude', Codex: 'codex', Hermes: 'hermes' })[props.tool],
+)
 const emit = defineEmits(['select'])
 const confirmation = ref('')
 const next = ref(''),
@@ -67,7 +76,7 @@ function cancelEdit() {
   error.value = ''
 }
 async function submit(action) {
-  if (request.value || props.busy) return
+  if (request.value || (props.busy && !action.startsWith('local-'))) return
   error.value = ''
   operation.value = action
   request.value = Array.from(crypto.getRandomValues(new Uint32Array(3))).join(
@@ -100,10 +109,32 @@ async function submit(action) {
 <template>
   <div class="q-mb-md">
     <p v-if="error" role="alert" class="text-negative">{{ error }}</p>
-    <p v-if="busy">
-      Close active sessions and finish sign-in checks before moving this
-      profile.
-    </p>
+    <div
+      v-if="
+        node.LocalTerminal &&
+        node.CanChooseLocalProfile &&
+        (known || isLocal) &&
+        !archived
+      "
+      class="row items-center q-gutter-x-sm"
+    >
+      <code>synaxis run {{ cli }}</code>
+      <q-btn
+        dense
+        flat
+        no-caps
+        color="primary"
+        :disable="!!request"
+        :label="isLocal ? 'Clear CLI default' : 'Make CLI default'"
+        @click="submit(isLocal ? 'local-reset' : 'local-default')"
+      />
+    </div>
+    <template v-if="busy || linked">
+      <p v-if="!linked">
+        Close active sessions and finish sign-in checks before moving this
+        profile.
+      </p>
+    </template>
     <template v-else-if="archived">
       <template v-if="operation === 'purge'">
         <p>
@@ -184,7 +215,7 @@ async function submit(action) {
           no-caps
           color="primary"
           label="Rename profile"
-          :disable="!!request"
+          :disable="!!request || isLocal"
           @click="operation = 'rename'"
         />
         <q-btn
@@ -192,10 +223,13 @@ async function submit(action) {
           dense
           no-caps
           label="Archive profile"
-          :disable="!!request"
+          :disable="!!request || isLocal"
           @click="operation = 'archive'"
         />
       </div>
+      <p v-if="isLocal">
+        Clear the CLI default before renaming or archiving this profile.
+      </p>
       <div v-if="operation === 'defaults'" class="column q-gutter-md q-my-md">
         <p>
           Saved on this client and visible to operators. Keep credentials out of

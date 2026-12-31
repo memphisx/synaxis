@@ -16,7 +16,7 @@ func TestClientService(t *testing.T) {
 	t.Setenv("SYNAXIS_WORKSPACE_GIT", "read")
 	t.Setenv("SYNAXIS_KEY", "private-test-value")
 	linux, err := s.render()
-	if err != nil || !strings.Contains(linux, "SYNAXIS_WORKSPACE_STRICT=1") || !strings.Contains(linux, "SYNAXIS_WORKSPACE_GIT=read") || !strings.Contains(linux, `ExecStart=":/home/test user/synaxis"`) || !strings.Contains(linux, "100%%") || strings.Contains(linux, "private-test-value") || strings.Contains(linux, "-shell") {
+	if err != nil || !strings.Contains(linux, "-local=false") || !strings.Contains(linux, "SYNAXIS_WORKSPACE_STRICT=1") || !strings.Contains(linux, "SYNAXIS_WORKSPACE_GIT=read") || !strings.Contains(linux, `ExecStart=":/home/test user/synaxis"`) || !strings.Contains(linux, "100%%") || strings.Contains(linux, "private-test-value") || strings.Contains(linux, "-shell") {
 		t.Fatal(linux, err)
 	}
 	s.platform = "darwin"

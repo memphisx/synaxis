@@ -173,6 +173,12 @@ func ensureProfile(root, tool, name string) (string, error) {
 
 // Called with the agent lock held. Destructive operations are restricted to archived profiles.
 func (a *agent) editProfile(c Command) string {
+	if c.Operation == "local-default" || c.Operation == "local-reset" {
+		if !c.validProfileEdit() || !slices.Contains(a.tools, c.Tool) || a.localName == "" {
+			return "Local sessions unavailable"
+		}
+		return a.setLocalDefault(c)
+	}
 	if a.loggingIn() {
 		return "Finish sign-in first"
 	}
@@ -184,6 +190,11 @@ func (a *agent) editProfile(c Command) string {
 	}
 	if a.check != nil && a.check.State == "checking" {
 		return "Wait for sign-in checks to finish"
+	}
+	if c.Operation == "archive" || c.Operation == "rename" || c.Operation == "purge" {
+		if name, _ := a.localDefault(c.Tool); strings.EqualFold(name, c.Profile) {
+			return "Change or clear the local default before moving this profile"
+		}
 	}
 	affected := func(p *proc) bool {
 		return p.Tool == c.Tool && (strings.EqualFold(p.Profile, c.Profile) || strings.EqualFold(p.Profile, c.NewName))

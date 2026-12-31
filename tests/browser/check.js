@@ -372,6 +372,13 @@ try {
   await page
     .getByRole('button', { name: /ext-fixture · System default/ })
     .click()
+  await click('Make CLI default')
+  await page.getByRole('button', { name: 'Clear CLI default' }).waitFor()
+  await page
+    .getByRole('button', { name: /ext-fixture .*CLI default/ })
+    .waitFor()
+  await click('Clear CLI default')
+  await page.getByRole('button', { name: 'Make CLI default' }).waitFor()
   await page.getByText('Unlink this profile').click()
   await page.getByText(/-unlink codex fixture/).waitFor()
   assert.equal(

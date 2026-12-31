@@ -35,6 +35,10 @@ A link grants operators and jobs using that profile access to run the provider w
 
 To unlink, stop active sessions and cancel pending work using this alias, then run `synaxis -client desk -unlink claude work`. This removes the reference and leaves provider files alone. Avoid reusing an alias for another account while jobs or continuations reference it. Set `-server URL` on every command for a remote control plane.
 
+## Choose a local CLI default
+
+Select the machine, harness and profile, then choose **Make CLI default**. The selected profile gets a **CLI default** label. On that machine, [run the harness from a terminal](resume.md#share-a-local-terminal) with just `synaxis run codex`, `synaxis run claude` or `synaxis run hermes`. **Clear CLI default** restores the managed `default` fallback. This selection does not change a provider’s system settings or any existing session.
+
 ## Manage profiles
 
 Choose a profile under a tool to prepare a session, then review its limits and press Start. Enter a new profile name to create it on launch. Names accept 1–48 letters (ASCII), digits, underscores or hyphens. Clients report up to 64 profile directory names per available tool in alphabetical order, refreshed about every 15 seconds and on launch. Profile discovery skips symlinks and never reads credentials. A listed profile does not imply an active login.

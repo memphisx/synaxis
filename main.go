@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"flag"
+	"fmt"
 	"log"
 	"os"
 	"path/filepath"
@@ -12,19 +13,24 @@ import (
 )
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "help" {
+		fmt.Print(localUsage)
+		fmt.Println("       synaxis scan -h\n       synaxis -help          Server, client and service options")
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "scan" {
 		if err := scanCommand(os.Args[2:], os.Stdout); err != nil {
 			log.Fatal(err)
 		}
 		return
 	}
-	if len(os.Args) > 1 && (os.Args[1] == "run" || os.Args[1] == "attach") {
+	if len(os.Args) > 1 && (os.Args[1] == "list" || os.Args[1] == "run" || os.Args[1] == "attach") {
 		if err := localCommand(os.Args[1], os.Args[2:]); err != nil {
 			log.Fatal(err)
 		}
 		return
 	}
-	local := flag.Bool("local", false, "enable a private local terminal broker for synaxis run and attach")
+	local := flag.Bool("local", true, "enable a private local terminal broker for synaxis run and attach")
 	if len(os.Args) > 1 && os.Args[1] == "-workspace-exec" {
 		if err := workspaceExec(os.Args[2:]); err != nil {
 			log.Fatal("Cannot start harness in selected workspace: ", err)

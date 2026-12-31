@@ -104,7 +104,13 @@ func TestLocalTerminal(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", dir)
-	a := agent{root: filepath.Join(dir, "profiles"), tools: []string{"Codex"}}
+	a := agent{root: filepath.Join(dir, "profiles"), tools: []string{"Codex"}, localName: "desk", links: linkRoot(dir, "desk", "http://server")}
+	if _, err := ensureProfile(a.root, "Codex", "main"); err != nil {
+		t.Fatal(err)
+	}
+	if problem := a.editProfile(Command{ID: "select", Operation: "local-default", Tool: "Codex", Profile: "main"}); problem != "" {
+		t.Fatal(problem)
+	}
 	defer func() {
 		a.Lock()
 		for _, p := range a.jobs {
@@ -143,7 +149,10 @@ func TestLocalTerminal(t *testing.T) {
 			}
 		}
 	}
-	c, r, id := connect(localRequest{Tool: "Codex", Profile: "main", WorkDir: dir})
+	c, r, id := connect(localRequest{Tool: "Codex", WorkDir: dir})
+	if info := a.localInfo(); len(info.Sessions) != 1 || info.Sessions[0].Profile != "main" || info.Defaults["Codex"] != "main" {
+		t.Fatal(info)
+	}
 	read(r, "ready")
 	c.Write([]byte("first\n"))
 	read(r, "response-first")

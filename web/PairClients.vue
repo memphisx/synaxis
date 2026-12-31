@@ -3,7 +3,7 @@ import EmptyState from './EmptyState.vue'
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { copyText } from './copy.js'
 const props = defineProps({ pair: Boolean, token: String, empty: Boolean })
-const local = ref(false)
+const local = ref(true)
 const panel = ref(props.pair ? 'pair' : '')
 function toggle(value) {
   panel.value = panel.value === value ? '' : value
@@ -19,7 +19,7 @@ const command = computed(() =>
   !occupied.value && /^[a-zA-Z0-9_-]{1,48}$/.test(name.value)
     ? 'synaxis ' +
       (install.value ? '-service install ' : '') +
-      (local.value ? '-local ' : '') +
+      (local.value ? '' : '-local=false ') +
       '-client ' +
       name.value +
       ' -server ' +

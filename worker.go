@@ -37,28 +37,30 @@ type proc struct {
 	input chan string
 }
 type agent struct {
-	login           *profileLogin
-	loadedCodex     *codexInventory
-	links           string
-	capacity        *launchPolicy
-	capacityPath    string
-	capacityError   bool
-	recovery        *recoveryStore
-	recoveryError   bool
-	profileResult   *profileResult
-	workspaceRoot   string
-	gitMode         string
-	gitSources      map[string]string
-	gitResult       *gitResult
-	gitBusy         bool
-	launchRoot      *os.File
-	listing         bool
-	workspace       *workspacePage
-	hermes          hermesFeatures
-	check           *profileCheck
-	host            *hostUsage
-	mode, groupRoot string
-	cleanup         sync.WaitGroup
+	localName, localServer string
+	connected              bool
+	login                  *profileLogin
+	loadedCodex            *codexInventory
+	links                  string
+	capacity               *launchPolicy
+	capacityPath           string
+	capacityError          bool
+	recovery               *recoveryStore
+	recoveryError          bool
+	profileResult          *profileResult
+	workspaceRoot          string
+	gitMode                string
+	gitSources             map[string]string
+	gitResult              *gitResult
+	gitBusy                bool
+	launchRoot             *os.File
+	listing                bool
+	workspace              *workspacePage
+	hermes                 hermesFeatures
+	check                  *profileCheck
+	host                   *hostUsage
+	mode, groupRoot        string
+	cleanup                sync.WaitGroup
 	sync.Mutex
 	root  string
 	tools []string
@@ -569,6 +571,14 @@ func (a *agent) machineInfo() *machineInfo {
 		info.Profiles[tool] = names
 	}
 	a.addLinks(info)
+	for _, tool := range a.tools {
+		if name, err := a.localDefault(tool); err == nil && name != "" {
+			if info.LocalProfiles == nil {
+				info.LocalProfiles = map[string]string{}
+			}
+			info.LocalProfiles[tool] = name
+		}
+	}
 	return info
 }
 
@@ -657,14 +667,19 @@ func worker(name, server, key string, shell, local bool) {
 	if err := a.restore(); err != nil {
 		log.Fatal(err)
 	}
-	rep := Report{Node: Node{LocalTerminal: local, CanOpenProvider: true, CanJoinCodex: true, CanSetBudgets: true, CanReportIssues: true, ClientBuild: buildRevision, CanScheduleMaintenance: true, CanLimitProfiles: true, CanHandoff: a.gitMode != "", GitMode: a.gitMode, LaunchRoot: launchRoot, CanReview: true, Recovery: a.recovery != nil, CanTimeRuns: true, CanSetDefaults: true, CanEditProfiles: true, CanPurge: true, CanBrowse: a.workspaceRoot != "", HermesStream: a.hermes.stream, CanCheckProfile: true, CanProfileLogin: true, CanAdjust: true, CanRunOnce: true, CanSetWorkDir: true, Name: name, Tools: a.tools, TaskTools: taskTools, LimitMode: a.mode}, Instance: rand.Text()}
+	rep := Report{Node: Node{CanChooseLocalProfile: local, LocalTerminal: local, CanOpenProvider: true, CanJoinCodex: true, CanSetBudgets: true, CanReportIssues: true, ClientBuild: buildRevision, CanScheduleMaintenance: true, CanLimitProfiles: true, CanHandoff: a.gitMode != "", GitMode: a.gitMode, LaunchRoot: launchRoot, CanReview: true, Recovery: a.recovery != nil, CanTimeRuns: true, CanSetDefaults: true, CanEditProfiles: true, CanPurge: true, CanBrowse: a.workspaceRoot != "", HermesStream: a.hermes.stream, CanCheckProfile: true, CanProfileLogin: true, CanAdjust: true, CanRunOnce: true, CanSetWorkDir: true, Name: name, Tools: a.tools, TaskTools: taskTools, LimitMode: a.mode}, Instance: rand.Text()}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	var closeBroker func()
 	if local {
+		a.localName, a.localServer = name, strings.TrimRight(server, "/")
 		closeBroker, err = a.broker(ctx, socketPath(home, name, server))
 		if err != nil {
-			log.Fatal("Local terminal unavailable: ", err)
+			if errors.Is(err, syscall.EADDRINUSE) {
+				log.Fatal("This client is already running")
+			}
+			log.Print("Local terminal unavailable: ", err)
+			rep.LocalTerminal, rep.CanChooseLocalProfile = false, false
 		}
 	}
 	for _, tool := range a.tools {
@@ -734,6 +749,10 @@ func (a *agent) stream(ctx context.Context, url, key string, rep *Report) error 
 	if !supportsProtocol(res.Header.Get(protocolHeader)) {
 		return errWorkerProtocol
 	}
+	a.Lock()
+	a.connected = true
+	a.Unlock()
+	defer func() { a.Lock(); a.connected = false; a.Unlock() }()
 	c.SetReadLimit(2 << 20)
 	incoming := make(chan []Command)
 	failed := make(chan error, 1)

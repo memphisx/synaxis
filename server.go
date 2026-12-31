@@ -138,12 +138,13 @@ func (d profileDefaults) valid(tool string) bool {
 }
 
 type machineInfo struct {
-	Links    map[string]map[string]string          `json:",omitempty"`
-	Defaults map[string]map[string]profileDefaults `json:",omitempty"`
-	Archived map[string][]string                   `json:",omitempty"`
-	OS, Arch string
-	CPUs     int
-	Profiles map[string][]string
+	LocalProfiles map[string]string                     `json:",omitempty"`
+	Links         map[string]map[string]string          `json:",omitempty"`
+	Defaults      map[string]map[string]profileDefaults `json:",omitempty"`
+	Archived      map[string][]string                   `json:",omitempty"`
+	OS, Arch      string
+	CPUs          int
+	Profiles      map[string][]string
 }
 
 type toolOptions struct {
@@ -281,6 +282,7 @@ type Node struct {
 	CanJoinCodex bool `json:",omitempty"`
 
 	LoadedCodex            *codexInventory `json:",omitempty"`
+	CanChooseLocalProfile  bool            `json:",omitempty"`
 	LocalTerminal          bool            `json:",omitempty"`
 	CanOpenProvider        bool            `json:",omitempty"`
 	CanSetBudgets          bool            `json:",omitempty"`
@@ -349,7 +351,7 @@ func (c Command) validProfileEdit() bool {
 	switch c.Operation {
 	case "purge":
 		return c.NewName == "" && c.ConfirmProfile == c.Profile
-	case "create", "archive", "restore":
+	case "create", "archive", "restore", "local-default", "local-reset":
 		return c.NewName == ""
 	case "rename":
 		return valid.MatchString(c.NewName) && !strings.EqualFold(c.Profile, c.NewName)
@@ -986,7 +988,7 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 			w.Write([]byte(c.ID))
 			return
 		case "edit-profile":
-			if !p.CanEditProfiles || (c.Operation == "purge" && (!p.CanPurge || p.Machine == nil || !slices.Contains(p.Machine.Archived[c.Tool], c.Profile))) || (c.Defaults != nil && !p.CanSetDefaults) || !c.validProfileEdit() || !slices.Contains(p.Tools, c.Tool) {
+			if !p.CanEditProfiles || ((c.Operation == "local-default" || c.Operation == "local-reset") && (!p.LocalTerminal || !p.CanChooseLocalProfile)) || (c.Operation == "purge" && (!p.CanPurge || p.Machine == nil || !slices.Contains(p.Machine.Archived[c.Tool], c.Profile))) || (c.Defaults != nil && !p.CanSetDefaults) || !c.validProfileEdit() || !slices.Contains(p.Tools, c.Tool) {
 				w.WriteHeader(400)
 				return
 			}

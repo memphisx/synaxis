@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -27,12 +28,19 @@ import (
 // The broker accepts a constrained launch or a Synaxis interactive session ID.
 // No raw Command, executable, environment or provider directory crosses the socket.
 type localRequest struct {
+	Inspect                                        bool
 	Tool, Profile, WorkDir, ID, Open, Conversation string
 	Width                                          int
 }
 
 func socketPath(home, client, server string) string {
-	return filepath.Join(home, ".synaxis", "terminals", pairDigest(client + "\x00" + strings.TrimRight(server, "/"))[:20]+".sock")
+	file := pairDigest(client + "\x00" + strings.TrimRight(server, "/"))[:20] + ".sock"
+	path := filepath.Join(home, ".synaxis", "terminals", file)
+	if len(path) >= len(syscall.RawSockaddrUnix{}.Path) {
+		// The Unix socket address has a fixed byte limit, including on macOS.
+		return filepath.Join("/tmp", fmt.Sprintf("synaxis-%d-%s", os.Getuid(), pairDigest(home)[:20]), file)
+	}
+	return path
 }
 func privateSocketDir(path string) error {
 	dir := filepath.Dir(path)
@@ -96,6 +104,18 @@ func (a *agent) localJob(r localRequest) (*proc, error) {
 		if providerTool(binaries[r.Tool]) == "" || r.WorkDir == "" || !validWorkspace(r.WorkDir) {
 			return nil, errors.New("invalid local launch")
 		}
+		if r.Profile == "" {
+			name, err := a.localDefault(r.Tool)
+			if err != nil {
+				return nil, err
+			}
+			if name == "" {
+				name = "default"
+			} else if !a.localProfileAvailable(r.Tool, name) {
+				return nil, fmt.Errorf("local default %s is unavailable. Choose another profile in Profiles or use -profile", name)
+			}
+			r.Profile = name
+		}
 		r.ID = rand.Text()
 		a.applyLocked(Command{Action: "start", Tool: r.Tool, Profile: r.Profile, WorkDir: r.WorkDir, Open: r.Open, Conversation: r.Conversation, ID: r.ID})
 		a.notify()
@@ -123,6 +143,10 @@ func (a *agent) localTerminal(ctx context.Context, c net.Conn) {
 	line, err := reader.ReadSlice('\n')
 	var r localRequest
 	if err != nil || json.Unmarshal(line, &r) != nil {
+		return
+	}
+	if r.Inspect {
+		json.NewEncoder(c).Encode(a.localInfo())
 		return
 	}
 	p, err := a.localJob(r)
@@ -178,37 +202,65 @@ func (a *agent) localTerminal(ctx context.Context, c net.Conn) {
 	}
 }
 
+const localUsage = `Usage: synaxis run codex|claude|hermes [-profile NAME] [-client NAME] [-server URL]
+       synaxis list
+       synaxis attach SESSION_ID
+
+Choose a default for each tool in Profiles on the dashboard.
+Press Ctrl+] to detach and leave the session running.
+`
+
 func localCommand(action string, args []string) error {
 	f := flag.NewFlagSet(action, flag.ContinueOnError)
 	name := f.String("client", os.Getenv("SYNAXIS_CLIENT"), "client running with -local")
-	serverURL := os.Getenv("SYNAXIS_SERVER")
-	if serverURL == "" {
-		serverURL = "http://127.0.0.1:8080"
-	}
-	server := f.String("server", serverURL, "paired control plane URL")
-	defaultProfile := os.Getenv("SYNAXIS_PROFILE")
-	if defaultProfile == "" {
-		defaultProfile = "default"
-	}
-	profile := f.String("profile", defaultProfile, "profile name")
+	server := f.String("server", os.Getenv("SYNAXIS_SERVER"), "control plane URL")
+	profile := f.String("profile", os.Getenv("SYNAXIS_PROFILE"), "override the local profile selected in Profiles")
 	mode := f.String("open", "", "resume, agents or attach")
 	conversation := f.String("conversation", "", "provider session ID")
+	f.Usage = func() {
+		fmt.Fprint(f.Output(), localUsage)
+		f.PrintDefaults()
+	}
+	if len(args) > 1 && !strings.HasPrefix(args[0], "-") {
+		args = append(slices.Clone(args[1:]), args[0])
+	}
 	if err := f.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return nil
+		}
 		return err
 	}
-	if f.NArg() != 1 || !valid.MatchString(*name) {
-		return errors.New("use run -client NAME -server URL [-profile PROFILE] codex|claude|hermes or attach -client NAME -server URL SESSION_ID")
+	if (action == "list" && f.NArg() != 0) || (action != "list" && f.NArg() != 1) || (*name != "" && !valid.MatchString(*name)) {
+		f.Usage()
+		return errors.New("invalid arguments")
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return err
 	}
-	path := socketPath(home, *name, *server)
-	if err = privateSocketDir(path); err != nil {
-		return err
-	}
 	var r localRequest
-	if action == "attach" {
+	if action == "list" {
+		clients, err := localClients(home, *name, *server)
+		if err != nil {
+			return err
+		}
+		for _, client := range clients {
+			state := "offline"
+			if client.Connected {
+				state = "connected"
+			}
+			fmt.Printf("%s  %s  %s\n", client.Name, client.Server, state)
+			for _, tool := range []string{"Codex", "Claude Code", "Hermes"} {
+				if profile := client.Defaults[tool]; profile != "" {
+					fmt.Printf("  synaxis run %s  →  %s\n", binaries[tool], profile)
+				}
+			}
+			for _, session := range client.Sessions {
+				fmt.Printf("  %s  %s  %s\n", session.ID, session.Tool, session.Profile)
+			}
+		}
+		return nil
+	} else if action == "attach" {
 		r.ID = f.Arg(0)
 		if !valid.MatchString(r.ID) {
 			return errors.New("invalid Synaxis session ID")
@@ -218,13 +270,17 @@ func localCommand(action string, args []string) error {
 		r.Profile = *profile
 		r.Open = *mode
 		r.Conversation = *conversation
-		if r.Tool == "" || !valid.MatchString(r.Profile) {
+		if r.Tool == "" || r.Profile != "" && !valid.MatchString(r.Profile) {
 			return errors.New("invalid provider or profile")
 		}
 		r.WorkDir, err = os.Getwd()
 		if err != nil {
 			return err
 		}
+	}
+	path, err := resolveLocal(home, *name, *server, r.ID)
+	if err != nil {
+		return err
 	}
 	fd := int(os.Stdin.Fd())
 	if !term.IsTerminal(fd) || !term.IsTerminal(int(os.Stdout.Fd())) {
@@ -233,7 +289,7 @@ func localCommand(action string, args []string) error {
 	r.Width, _, _ = term.GetSize(fd)
 	c, err := net.DialTimeout("unix", path, time.Second)
 	if err != nil {
-		return errors.New("no local broker. Start the client with -local and match its -client and -server")
+		return errors.New("no local client at this address. Run synaxis list")
 	}
 	defer c.Close()
 	c.SetDeadline(time.Now().Add(20 * time.Second))

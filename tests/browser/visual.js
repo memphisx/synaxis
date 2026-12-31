@@ -86,6 +86,8 @@ function fixtures(mode, i) {
           CanTimeRuns: true,
           CanRunOnce: true,
           CanEditProfiles: true,
+          LocalTerminal: true,
+          CanChooseLocalProfile: true,
           LimitMode: 'watchdog',
           Capacity: { Limit: 12 },
           Host: {
@@ -125,6 +127,7 @@ function fixtures(mode, i) {
             OS: j ? 'linux' : 'darwin',
             Arch: j === 1 ? 'amd64' : 'arm64',
             CPUs: 12,
+            LocalProfiles: { Codex: 'work' },
             Archived: { Codex: ['retired'] },
             Profiles: {
               Codex: ['work', 'docs', 'ext-personal'],
@@ -503,6 +506,15 @@ async function capture(theme, width, height, mode = 'busy') {
           await p.locator('.project-session').click()
           await p.waitForURL('**/#sessions/Atlas/' + ids[0])
           await p.locator('.conversation-bar').waitFor()
+        }
+        if (name === 'Profiles') {
+          await p
+            .locator('.local-profiles button')
+            .filter({ hasText: 'CLI default' })
+            .first()
+            .click()
+          await p.getByRole('button', { name: 'Clear CLI default' }).waitFor()
+          await shot('Local default')
         }
         if (name === 'Clients') {
           const measured = await p

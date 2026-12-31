@@ -165,6 +165,9 @@ watch(tool, () => {
                     ? '· ' + node.Machine.Links[tool][name]
                     : ''
                 }}
+                <span v-if="node.Machine.LocalProfiles?.[tool] === name">
+                  · CLI default</span
+                >
               </b>
             </button>
           </div>
@@ -218,7 +221,8 @@ watch(tool, () => {
         <p v-else>Setup creates the directory on {{ client }} if needed.</p>
         <p v-if="defaults?.Description">{{ defaults.Description }}</p>
         <ProfileActions
-          v-if="!linked && connected && node?.Online && node.CanEditProfiles"
+          v-if="owner && connected && node?.Online && node.CanEditProfiles"
+          :linked="!!linked"
           :key="JSON.stringify([client, tool, profile])"
           :api="api"
           :node="node"
