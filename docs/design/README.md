@@ -45,8 +45,9 @@ needed. The optional first argument selects the output directory and the
 second selects a different built dashboard.
 
 Review the full-page PNGs and `results.json` in `.cache/visual/`. Each run
-covers 23 views in four configurations, including both themes at phone width,
-a 1440-pixel light desktop and a 1554-pixel dark desktop. Check the session
+covers the populated dashboard, an empty installation and the first task
+on a paired machine. It uses both themes at phone width, tablets at 820 and
+1024 pixels, a 1440-pixel light desktop and a 1554-pixel dark desktop. Check the session
 switch, split monitor, chat composer, charts, pairing actions and empty and
 offline states. Fixed navigation appears at its initial viewport position in
 full-page captures.

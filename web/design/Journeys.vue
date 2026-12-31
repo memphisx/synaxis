@@ -1,7 +1,8 @@
 <script setup>
+import RunVitals from '../RunVitals.vue'
 import ProviderAvatar from '../ProviderAvatar.vue'
 import { ref, computed, nextTick, onMounted } from 'vue'
-import { HdAppIcon } from '@etesian-design/vue'
+import WorkspaceIcon from '../WorkspaceIcon.vue'
 import { hdIcon } from '@etesian-design/quasar'
 
 const samples = [
@@ -80,6 +81,8 @@ function job(
     reply,
     prompt,
     account,
+    cpu: { Atlas: 12.4, Orion: 4.2, Lyra: 33.8, Vega: 8.5 }[machine],
+    memory: { Atlas: 312, Orion: 440, Lyra: 718, Vega: 185 }[machine],
     log: [],
     draft: '',
     mode: 'Chat',
@@ -433,13 +436,8 @@ function scenario(i) {
           @click="compose"
         />
         <button class="rowlink" @click="view('machines')">
-          <span inert
-            ><HdAppIcon
-              label=""
-              art="monitor"
-              color="#1984a5"
-              :size="32" /></span
-          >Machines <small>{{ machines.length }}</small>
+          <WorkspaceIcon art="monitor" color="#1984a5" :size="32" />Machines
+          <small>{{ machines.length }}</small>
         </button>
         <input
           class="find"
@@ -505,6 +503,15 @@ function scenario(i) {
               {{ current.machine }} · {{ current.account }}</small
             >
           </div>
+          <div class="run-status">
+            <span>{{ statuses[current.state] }}</span>
+            <RunVitals
+              :cpu="current.cpu"
+              :memory="current.memory"
+              :last="['offline', 'done', 'stopped'].includes(current.state)"
+              :terminal-only="current.local === true"
+            />
+          </div>
           <div class="seg">
             <button
               v-for="mode in ['Chat', 'Terminal']"
@@ -553,8 +560,7 @@ function scenario(i) {
 › {{ current.prompt }}</pre
             >
             <div class="by">
-              <ProviderAvatar :tool="current.tool" /><b>{{ current.tool }}</b
-              ><small>{{ statuses[current.state] }}</small>
+              <ProviderAvatar :tool="current.tool" /><b>{{ current.tool }}</b>
             </div>
             <p>{{ current.reply }}</p>
             <template v-if="current.title === 'Fix retry logic'">
@@ -764,13 +770,7 @@ function scenario(i) {
               v-for="[m, os, ...tools] in machines"
               @click="inspect(m)"
             >
-              <span inert
-                ><HdAppIcon
-                  label=""
-                  art="monitor"
-                  color="#1984a5"
-                  :size="42" /></span
-              ><span
+              <WorkspaceIcon art="monitor" color="#1984a5" :size="42" /><span
                 ><b>{{ m }}</b
                 ><small>{{ os }} · {{ tools.join(' · ') }}</small></span
               ><span>{{ blocked(m) ? 'Offline' : 'Connected' }}</span>
@@ -926,13 +926,9 @@ function scenario(i) {
         <template v-if="layer === 'verify'">
           <h1>Is this your computer?</h1>
           <div class="choice">
-            <span inert
-              ><HdAppIcon
-                label=""
-                art="monitor"
-                color="#1787b8"
-                :size="46" /></span
-            ><b>Atlas · macOS</b>
+            <WorkspaceIcon art="monitor" color="#1787b8" :size="46" /><b
+              >Atlas · macOS</b
+            >
           </div>
           <p>
             Check that both screens show <b>blue harbour</b>. Connecting lets
@@ -1090,7 +1086,12 @@ function scenario(i) {
             {{ current.tool }} · {{ current.account }} · {{ current.machine }} /
             {{ current.folder }}
           </p>
-          <div class="usage"><b>12% CPU</b><b>312 MiB</b></div>
+          <RunVitals
+            :cpu="current.cpu"
+            :memory="current.memory"
+            :last="['offline', 'done', 'stopped'].includes(current.state)"
+            :terminal-only="current.local === true"
+          />
           <button class="choice" @click="pop('limit')">
             Resource limits <small>{{ current.limit }}</small>
           </button>

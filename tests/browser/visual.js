@@ -1,5 +1,6 @@
 // Run from the repository root after building web/dist. All HTTP and WebSocket
 // traffic is intercepted. Only assets from the local production build are served.
+import { checkIcons } from './icons.js'
 import { chromium } from 'playwright-core'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join, resolve, sep } from 'node:path'
@@ -127,14 +128,30 @@ function fixtures(mode, i) {
     }),
   )
 }
-const tasks = ['question', 'pending', 'review'].map((Status, i) => ({
+const tasks = [
+  'question',
+  'pending',
+  'review',
+  'dispatched',
+  'ready',
+  'claimed',
+  'completed',
+  'completed',
+].map((Status, i) => ({
   ID: 'task' + i,
-  From: names[i],
-  To: i ? names[i + 1] : '',
+  From: names[i % 4],
+  To: i ? names[(i + 1) % 4] : '',
+  SessionID: i === 3 ? ids[0] : undefined,
+  Result: i === 6 ? '28 tests passed.' : undefined,
   Description: [
-    'Review API changes',
+    'Where should I run the migration tests?',
     'Test the retry patch',
     'Publish test summary',
+    'Verify the API retry budget',
+    'Check the release notes for missing migration steps',
+    'Compare memory usage on the integration branch',
+    'Run the test suite',
+    'Update the changelog',
   ][i],
   Status,
   Updated: time(120 + i * 180),
@@ -160,7 +177,7 @@ const pages = [
 ]
 let failed = false
 const checks = []
-async function capture(theme, width, height) {
+async function capture(theme, width, height, mode = 'busy') {
   const context = await browser.newContext({
     viewport: { width, height },
     colorScheme: theme,
@@ -168,8 +185,7 @@ async function capture(theme, width, height) {
   })
   const p = await context.newPage()
   p.setDefaultTimeout(4000)
-  let mode = 'busy',
-    socket,
+  let socket,
     errors = []
   p.on('pageerror', (e) => {
     console.log('ERROR', e.message)
@@ -238,6 +254,16 @@ async function capture(theme, width, height) {
         Revision: 'demo',
       },
     }
+    if (mode === 'empty' || mode === 'paired') {
+      data['/auth/pairings'] = []
+      data['/history'] = {}
+      data['/tasks'] = {
+        Tasks: [],
+        Projects: [],
+        Clients: mode === 'paired' ? names : [],
+        Revision: 'empty',
+      }
+    }
     return route.fulfill({ json: data[path] || [] })
   })
   await p.routeWebSocket('**/events', (ws) => {
@@ -265,7 +291,7 @@ async function capture(theme, width, height) {
         missingSquircle: visible(
           '.sessionrow, .clients .tool, .local-profiles button, .feed .author, .send-message',
         ).some((el) => !el.querySelector('.hd-squircle')),
-        avatars: visible('.hd-avatar').length,
+
         overflow: document.documentElement.scrollWidth - innerWidth,
         chart: Math.max(
           0,
@@ -294,6 +320,7 @@ async function capture(theme, width, height) {
         height: document.documentElement.scrollHeight,
       }
     })
+    report.avatars = await p.evaluate(checkIcons)
     const name = tag + label
     checks.push({ name, ...report, errors: errors.splice(0) })
     if (
@@ -320,45 +347,105 @@ async function capture(theme, width, height) {
   try {
     await p.goto('http://synaxis.test/')
     await p.getByLabel('Username', { exact: true }).waitFor()
-    await shot('Login')
+    if (mode === 'busy') await shot('Login')
     await p.getByLabel('Username', { exact: true }).fill('operator')
     await p.getByLabel('Password', { exact: true }).fill('mock-password-only')
     await p.getByRole('button', { name: 'Sign in', exact: true }).click()
     await p.locator('.fleet').waitFor()
-    for (const name of pages) {
-      await p.evaluate(
-        (n) => (location.hash = n.toLowerCase().replace(' ', '-')),
-        name,
-      )
-      if (name === 'Sessions') await p.locator('.xterm').first().waitFor()
-      await shot(name)
-      if (name === 'Sessions') {
-        const click = (name) =>
-          p.getByRole('button', { name, exact: true }).click()
-        await click('Chat')
-        await shot('Chat')
-        await click('Split view')
-        await p.getByLabel('Monitor session').click()
-        await p.getByRole('option').first().click()
-        await shot('Chat split')
-        await click('Terminal')
-        await shot('Terminal split')
-        await click('Close split')
-        await p.locator('.codex-live summary').first().click()
-        await shot('Discovered')
-        await p.locator('.open-conversation').click()
-        await p.locator('.focused .xterm').waitFor()
-        await shot('Conversation terminal')
-        await click('Chat')
-        await p.locator('.focused .feed').waitFor()
-        await shot('Conversation chat')
-        await p.getByRole('link', { name: '← Sessions' }).click()
-      }
+    if (mode === 'paired') {
+      await p.evaluate(() => (location.hash = 'delegations'))
+      const create = p.getByRole('button', { name: 'New task', exact: true })
+      await create.waitFor()
+      if (await p.locator('main .q-field:visible').count())
+        throw Error('Filters before first assignment')
+      await shot('First task')
+      await create.click()
+      await p.getByLabel('Task description').waitFor()
+      return
     }
-    await p.evaluate(() => (location.hash = 'overview'))
-    for (mode of ['offline', 'empty']) {
+    if (mode === 'busy') {
+      for (const name of pages) {
+        await p.evaluate(
+          (n) => (location.hash = n.toLowerCase().replace(' ', '-')),
+          name,
+        )
+        if (name === 'Sessions') await p.locator('.xterm').first().waitFor()
+        await shot(name)
+        if (name === 'Delegations') {
+          const back = async () => {
+            const b = p.getByRole('button', { name: 'Back to tasks' })
+            if (await b.isVisible()) await b.click()
+          }
+          await p.locator('.task-row').first().click()
+          await shot('Task detail')
+          await back()
+          await p
+            .locator('.task-row')
+            .filter({ hasText: 'Verify the API' })
+            .click()
+          await p.locator('.task-detail .run-vitals').waitFor()
+          await shot('Running task')
+          await back()
+          await p.getByRole('button', { name: 'New task', exact: true }).click()
+          await shot('New task')
+          await p
+            .locator('.compose')
+            .getByRole('button', { name: 'Close', exact: true })
+            .click()
+          await p.getByLabel('Search tasks').fill('no-match-123')
+          await p.getByText('No tasks match these filters.').waitFor()
+          await p.getByLabel('Search tasks').fill('')
+        }
+        if (name === 'Sessions') {
+          const click = (name) =>
+            p.getByRole('button', { name, exact: true }).click()
+          await click('Chat')
+          await shot('Chat')
+          await click('Split view')
+          await p.getByLabel('Monitor session').click()
+          await p.getByRole('option').first().click()
+          await shot('Chat split')
+          await click('Terminal')
+          await shot('Terminal split')
+          await click('Close split')
+          await p.locator('.codex-live summary').first().click()
+          await shot('Discovered')
+          await p.locator('.open-conversation').click()
+          await p.locator('.focused .xterm').waitFor()
+          await shot('Conversation terminal')
+          await click('Chat')
+          await p.locator('.focused .feed').waitFor()
+          await shot('Conversation chat')
+          await p.getByRole('link', { name: '← Sessions' }).click()
+        }
+      }
+      await p.evaluate(() => (location.hash = 'overview'))
+      mode = 'offline'
       pulse()
       await shot(mode)
+      return
+    }
+    await shot(mode)
+    for (const page of pages.slice(1, -1)) {
+      await p.evaluate(
+        (name) => (location.hash = name.toLowerCase().replace(' ', '-')),
+        page,
+      )
+      await p.waitForFunction(
+        (n) => location.hash === '#' + n.toLowerCase().replace(' ', '-'),
+        page,
+      )
+      await p.waitForTimeout(80)
+      const blank = p.locator('main .empty-state:visible')
+      await blank.first().waitFor()
+      if (
+        (await blank.count()) !== 1 ||
+        (await p.locator('main .q-field:visible').count()) ||
+        (await p.locator('main button:visible').count()) >
+          (['Inbox', 'Approvals'].includes(page) ? 0 : 1)
+      )
+        throw Error('Unexpected controls on empty ' + page)
+      await shot('Empty ' + page)
     }
   } finally {
     clearInterval(timer)
@@ -371,7 +458,11 @@ try {
     ['light', 1440, 1000],
     ['dark', 390, 844],
     ['light', 390, 844],
+    ['dark', 1024, 768],
+    ['light', 820, 1180],
   ]) {
+    await capture(...variant, 'empty')
+    await capture(...variant, 'paired')
     await capture(...variant)
     console.log('Audited', ...variant)
   }

@@ -1,7 +1,9 @@
 <script setup>
+import ProviderAvatar from '../ProviderAvatar.vue'
+import { HdAvatar } from '@etesian-design/vue'
 import { ref, computed, watch } from 'vue'
 import { hdIcon } from '@etesian-design/quasar'
-import { HdAppIcon } from '@etesian-design/vue'
+import WorkspaceIcon from '../WorkspaceIcon.vue'
 import { Notify } from 'quasar'
 import { h } from 'vue'
 const reset = () => {
@@ -187,7 +189,9 @@ const job = computed(() =>
 )
 const input = computed({
   get: () => job.value.draft ?? '',
-  set: (value) => { job.value.draft = value },
+  set: (value) => {
+    job.value.draft = value
+  },
 })
 const count = computed(
   () => +!answered.value + +(approval.value === 'pending') + +!finished.value,
@@ -432,14 +436,8 @@ const Spark = ({ seed = 1 }) =>
           }"
           @click="go(n[0])"
         >
-          <HdAppIcon
-            tabindex="-1"
-            aria-hidden="true"
-            :label="n[1]"
-            :art="n[3]"
-            :color="n[4]"
-            :size="30"
-          />{{ n[1] }}<em v-if="i === 3 && count">{{ count }}</em>
+          <WorkspaceIcon :art="n[3]" :color="n[4]" :size="30" />{{ n[1]
+          }}<em v-if="i === 3 && count">{{ count }}</em>
         </button>
       </template>
       <div class="foot">
@@ -462,7 +460,7 @@ const Spark = ({ seed = 1 }) =>
           <q-icon :name="hdIcon('mail')" /><em v-if="count">{{
             count
           }}</em></button
-        ><span class="avatar">KB</span>
+        ><HdAvatar name="K B" :size="36" />
       </header>
       <div class="content">
         <div class="heading">
@@ -555,10 +553,7 @@ const Spark = ({ seed = 1 }) =>
                   v-for="(s, i) in active"
                   @click="show(s)"
                 >
-                  <span :class="['tool', s.tool.split(' ')[0]]">{{
-                    s.tool === 'Claude Code' ? 'Cl' : s.tool[0]
-                  }}</span
-                  ><span
+                  <ProviderAvatar :tool="s.tool" /><span
                     ><b>{{ s.title }}</b
                     ><small
                       >{{ s.tool }} · {{ machines[s.host].name }} ·
@@ -583,10 +578,12 @@ const Spark = ({ seed = 1 }) =>
                 <div class="machinegrid">
                   <button
                     v-for="(m, i) in machines"
-                    @click="() => {
-                      pick(i)
-                      go('clients')
-                    }"
+                    @click="
+                      () => {
+                        pick(i)
+                        go('clients')
+                      }
+                    "
                   >
                     <b
                       ><i class="dot" :class="i < 3 ? 'green' : 'muted'" />{{
@@ -635,9 +632,11 @@ const Spark = ({ seed = 1 }) =>
                 <q-btn
                   no-caps
                   label="Inspect session"
-                  @click="() => {
-                    show(sessions.find((s) => s.title === 'Update changelog'))
-                  }"
+                  @click="
+                    () => {
+                      show(sessions.find((s) => s.title === 'Update changelog'))
+                    }
+                  "
                 />
               </section>
             </div>
@@ -653,9 +652,7 @@ const Spark = ({ seed = 1 }) =>
                 :class="['machine', { chosen: person === i }]"
                 @click="person = i"
               >
-                <span :class="['tool', r.tool.split(' ')[0]]">{{
-                  r.tool[0]
-                }}</span>
+                <ProviderAvatar :tool="r.tool" />
                 <div>
                   <b>{{ r.label }}</b
                   ><small>{{ machines[r.host].name }} · {{ r.tool }}</small>
@@ -673,12 +670,7 @@ const Spark = ({ seed = 1 }) =>
               </div>
               <div class="pad fields">
                 <div class="line">
-                  <HdAppIcon
-                    art="security"
-                    label="Profile"
-                    color="#2785cf"
-                    :size="50"
-                  />
+                  <WorkspaceIcon art="security" color="#2785cf" :size="50" />
                   <div>
                     <b>{{
                       identity.signed
@@ -712,22 +704,26 @@ const Spark = ({ seed = 1 }) =>
                   no-caps
                   color="primary"
                   label="Simulate sign-in"
-                  @click="() => {
-                    identity.signed = true
-                    notice('Demo profile signed in')
-                  }"
+                  @click="
+                    () => {
+                      identity.signed = true
+                      notice('Demo profile signed in')
+                    }
+                  "
                 />
                 <q-btn
                   v-else
                   no-caps
                   color="primary"
                   label="Use this profile"
-                  @click="() => {
-                    host = identity.host
-                    tool = identity.tool
-                    profile = identity.label
-                    go('launch')
-                  }"
+                  @click="
+                    () => {
+                      host = identity.host
+                      tool = identity.tool
+                      profile = identity.label
+                      go('launch')
+                    }
+                  "
                 />
               </div>
             </section>
@@ -743,13 +739,7 @@ const Spark = ({ seed = 1 }) =>
                 :class="['machine', { chosen: i === host }]"
                 @click="pick(i)"
               >
-                <HdAppIcon
-                  :label="m.name"
-                  :art="m.art"
-                  :color="m.color"
-                  :size="48"
-                  tabindex="-1"
-                /><span
+                <WorkspaceIcon :art="m.art" :color="m.color" :size="48" /><span
                   ><b>{{ m.name }}</b
                   ><small>{{ m.os }}</small
                   ><small>{{ m.ip }}</small></span
@@ -787,16 +777,17 @@ const Spark = ({ seed = 1 }) =>
                 </div>
                 <h3>Available harnesses</h3>
                 <div class="line" v-for="t in machines[host].tools">
-                  <span :class="['tool', t.split(' ')[0]]">{{ t[0] }}</span
-                  ><b>{{ t }}</b
+                  <ProviderAvatar :tool="t" /><b>{{ t }}</b
                   ><span class="fill" /><q-btn
                     no-caps
                     label="Launch"
                     :disable="host === 3"
-                    @click="() => {
-                      tool = t
-                      go('launch')
-                    }"
+                    @click="
+                      () => {
+                        tool = t
+                        go('launch')
+                      }
+                    "
                   />
                 </div>
                 <div class="subtle">
@@ -876,12 +867,7 @@ const Spark = ({ seed = 1 }) =>
                 <div class="sectionhead"><h2>Confirm launch</h2></div>
                 <div class="pad">
                   <div class="line">
-                    <HdAppIcon
-                      :label="machines[host].name"
-                      art="monitor"
-                      color="#168ede"
-                      :size="46"
-                    />
+                    <WorkspaceIcon art="monitor" color="#168ede" :size="46" />
                     <div>
                       <b>{{ machines[host].name }}</b
                       ><small>{{ machines[host].ip }}</small>
@@ -919,8 +905,12 @@ const Spark = ({ seed = 1 }) =>
             <section :class="chat ? 'chat' : 'terminal'">
               <div class="tabbar">
                 <div class="modes" role="group" aria-label="Session view">
-                  <button :aria-pressed="!chat" @click="chat = false">Terminal</button>
-                  <button :aria-pressed="chat" @click="chat = true">Chat</button>
+                  <button :aria-pressed="!chat" @click="chat = false">
+                    Terminal
+                  </button>
+                  <button :aria-pressed="chat" @click="chat = true">
+                    Chat
+                  </button>
                 </div>
                 <span class="fill" /><i
                   class="dot"
@@ -937,23 +927,50 @@ const Spark = ({ seed = 1 }) =>
                 </button>
               </div>
               <div v-if="chat" class="thread">
-                <div class="bubble">{{ job.title }}. Check the change against the existing tests.</div>
-                <div class="author">
-                  <b>{{ job.tool[0] }}</b> {{ job.tool }}
-                  <small>{{ machines[job.host].name }} · {{ job.profile }}</small>
+                <div class="bubble">
+                  {{ job.title }}. Check the change against the existing tests.
                 </div>
-                <p v-if="job.status === 'Quiet'">I’m reading the release notes and package metadata. No new output in 6 minutes.</p>
-                <p v-else-if="job.status === 'Completed'">All 28 checks passed. The longest retry delay I saw was 30 seconds.</p>
-                <p v-else-if="job.status === 'Stopped'">Session stopped by operator.</p>
-                <p v-else-if="job.title === 'Run integration tests'">The timeout, retry header, cancellation and delay cap checks passed. I’m running the remaining integration checks.</p>
+                <div class="author">
+                  <ProviderAvatar :tool="job.tool" /> {{ job.tool }}
+                  <small
+                    >{{ machines[job.host].name }} · {{ job.profile }}</small
+                  >
+                </div>
+                <p v-if="job.status === 'Quiet'">
+                  I’m reading the release notes and package metadata. No new
+                  output in 6 minutes.
+                </p>
+                <p v-else-if="job.status === 'Completed'">
+                  All 28 checks passed. The longest retry delay I saw was 30
+                  seconds.
+                </p>
+                <p v-else-if="job.status === 'Stopped'">
+                  Session stopped by operator.
+                </p>
+                <p v-else-if="job.title === 'Run integration tests'">
+                  The timeout, retry header, cancellation and delay cap checks
+                  passed. I’m running the remaining integration checks.
+                </p>
                 <template v-else>
-                  <p>I found two places where we schedule a second request. I capped the retry delay at <strong>30 seconds</strong> so it can’t keep growing with every attempt.</p>
+                  <p>
+                    I found two places where we schedule a second request. I
+                    capped the retry delay at <strong>30 seconds</strong> so it
+                    can’t keep growing with every attempt.
+                  </p>
                   <details :key="focus">
                     <summary>Updated src/http/retry.ts</summary>
-                    <code>const wait = Math.min(30000, delay * 2 ** attempt)</code>
+                    <code
+                      >const wait = Math.min(30000, delay * 2 ** attempt)</code
+                    >
                   </details>
                   <p class="passed">✓ &nbsp; All 28 tests passed in 1.84s</p>
-                  <p>{{ job.status === 'Needs input' ? 'I need your decision in the inbox before I continue.' : 'I’m checking the change against the API contract now.' }}</p>
+                  <p>
+                    {{
+                      job.status === 'Needs input'
+                        ? 'I need your decision in the inbox before I continue.'
+                        : 'I’m checking the change against the API contract now.'
+                    }}
+                  </p>
                 </template>
                 <div v-for="m in job.messages" class="bubble">{{ m }}</div>
               </div>
@@ -1033,9 +1050,19 @@ const Spark = ({ seed = 1 }) =>
                   :placeholder="'Message ' + job.tool + '…'"
                   aria-label="Message the session"
                   v-model="input"
-                  @keydown.enter.exact="!$event.isComposing && ($event.preventDefault(), send())"
+                  @keydown.enter.exact="
+                    !$event.isComposing && ($event.preventDefault(), send())
+                  "
                 ></textarea>
-                <button aria-label="Send" :disabled="!input.trim() || ['Stopped', 'Completed'].includes(job.status)">↑</button>
+                <button
+                  aria-label="Send"
+                  :disabled="
+                    !input.trim() ||
+                    ['Stopped', 'Completed'].includes(job.status)
+                  "
+                >
+                  ↑
+                </button>
               </form>
               <div v-else class="entry">
                 <b>›</b
@@ -1087,11 +1114,13 @@ const Spark = ({ seed = 1 }) =>
                     color="negative"
                     :disable="['Stopped', 'Completed'].includes(job.status)"
                     :label="confirmStop ? 'Confirm stop' : 'Stop session'"
-                    @click="() => {
-                      confirmStop
-                        ? (job.status = 'Stopped')
-                        : (confirmStop = true)
-                    }"
+                    @click="
+                      () => {
+                        confirmStop
+                          ? (job.status = 'Stopped')
+                          : (confirmStop = true)
+                      }
+                    "
                   />
                 </div>
               </section>
@@ -1129,7 +1158,7 @@ const Spark = ({ seed = 1 }) =>
               </div>
               <div class="pad fields">
                 <div class="line">
-                  <span class="tool Claude">Cl</span>
+                  <ProviderAvatar tool="Claude Code" />
                   <div>
                     <b>Claude Code</b><small>Orion · review · 09:40</small>
                   </div>
@@ -1140,9 +1169,13 @@ const Spark = ({ seed = 1 }) =>
                 </div>
                 <button
                   class="link"
-                  @click="() => {
-                    show(sessions.find((s) => s.title === 'Review API changes'))
-                  }"
+                  @click="
+                    () => {
+                      show(
+                        sessions.find((s) => s.title === 'Review API changes'),
+                      )
+                    }
+                  "
                 >
                   Inspect session →
                 </button>
@@ -1163,10 +1196,12 @@ const Spark = ({ seed = 1 }) =>
                     no-caps
                     label="Decline"
                     :disable="answered"
-                    @click="() => {
-                      reply = 'Declined'
-                      answer()
-                    }"
+                    @click="
+                      () => {
+                        reply = 'Declined'
+                        answer()
+                      }
+                    "
                   /><q-btn
                     color="primary"
                     no-caps
@@ -1193,21 +1228,15 @@ const Spark = ({ seed = 1 }) =>
               <div class="pad">
                 <div class="route">
                   <div>
-                    <HdAppIcon
-                      art="monitor"
-                      label="Atlas"
-                      color="#168ede"
-                      :size="52"
-                    /><b>Atlas</b><small>Codex</small>
+                    <WorkspaceIcon art="monitor" color="#168ede" :size="52" /><b
+                      >Atlas</b
+                    ><small>Codex</small>
                   </div>
                   <div class="arrow">MCP<span>→</span></div>
                   <div>
-                    <HdAppIcon
-                      art="vm"
-                      label="Lyra"
-                      color="#00a294"
-                      :size="52"
-                    /><b>Lyra</b><small>Hermes</small>
+                    <WorkspaceIcon art="vm" color="#00a294" :size="52" /><b
+                      >Lyra</b
+                    ><small>Hermes</small>
                   </div>
                 </div>
                 <h3>Requested work</h3>
@@ -1237,11 +1266,13 @@ const Spark = ({ seed = 1 }) =>
                     no-caps
                     color="primary"
                     label="Configure run"
-                    @click="() => {
-                      pick(2)
-                      title = 'Test the retry patch'
-                      go('launch')
-                    }"
+                    @click="
+                      () => {
+                        pick(2)
+                        title = 'Test the retry patch'
+                        go('launch')
+                      }
+                    "
                   />
                 </div>
               </div>
@@ -1255,7 +1286,7 @@ const Spark = ({ seed = 1 }) =>
               </div>
               <div class="pad fields">
                 <div class="line">
-                  <span class="tool Hermes">H</span>
+                  <ProviderAvatar tool="Hermes" />
                   <div>
                     <b>Lyra · Hermes</b><small>Integration suite · 09:33</small>
                   </div>
@@ -1277,10 +1308,12 @@ const Spark = ({ seed = 1 }) =>
                   color="primary"
                   label="Publish result"
                   :disable="finished"
-                  @click="() => {
-                    finished = true
-                    notice('Summary shared with Atlas')
-                  }"
+                  @click="
+                    () => {
+                      finished = true
+                      notice('Summary shared with Atlas')
+                    }
+                  "
                 />
               </div>
             </section>
@@ -1386,11 +1419,13 @@ const Spark = ({ seed = 1 }) =>
                   class="wide"
                   no-caps
                   label="Save supervision"
-                  @click="() => {
-                    monitored = true
-                    go('session')
-                    notice('Monitoring saved')
-                  }"
+                  @click="
+                    () => {
+                      monitored = true
+                      go('session')
+                      notice('Monitoring saved')
+                    }
+                  "
                 />
               </div>
             </section>
@@ -1502,7 +1537,7 @@ const Spark = ({ seed = 1 }) =>
                 .includes((search || '').toLowerCase()),
             )"
           >
-            <span :class="['tool', r[1].split(' ')[0]]">{{ r[1][0] }}</span>
+            <ProviderAvatar :tool="r[1]" />
             <div>
               <b>{{ r[0] }}</b
               ><small>{{ r[1] }} · {{ r[2] }}</small>

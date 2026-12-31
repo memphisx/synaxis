@@ -37,3 +37,6 @@ web/*.test.js
 !hooks.go
 !members.go
 !web/workspace.css
+
+!web/marks/
+!web/marks/**

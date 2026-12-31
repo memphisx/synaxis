@@ -1,4 +1,5 @@
 <script setup>
+import EmptyState from './EmptyState.vue'
 import { providerIssue } from './providerIssue.js'
 import TranscriptDialog from './TranscriptDialog.vue'
 import SessionLabel from './SessionLabel.vue'
@@ -6,13 +7,14 @@ import { usageSummary } from './usage.js'
 import { computed, ref, watch } from 'vue'
 const props = defineProps({
   api: Function,
+  firstAction: String,
   rows: Array,
   nodes: Object,
   connected: Boolean,
   error: String,
   describeLimits: Function,
 })
-const emit = defineEmits(['open', 'refresh'])
+const emit = defineEmits(['open', 'refresh', 'start'])
 const group = ref(null)
 const groups = computed(() =>
   [...new Set(props.rows.map((r) => r.Label?.Group).filter(Boolean))].sort(),
@@ -112,216 +114,230 @@ function canRepeat(row) {
 </script>
 <template>
   <section class="history">
-    <div class="row items-center justify-between">
-      <h1>Session history</h1>
-      <TranscriptDialog />
-      <small>{{ filtered.length }} MATCHES</small>
-      <q-btn
-        dense
-        flat
-        no-caps
-        label="Refresh history"
-        :disable="!connected"
-        @click="emit('refresh')"
-      />
-    </div>
-    <div class="row q-gutter-xs" role="group" aria-label="History view">
-      <q-btn
-        v-for="option in ['Current', 'Pinned', 'Archived', 'All']"
-        :key="option"
-        :label="option"
-        dense
-        no-caps
-        color="primary"
-        :flat="option !== scope"
-        :aria-pressed="scope === option"
-        @click="scope = option"
-      />
-    </div>
-    <q-select
-      v-if="groups.length"
-      class="q-my-sm"
-      outlined
-      dense
-      clearable
-      label="Filter by session group"
-      :options="groups"
-      v-model="group"
-    />
-    <div class="filters">
-      <q-input
-        dense
-        outlined
-        label="Search sessions or paths"
-        v-model="query"
-      />
-      <q-select
-        dense
-        outlined
-        label="Client"
-        v-model="client"
-        :options="['All clients', ...new Set(rows.map((r) => r.client))]"
-      />
-      <q-select
-        dense
-        outlined
-        label="Status"
-        v-model="status"
-        :options="['All statuses', ...new Set(rows.map((r) => r.status))]"
-      />
-      <q-select
-        dense
-        outlined
-        label="First seen"
-        v-model="period"
-        :options="['Any time', 'Last 24 hours', 'Last 7 days']"
-      />
-    </div>
-    <div
-      class="row items-center q-gutter-xs q-mb-md"
-      role="group"
-      aria-label="Exit alert delivery"
-      v-if="!error && (delivery || matching.some((row) => row.Alert))"
-    >
-      <small>PUSHOVER</small>
-      <q-btn
-        v-for="(label, key) in states"
-        :key="key"
-        dense
-        no-caps
-        :flat="delivery !== key"
-        :aria-pressed="delivery === key"
-        :color="key === 'failed' && counts.failed ? 'negative' : 'primary'"
-        :label="label + ' · ' + counts[key]"
-        @click="delivery = delivery === key ? '' : key"
-      />
-      <q-btn
-        v-if="delivery"
-        dense
-        flat
-        no-caps
-        label="Clear delivery filter"
-        @click="delivery = ''"
-      />
-    </div>
-    <aside
-      v-if="usage.runs && !error"
-      class="q-mb-md"
-      aria-label="Reported usage"
-    >
-      <b>{{ usage.text }}</b>
-      <div class="text-caption">
-        Usage reported by {{ usage.runs }} of {{ filtered.length }} matching
-        sessions · Cost reported by {{ usage.priced }}
+    <template v-if="rows.length || error"
+      ><div class="row items-center justify-between">
+        <h1>Session history</h1>
+        <TranscriptDialog />
+        <small>{{ filtered.length }} MATCHES</small>
+        <q-btn
+          dense
+          flat
+          no-caps
+          label="Refresh history"
+          :disable="!connected"
+          @click="emit('refresh')"
+        />
       </div>
-    </aside>
-    <p v-if="error" class="text-negative">{{ error }}</p>
-    <p v-else-if="!filtered.length">No matching sessions.</p>
-    <details v-for="r in filtered.slice(0, count)" :key="r.client + '/' + r.ID">
-      <summary>
-        <span
-          ><b
-            >{{ r.Label?.Pinned ? '★ ' : ''
-            }}{{ r.Label?.Title || r.Tool + ' · ' + r.Profile }}</b
-          >
-          <template v-if="r.Label?.Group"> · {{ r.Label.Group }}</template> ·
-          {{ r.client }} / {{ r.ID.slice(-8) }}</span
-        ><span>{{ r.status }}</span
-        ><time>{{ new Date(r.FirstSeen).toLocaleString() }}</time>
-      </summary>
-      <div class="content">
-        <div>
-          <b>{{ r.client }} · {{ r.ID }}</b>
-          <p v-if="providerIssue(r.ProviderIssue)">
-            Possible provider issue · {{ providerIssue(r.ProviderIssue) }}
-          </p>
-          <p>
-            {{ r.Tool }} · {{ r.Profile }}
-            {{ r.Label?.Tags?.map((t) => '#' + t).join(' ') }}
-          </p>
-          <SessionLabel
-            :api="api"
-            :connected="connected"
-            :row="r"
-            @saved="$emit('refresh')"
-          />
-          <details v-if="r.Permissions?.length">
-            <summary>Tool permission history</summary>
-            <p v-for="d in r.Permissions" :key="d.At">
-              {{ d.Tool }} · {{ d.Decision }} ·
-              {{ new Date(d.At).toLocaleString() }}
+      <div class="row q-gutter-xs" role="group" aria-label="History view">
+        <q-btn
+          v-for="option in ['Current', 'Pinned', 'Archived', 'All']"
+          :key="option"
+          :label="option"
+          dense
+          no-caps
+          color="primary"
+          :flat="option !== scope"
+          :aria-pressed="scope === option"
+          @click="scope = option"
+        />
+      </div>
+      <q-select
+        v-if="groups.length"
+        class="q-my-sm"
+        outlined
+        dense
+        clearable
+        label="Filter by session group"
+        :options="groups"
+        v-model="group"
+      />
+      <div class="filters">
+        <q-input
+          dense
+          outlined
+          label="Search sessions or paths"
+          v-model="query"
+        />
+        <q-select
+          dense
+          outlined
+          label="Client"
+          v-model="client"
+          :options="['All clients', ...new Set(rows.map((r) => r.client))]"
+        />
+        <q-select
+          dense
+          outlined
+          label="Status"
+          v-model="status"
+          :options="['All statuses', ...new Set(rows.map((r) => r.status))]"
+        />
+        <q-select
+          dense
+          outlined
+          label="First seen"
+          v-model="period"
+          :options="['Any time', 'Last 24 hours', 'Last 7 days']"
+        />
+      </div>
+      <div
+        class="row items-center q-gutter-xs q-mb-md"
+        role="group"
+        aria-label="Exit alert delivery"
+        v-if="!error && (delivery || matching.some((row) => row.Alert))"
+      >
+        <small>PUSHOVER</small>
+        <q-btn
+          v-for="(label, key) in states"
+          :key="key"
+          dense
+          no-caps
+          :flat="delivery !== key"
+          :aria-pressed="delivery === key"
+          :color="key === 'failed' && counts.failed ? 'negative' : 'primary'"
+          :label="label + ' · ' + counts[key]"
+          @click="delivery = delivery === key ? '' : key"
+        />
+        <q-btn
+          v-if="delivery"
+          dense
+          flat
+          no-caps
+          label="Clear delivery filter"
+          @click="delivery = ''"
+        />
+      </div>
+      <aside
+        v-if="usage.runs && !error"
+        class="q-mb-md"
+        aria-label="Reported usage"
+      >
+        <b>{{ usage.text }}</b>
+        <div class="text-caption">
+          Usage reported by {{ usage.runs }} of {{ filtered.length }} matching
+          sessions · Cost reported by {{ usage.priced }}
+        </div>
+      </aside>
+      <p v-if="error" class="text-negative">{{ error }}</p>
+      <p v-else-if="!filtered.length">No matching sessions.</p>
+      <details
+        v-for="r in filtered.slice(0, count)"
+        :key="r.client + '/' + r.ID"
+      >
+        <summary>
+          <span
+            ><b
+              >{{ r.Label?.Pinned ? '★ ' : ''
+              }}{{ r.Label?.Title || r.Tool + ' · ' + r.Profile }}</b
+            >
+            <template v-if="r.Label?.Group"> · {{ r.Label.Group }}</template> ·
+            {{ r.client }} / {{ r.ID.slice(-8) }}</span
+          ><span>{{ r.status }}</span
+          ><time>{{ new Date(r.FirstSeen).toLocaleString() }}</time>
+        </summary>
+        <div class="content">
+          <div>
+            <b>{{ r.client }} · {{ r.ID }}</b>
+            <p v-if="providerIssue(r.ProviderIssue)">
+              Possible provider issue · {{ providerIssue(r.ProviderIssue) }}
             </p>
-          </details>
-          <p v-if="r.Usage">{{ usageSummary([r]).text }}</p>
-          <p v-if="r.WorkDir">{{ r.WorkDir }}</p>
-          <p>
-            Requested limits · {{ describeLimits(r.Limits) }}<br />Exit alert ·
-            {{ states[r.Alert] || r.Alert || 'Off' }}
-            <span v-if="r.Attempts">
-              · {{ r.Attempts }}
-              {{ r.Attempts === 1 ? 'attempt' : 'attempts' }}</span
+            <p>
+              {{ r.Tool }} · {{ r.Profile }}
+              {{ r.Label?.Tags?.map((t) => '#' + t).join(' ') }}
+            </p>
+            <SessionLabel
+              :api="api"
+              :connected="connected"
+              :row="r"
+              @saved="$emit('refresh')"
+            />
+            <details v-if="r.Permissions?.length">
+              <summary>Tool permission history</summary>
+              <p v-for="d in r.Permissions" :key="d.At">
+                {{ d.Tool }} · {{ d.Decision }} ·
+                {{ new Date(d.At).toLocaleString() }}
+              </p>
+            </details>
+            <p v-if="r.Usage">{{ usageSummary([r]).text }}</p>
+            <p v-if="r.WorkDir">{{ r.WorkDir }}</p>
+            <p>
+              Requested limits · {{ describeLimits(r.Limits) }}<br />Exit alert
+              ·
+              {{ states[r.Alert] || r.Alert || 'Off' }}
+              <span v-if="r.Attempts">
+                · {{ r.Attempts }}
+                {{ r.Attempts === 1 ? 'attempt' : 'attempts' }}</span
+              >
+            </p>
+            <ol
+              v-if="r.AlertLog?.length"
+              aria-label="Exit alert delivery attempts"
             >
-          </p>
-          <ol
-            v-if="r.AlertLog?.length"
-            aria-label="Exit alert delivery attempts"
-          >
-            <li
-              v-for="attempt in r.AlertLog"
-              :key="attempt.Number"
-              :value="attempt.Number"
-            >
-              {{ outcomes[attempt.Outcome] }} ·
-              <time :datetime="attempt.At">{{
-                new Date(attempt.At).toLocaleString()
-              }}</time>
+              <li
+                v-for="attempt in r.AlertLog"
+                :key="attempt.Number"
+                :value="attempt.Number"
+              >
+                {{ outcomes[attempt.Outcome] }} ·
+                <time :datetime="attempt.At">{{
+                  new Date(attempt.At).toLocaleString()
+                }}</time>
+              </li>
+            </ol>
+            <q-btn
+              v-if="nodes[r.client]?.Sessions?.some((s) => s.ID === r.ID)"
+              no-caps
+              color="primary"
+              label="View session"
+              @click="$emit('open', r.client, r.ID)"
+            />
+            <q-btn
+              flat
+              no-caps
+              label="Prepare similar session"
+              :disable="!canRepeat(r)"
+              @click="
+                $emit('open', r.client, null, {
+                  tool: r.Tool,
+                  profile: r.Profile,
+                  workDir: r.WorkDir,
+                  limits: r.Limits,
+                })
+              "
+            />
+            <p class="text-caption">
+              A new run reuses the recorded launch settings. Review the
+              workspace and limits before starting. Prompts and tasks are
+              excluded.
+            </p>
+          </div>
+          <ol>
+            <li>First seen · {{ new Date(r.FirstSeen).toLocaleString() }}</li>
+            <li v-for="sample in r.Activity?.Summaries" :key="sample.End">
+              {{ new Date(sample.End).toLocaleString() }} ·
+              {{ sample.Bytes }} bytes · {{ sample.PeakCPU.toFixed(1) }}% peak
+              CPU · {{ Math.round(sample.PeakRSS / 1024) }} MiB peak RAM
+            </li>
+            <li v-if="r.Ended">
+              End observed · {{ new Date(r.Ended).toLocaleString() }}
             </li>
           </ol>
-          <q-btn
-            v-if="nodes[r.client]?.Sessions?.some((s) => s.ID === r.ID)"
-            no-caps
-            color="primary"
-            label="View session"
-            @click="$emit('open', r.client, r.ID)"
-          />
-          <q-btn
-            flat
-            no-caps
-            label="Prepare similar session"
-            :disable="!canRepeat(r)"
-            @click="
-              $emit('open', r.client, null, {
-                tool: r.Tool,
-                profile: r.Profile,
-                workDir: r.WorkDir,
-                limits: r.Limits,
-              })
-            "
-          />
-          <p class="text-caption">
-            A new run reuses the recorded launch settings. Review the workspace
-            and limits before starting. Prompts and tasks are excluded.
-          </p>
         </div>
-        <ol>
-          <li>First seen · {{ new Date(r.FirstSeen).toLocaleString() }}</li>
-          <li v-for="sample in r.Activity?.Summaries" :key="sample.End">
-            {{ new Date(sample.End).toLocaleString() }} ·
-            {{ sample.Bytes }} bytes · {{ sample.PeakCPU.toFixed(1) }}% peak CPU
-            · {{ Math.round(sample.PeakRSS / 1024) }} MiB peak RAM
-          </li>
-          <li v-if="r.Ended">
-            End observed · {{ new Date(r.Ended).toLocaleString() }}
-          </li>
-        </ol>
-      </div>
-    </details>
-    <q-btn
-      v-if="count < filtered.length"
-      flat
-      no-caps
-      label="Show more"
-      @click="count += 30"
+      </details>
+      <q-btn
+        v-if="count < filtered.length"
+        flat
+        no-caps
+        label="Show more"
+        @click="count += 30"
+      />
+    </template>
+    <EmptyState
+      v-else
+      title="No session history yet"
+      message="Start a session to see its activity here."
+      :action="firstAction"
+      @create="$emit('start')"
     />
   </section>
 </template>

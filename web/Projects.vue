@@ -1,4 +1,5 @@
 <script setup>
+import EmptyState from './EmptyState.vue'
 import { ref, computed } from 'vue'
 import ProjectNotes from './ProjectNotes.vue'
 import ProjectSpend from './ProjectSpend.vue'
@@ -112,7 +113,7 @@ async function submit() {
     <div class="row items-center justify-between">
       <h1>Projects</h1>
       <q-btn
-        v-if="!draft"
+        v-if="!draft && projects.length"
         no-caps
         color="primary"
         label="New project"
@@ -281,6 +282,14 @@ async function submit() {
         />
       </div>
     </section>
+    <EmptyState
+      v-else-if="!projects.length"
+      title="No projects yet"
+      message="Create a project to group workflows, notes and team roles."
+      action="New project"
+      :disabled="!connected"
+      @create="begin()"
+    />
     <template v-else>
       <div class="row items-center q-gutter-md">
         <q-input
@@ -292,10 +301,7 @@ async function submit() {
         />
         <q-toggle label="Archived" v-model="archived" />
       </div>
-      <p v-if="!visible.length">
-        No matching projects. Create a project to associate workflows and team
-        roles.
-      </p>
+      <p v-if="!visible.length">No projects match these filters.</p>
       <section v-for="p in visible" :key="p.ID">
         <div class="row items-center justify-between">
           <h2>{{ p.Name }}</h2>

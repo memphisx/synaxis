@@ -1,4 +1,6 @@
 <script setup>
+import EmptyState from './EmptyState.vue'
+import RunVitals from './RunVitals.vue'
 import { placement } from './placement.js'
 import { providerIssue } from './providerIssue.js'
 import { onUnmounted } from 'vue'
@@ -86,8 +88,20 @@ window.addEventListener('hashchange', () => {
   page.value = readPage()
   followRoute()
 })
-watch(page, () => window.scrollTo(0, 0))
+watch(page, (p) => {
+  if (p !== 'Clients') pairing.value = false
+  window.scrollTo(0, 0)
+})
+const pairing = ref(false)
+const noSessions = computed(
+  () =>
+    !Object.values(nodes.value || {}).some(
+      (n) => n.Sessions?.length || n.LoadedCodex?.Threads?.length,
+    ),
+)
 function navigate(label) {
+  pairing.value = label === 'Pair'
+  if (pairing.value) label = 'Clients'
   focusRoute.value = null
   page.value = label
   location.hash = label.toLowerCase().replace(' ', '-')
@@ -1258,6 +1272,7 @@ watch(
       Session history could not be saved. Check the server storage.
     </p>
     <Overview
+      :owner="accessRole === 'owner'"
       :captions="captions"
       @prepare-codex="(r) => prepareCodex(r, r.client)"
       v-if="nodes && page === 'Overview'"
@@ -1280,6 +1295,7 @@ watch(
         :pushover="Object.values(nodes).some((n) => n.Pushover)"
       />
       <Profiles
+        @pair="navigate('Pair')"
         :owner="accessRole === 'owner'"
         :initial-client="name"
         :api="api"
@@ -1289,6 +1305,7 @@ watch(
         @open="openClient"
       />
       <Clients
+        :pair="pairing"
         @profiles="
           (client) => {
             choose(nodes[client])
@@ -1302,7 +1319,10 @@ watch(
         :connected="connected"
         @open="openClient"
       />
-      <div class="launch" v-if="page === 'New session'">
+      <div
+        class="launch"
+        v-if="page === 'New session' && Object.keys(nodes).length"
+      >
         <div class="row justify-between items-center">
           <h1>{{ runTask ? 'Run delegated task' : 'New session' }}</h1>
           <q-btn
@@ -1733,8 +1753,28 @@ watch(
           />
         </section>
       </div>
+      <EmptyState
+        v-if="
+          (inSessions && noSessions) ||
+          (page === 'New session' && !Object.keys(nodes).length)
+        "
+        title="No sessions yet"
+        :message="
+          Object.keys(nodes).length
+            ? 'Choose a machine and harness to start your first conversation.'
+            : 'Connect a machine to run a session.'
+        "
+        :action="
+          Object.keys(nodes).length
+            ? '+ New session'
+            : accessRole === 'owner'
+              ? 'Pair a client'
+              : ''
+        "
+        @create="Object.keys(nodes).length ? newSession() : navigate('Pair')"
+      />
       <div
-        v-show="inSessions"
+        v-show="inSessions && !noSessions"
         class="session-panel"
         :class="{ comparing: split && job }"
       >
@@ -1803,69 +1843,83 @@ watch(
             noSession: !job,
           }"
         >
-          <div v-if="focused" class="conversation-bar">
-            <a href="#sessions">← Sessions</a>
-            <div>
-              <strong>{{
-                node?.Labels?.[id]?.Title ||
-                codexLabel(name, job)?.Title ||
-                job?.Tool ||
-                'Conversation'
-              }}</strong
-              ><span>{{ name }} · {{ job?.Profile }}</span>
+          <div class="session-toolbar" v-if="job || focused">
+            <div v-if="focused" class="conversation-bar">
+              <a href="#sessions">← Sessions</a>
+              <div>
+                <strong>{{
+                  node?.Labels?.[id]?.Title ||
+                  codexLabel(name, job)?.Title ||
+                  job?.Tool ||
+                  'Conversation'
+                }}</strong
+                ><span>{{ name }} · {{ job?.Profile }}</span>
+              </div>
             </div>
-          </div>
-          <div v-if="job" class="session-toolbar">
-            <div
-              v-if="job.Tool !== 'Shell'"
-              role="group"
-              aria-label="Session view"
-              class="view-picker"
-            >
-              <button
-                v-for="mode in ['Terminal', 'Chat']"
-                :key="mode"
-                :aria-pressed="view === mode"
-                @click="switchView(mode)"
+            <template v-if="job">
+              <RunVitals
+                v-if="
+                  focused && (job.Status === 'running' || job.samples?.length)
+                "
+                :cpu="job.samples?.at(-1)?.cpu ?? job.CPU"
+                :memory="job.samples?.at(-1)?.memory ?? job.RSS / 1024"
+                :last="!online(node) || job.Status !== 'running'"
+                :terminal-only="!!job.CodexThread"
+              />
+
+              <div
+                v-if="job.Tool !== 'Shell'"
+                role="group"
+                aria-label="Session view"
+                class="view-picker"
               >
-                {{ mode }}
-              </button>
-            </div>
-            <span v-else>Terminal</span>
-            <a
-              class="open-conversation"
-              v-if="!focused"
-              :href="'#sessions/' + name + '/' + id"
-              >Open conversation →</a
-            >
-            <div v-if="!focused" class="pane-tools">
-              <button
-                v-if="!chat && node?.CanAdjust && job.Status === 'running'"
-                title="Fit width"
-                aria-label="Fit width"
-                :disabled="!online(node)"
-                @click="fitTerminal"
+                <button
+                  v-for="mode in ['Terminal', 'Chat']"
+                  :key="mode"
+                  :aria-pressed="view === mode"
+                  @click="switchView(mode)"
+                >
+                  {{ mode }}
+                </button>
+              </div>
+              <span v-else>Terminal</span>
+              <a
+                class="open-conversation"
+                v-if="!focused"
+                :href="'#sessions/' + name + '/' + id"
+                >Open conversation →</a
               >
-                <svg viewBox="0 0 24 24">
-                  <path d="M3 5v14M21 5v14M6 12h12m-9-3-3 3 3 3m6-6 3 3-3 3" />
-                </svg>
-              </button>
-              <button
-                :aria-label="split ? 'Close split' : 'Split view'"
-                :title="split ? 'Close split' : 'Split view'"
-                :aria-pressed="split"
-                @click="split = !split"
+              <div v-if="!focused" class="pane-tools">
+                <button
+                  v-if="!chat && node?.CanAdjust && job.Status === 'running'"
+                  title="Fit width"
+                  aria-label="Fit width"
+                  :disabled="!online(node)"
+                  @click="fitTerminal"
+                >
+                  <svg viewBox="0 0 24 24">
+                    <path
+                      d="M3 5v14M21 5v14M6 12h12m-9-3-3 3 3 3m6-6 3 3-3 3"
+                    />
+                  </svg>
+                </button>
+                <button
+                  :aria-label="split ? 'Close split' : 'Split view'"
+                  :title="split ? 'Close split' : 'Split view'"
+                  :aria-pressed="split"
+                  @click="split = !split"
+                >
+                  <svg viewBox="0 0 24 24">
+                    <rect x="3" y="4" width="18" height="16" rx="3" />
+                    <path d="M12 4v16" />
+                  </svg>
+                </button>
+              </div>
+              <strong
+                :class="{ running: online(node) && job.Status === 'running' }"
+                >{{ online(node) ? job.Status : 'Offline' }}</strong
               >
-                <svg viewBox="0 0 24 24">
-                  <rect x="3" y="4" width="18" height="16" rx="3" />
-                  <path d="M12 4v16" />
-                </svg>
-              </button>
-            </div>
-            <strong
-              :class="{ running: online(node) && job.Status === 'running' }"
-              >{{ online(node) ? job.Status : 'Offline' }}</strong
-            >
+            </template>
           </div>
           <div
             v-if="!focused"
@@ -2203,16 +2257,36 @@ watch(
         @launch-role="prepareRole"
       />
       <Analytics
-        v-if="page === 'Analytics'"
+        :first-action="
+          Object.keys(nodes).length
+            ? 'New session'
+            : accessRole === 'owner'
+              ? 'Pair a client'
+              : ''
+        "
+        @start="navigate(Object.keys(nodes).length ? 'New session' : 'Pair')"
+        v-if="
+          page === 'Analytics' && (historyReady || historyError || rows.length)
+        "
         :rows="rows"
         :tasks="delegations?.tasks || []"
         :projects="delegations?.projects || []"
         :error="historyError"
       />
       <SessionHistory
+        :first-action="
+          Object.keys(nodes).length
+            ? 'New session'
+            : accessRole === 'owner'
+              ? 'Pair a client'
+              : ''
+        "
+        @start="navigate(Object.keys(nodes).length ? 'New session' : 'Pair')"
         :api="api"
         @refresh="historyVersion++"
-        v-if="page === 'History'"
+        v-if="
+          page === 'History' && (historyReady || historyError || rows.length)
+        "
         :rows="rows"
         :connected="connected"
         :nodes="nodes"
@@ -2227,7 +2301,7 @@ watch(
 .session-panel {
   grid-column: 1/-1;
   display: grid;
-  grid-template-columns: minmax(0, 1.88fr) minmax(300px, 1fr);
+  grid-template-columns: minmax(0, 1fr) clamp(290px, 26vw, 370px);
   gap: 18px;
   align-items: start;
 }
@@ -2367,7 +2441,7 @@ watch(
   display: grid;
   grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
   align-items: start;
-  gap: 22px;
+  gap: 14px;
 }
 .launch > div {
   grid-column: 1/-1;
@@ -2448,7 +2522,7 @@ header > button:first-of-type {
 section {
   background: var(--hd-c-surface);
   border: 1px solid var(--hd-c-divider);
-  padding: 24px;
+  padding: 16px;
   border-radius: 14px;
 }
 .access-panel {
@@ -2458,7 +2532,7 @@ section {
 main {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 22px;
+  gap: 14px;
   margin: 32px auto;
   width: 94%;
   max-width: 1350px;

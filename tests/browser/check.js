@@ -250,7 +250,7 @@ try {
   await page.getByLabel('Answer for Atlas').click()
   await page.getByRole('option', { name: 'Debug' }).click()
   await click('Send reply')
-  await page.getByText('No matching requests.').waitFor()
+  await page.getByText('No approvals waiting').waitFor()
   await page.getByText('Decision history').click()
   await page.getByText('Operator decision').waitFor()
   await nav('Clients')
@@ -618,12 +618,8 @@ try {
   await click('Confirm cancellation')
   await page.getByText(/Review component · Active/).waitFor({ state: 'hidden' })
   await nav('Delegations')
-  await page.getByLabel('Destination', { exact: true }).click()
-  await page.getByRole('option', { name: 'Atlas', exact: true }).click()
-  // Wait for Quasar to remove the destination menu before opening the pool.
-  await page.getByRole('option', { name: 'Atlas', exact: true }).waitFor({
-    state: 'detached',
-  })
+  await click('New task')
+  await click('Assign to Atlas')
   await page.getByLabel('Task description').fill('Scheduled fixture')
   await page.getByText('Schedule runs').click()
   if (process.env.SYNAXIS_TEST_REPLICAS === '1') {
@@ -680,6 +676,7 @@ try {
     .getByRole('button', { name: 'Cancel scheduled run' })
     .first()
     .waitFor({ state: 'hidden' })
+  await click('New task')
   await page.getByLabel('Task description').fill('Check the release notes')
   const assigned = page.waitForResponse(
     (r) =>

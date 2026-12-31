@@ -1,4 +1,5 @@
 <script setup>
+import EmptyState from './EmptyState.vue'
 import { repeatPlan } from './repeatPlan.js'
 import PlanMap from './PlanMap.vue'
 import { ref, computed, watch } from 'vue'
@@ -105,7 +106,7 @@ const props = defineProps({
   workflows: Array,
   selected: String,
 })
-const emit = defineEmits(['create', 'select', 'control'])
+const emit = defineEmits(['create', 'select', 'control', 'clients'])
 const current = computed(() =>
   props.workflows.find((g) => g.ID === props.selected),
 )
@@ -301,7 +302,18 @@ const valid = computed(
 </script>
 <template>
   <div>
-    <div class="row justify-between items-center">
+    <EmptyState
+      v-if="!editing && !workflows.length"
+      title="No workflows yet"
+      :message="
+        clients.length
+          ? 'Create a workflow to pass work between agents.'
+          : 'Connect a client to run your first workflow.'
+      "
+      :action="clients.length ? 'New workflow' : 'Pair a client'"
+      @create="clients.length ? edit() : $emit('clients')"
+    />
+    <div v-else class="row justify-between items-center">
       <p>Review each handoff before the next client can claim it.</p>
       <q-btn
         v-if="!editing"
@@ -320,7 +332,7 @@ const valid = computed(
       aria-label="Workflow YAML"
       @change="readPlan"
     />
-    <div v-if="!editing" class="row q-gutter-sm">
+    <div v-if="editing || workflows.length" class="row q-gutter-sm">
       <q-btn flat dense no-caps label="Import YAML" @click="upload.click()" />
       <q-btn
         v-if="current"
@@ -339,7 +351,7 @@ const valid = computed(
         @click="duplicate"
       />
     </div>
-    <p v-if="!clients.length">
+    <p v-if="!clients.length && workflows.length">
       Pair a machine in Clients or register an MCP client to create workflows.
     </p>
     <div v-if="editing" class="editor">

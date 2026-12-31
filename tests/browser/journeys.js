@@ -1,4 +1,5 @@
 // Exercise the offline design without starting a control plane.
+import { checkIcons } from './icons.js'
 import { chromium } from 'playwright-core'
 import { mkdir } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
@@ -22,6 +23,8 @@ try {
     const shot = async (label) => {
       await p.waitForTimeout(120)
       await p.evaluate(() => document.fonts.ready)
+      const marks = await p.evaluate(checkIcons)
+      if (label === 'work' || label === 'found') assert(marks > 0)
       await p.screenshot({
         path: '.cache/journeys/' + width + '-' + label + '.png',
       })

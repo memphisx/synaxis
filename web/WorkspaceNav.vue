@@ -1,22 +1,22 @@
 <script>
 export const links = [
   ['Overview', 'tiles', '#1589da'],
-  ['Clients', 'monitor', '#1789ba'],
+  ['Clients', 'remote', '#1789ba'],
   ['Sessions', 'terminal', '#627988'],
   ['Inbox', 'mail', '#e57921'],
-  ['Projects', 'package', '#178b91'],
+  ['Projects', 'files', '#178b91'],
   ['Approvals', 'security', '#b17821'],
-  ['Delegations', 'sharing', '#009e9f'],
+  ['Delegations', 'split', '#009e9f'],
   ['Factory', 'package', '#7358d3'],
-  ['Supervision', 'security', '#7153c8'],
-  ['Profiles', 'security', '#4981bb'],
-  ['Settings', 'tiles', '#718798'],
-  ['Analytics', 'tiles', '#287fc2'],
+  ['Supervision', 'shield', '#7153c8'],
+  ['Profiles', 'person', '#4981bb'],
+  ['Settings', 'settings', '#718798'],
+  ['Analytics', 'slides', '#287fc2'],
   ['History', 'clock', '#5583be'],
 ]
 </script>
 <script setup>
-import { HdAppIcon } from '@etesian-design/vue'
+import WorkspaceIcon from './WorkspaceIcon.vue'
 import { ref, watch, nextTick } from 'vue'
 const menu = ref(false)
 const more = ref()
@@ -72,9 +72,7 @@ watch(
       class="item"
       :class="{ selected: page === label, extra: index >= 4 }"
     >
-      <span inert
-        ><HdAppIcon label="" :art="art" :color="color" :size="30"
-      /></span>
+      <WorkspaceIcon :art="art" :color="color" :size="30" />
       <a
         @click="menu = false"
         :href="'#' + label.toLowerCase()"
@@ -101,8 +99,8 @@ nav {
   background: linear-gradient(155deg, #232d38, #10161c 87%);
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  padding: 20px 12px;
+  gap: 3px;
+  padding: 12px 10px;
   overflow: auto;
   z-index: 10;
   color: white;
@@ -112,20 +110,20 @@ nav {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 8px 12px;
+  padding: 6px 10px;
 }
 .brand {
   font-size: 26px;
   letter-spacing: -0.9px;
   font-weight: 600;
-  margin-bottom: 18px;
+  margin-bottom: 10px;
 }
 .caption {
   font-size: 11px;
   letter-spacing: 1.6px;
   text-transform: uppercase;
   color: #bbcad9;
-  padding: 8px 12px;
+  padding: 6px 10px;
 }
 .item {
   position: relative;
@@ -137,14 +135,6 @@ nav {
 }
 .item.selected {
   background: linear-gradient(#248ad5, #0a65a9);
-}
-.item :deep(.hd-app-icon) {
-  width: auto !important;
-  display: flex !important;
-  gap: 0 !important;
-}
-.item :deep(.hd-app-icon__label) {
-  display: none !important;
 }
 a {
   color: inherit;

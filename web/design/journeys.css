@@ -6,7 +6,7 @@
   background: #eef2f5;
   height: 100dvh;
   display: grid;
-  grid-template-columns: 294px minmax(0, 1fr);
+  grid-template-columns: 264px minmax(0, 1fr);
   --link: #0870b9;
   --line: #dae3ea;
 }
@@ -41,10 +41,10 @@
 }
 .journey aside {
   background: linear-gradient(158deg, #24313d, #101821);
-  padding: 23px 16px;
+  padding: 14px 10px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 9px;
   color: white;
   min-height: 0;
   overflow: auto;
@@ -70,7 +70,7 @@
   font-weight: 600;
   font-size: 24px;
   letter-spacing: -0.9px;
-  padding: 0 9px 14px;
+  padding: 0 9px 6px;
 }
 .journey label {
   display: block;
@@ -82,13 +82,13 @@
 }
 .journey aside label {
   color: #a2b7c8;
-  padding: 20px 10px 9px;
+  padding: 8px 10px 5px;
 }
 .journey .find {
   background: #ffffff0b;
   border: 1px solid #ffffff29;
   border-radius: 12px;
-  padding: 11px 14px;
+  padding: 8px 10px;
   color: white;
   font: inherit;
   width: 100%;
@@ -99,7 +99,7 @@
 .journey aside button.thread,
 .journey aside button.rowlink {
   width: 100%;
-  padding: 12px 10px;
+  padding: 8px 10px;
   border-radius: 12px;
   text-align: left;
 }
@@ -111,7 +111,7 @@
   background: linear-gradient(#2084c9, #116aad);
   color: white;
 }
-.journey .thread span:last-child,
+.journey .thread > span:last-child,
 .journey .shrink {
   min-width: 0;
   flex: 1;
@@ -162,11 +162,23 @@
 }
 .journey header {
   background: white;
-  padding: 14px 4%;
+  padding: 8px 18px;
   border-bottom: 1px solid var(--line);
-  min-height: 78px;
+  min-height: 56px;
   justify-content: space-between;
   font-size: 17px;
+}
+.journey .run-status {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  color: #40566b;
+  font-size: 13px;
+}
+.journey .run-status > span:first-child {
+  font-weight: 600;
+  color: #1a4f77;
 }
 .journey .seg {
   display: flex;
@@ -195,12 +207,12 @@
 }
 .journey .reading,
 .journey .dock {
-  width: min(780px, 92%);
+  width: min(1020px, calc(100% - 32px));
   margin: 0 auto;
   overflow-wrap: anywhere;
 }
 .journey .reading {
-  padding: 42px 0 28px;
+  padding: 18px 0 12px;
 }
 .journey h1,
 .journey h2 {
@@ -225,7 +237,7 @@
 .journey .composer,
 .journey .usage,
 .journey .brief {
-  padding: 18px 22px;
+  padding: 12px 15px;
   border-radius: 18px;
   border: 1px solid var(--line);
   background: white;
@@ -236,14 +248,14 @@
   border-color: #cbe1f6;
   max-width: 79%;
   margin-left: auto;
-  margin-bottom: 32px;
+  margin-bottom: 16px;
   border-bottom-right-radius: 6px;
 }
 .journey .mine p {
   margin: 0;
 }
 .journey .notice {
-  margin: 24px 0 12px;
+  margin: 14px 0 8px;
 }
 .journey .notice h2 {
   margin-top: 0;
@@ -252,7 +264,7 @@
   margin: 14px 0;
 }
 .journey details {
-  margin: 22px 0;
+  margin: 13px 0;
 }
 .journey summary {
   cursor: pointer;
@@ -272,7 +284,7 @@
 }
 .journey pre.diff {
   background: #152433;
-  padding: 15px 18px;
+  padding: 10px 12px;
   border-radius: 13px;
   color: white;
 }
@@ -319,7 +331,7 @@
   margin-left: auto;
 }
 .journey .dock {
-  padding: 8px 0 24px;
+  padding: 4px 0 12px;
 }
 .journey .shortcuts {
   font-size: 13px;
@@ -329,7 +341,7 @@
   margin-left: auto;
 }
 .journey .composer {
-  padding: 14px 16px;
+  padding: 9px 12px;
   align-items: flex-end;
   box-shadow: 0 5px 18px #1439550c;
 }
@@ -359,9 +371,9 @@
 .journey button.choice {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 9px;
   background: white;
-  padding: 16px 18px;
+  padding: 11px 14px;
   width: 100%;
   margin: 10px 0 14px;
   border: 1px solid var(--line);
@@ -396,7 +408,7 @@
   width: min(540px, 100%);
   max-height: 94dvh;
   overflow: auto;
-  padding: 24px 30px 30px;
+  padding: 16px 20px 20px;
 }
 .journey .top,
 .journey .usage {
@@ -433,18 +445,25 @@
     flex-wrap: wrap;
     gap: 8px;
     font-size: 15px;
-    padding: 10px 4%;
+    padding: 6px 10px;
+  }
+  .journey .shrink {
+    flex-basis: calc(100% - 95px);
+  }
+  .journey .run-status {
+    order: 4;
+    align-items: flex-start;
   }
   .journey .seg {
     order: 5;
-    width: 100%;
+    margin-left: auto;
   }
   .journey .seg button {
-    flex: 1;
+    padding: 6px 8px;
     text-align: center;
   }
   .journey .reading {
-    padding: 21px 0;
+    padding: 12px 0;
   }
   .journey .shortcuts {
     gap: 6px;

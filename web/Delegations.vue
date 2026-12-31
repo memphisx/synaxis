@@ -1,4 +1,6 @@
 <script setup>
+import EmptyState from './EmptyState.vue'
+import RunVitals from './RunVitals.vue'
 import PullRequest from './PullRequest.vue'
 import { ref, computed, watch, nextTick } from 'vue'
 import { tracksBudget } from './notificationRoutes.js'
@@ -54,7 +56,7 @@ async function scheduleRun(Schedule, Runs, IntervalMinutes) {
   if (busy.value || !scheduling.value) return
   busy.value = true
   try {
-    await request({
+    const created = await request({
       Action: Runs > 1 ? 'schedule-series' : 'schedule',
       Runs,
       IntervalMinutes,
@@ -62,8 +64,7 @@ async function scheduleRun(Schedule, Runs, IntervalMinutes) {
       To: to.value,
       Description: description.value,
     })
-    description.value = ''
-    scheduling.value = false
+    openCreated(created)
     Notify.create(Runs > 1 ? Runs + ' runs scheduled' : 'Run scheduled')
   } catch (e) {
     Notify.create(e.message)
@@ -381,6 +382,7 @@ const existing = computed(() =>
   ),
 )
 async function configure(name, id) {
+  settingUp.value = false
   source.value = { name, id }
 
   await refresh()
@@ -452,6 +454,7 @@ async function supervise() {
 }
 function followUp(task) {
   emit('navigate', 'Delegations')
+  composing.value = true
   to.value = clients.value.includes(task.Supervisor.Source)
     ? task.Supervisor.Source
     : task.To
@@ -603,7 +606,7 @@ async function postNote(id) {
 async function change(Action, ID, SessionID) {
   busy.value = true
   try {
-    await request(
+    const created = await request(
       Action === 'propose'
         ? { Action, To: to.value, Description: description.value }
         : {
@@ -620,7 +623,7 @@ async function change(Action, ID, SessionID) {
                   : undefined,
           },
     )
-    if (Action === 'propose') description.value = ''
+    if (Action === 'propose') openCreated(created)
     if (SessionID) delete results.value[SessionID]
     if (ID) {
       delete results.value[ID]
@@ -633,13 +636,112 @@ async function change(Action, ID, SessionID) {
     busy.value = false
   }
 }
+
+const settingUp = ref(false)
+function beginSetup() {
+  if (runningSources.value.length) settingUp.value = true
+  else
+    emit('navigate', Object.keys(props.nodes).length ? 'New session' : 'Pair')
+}
+watch(
+  () => props.page,
+  () => (settingUp.value = false),
+)
+const queue = computed(() => props.page === 'Delegations')
+const composing = ref(false),
+  selected = ref(''),
+  detail = ref(false),
+  group = ref('All')
+const labels = {
+  question: 'Reply needed',
+  pending: 'Approval needed',
+  review: 'Review result',
+  ready: 'Ready to run',
+  claimed: 'Claimed',
+  dispatched: 'Running',
+  waiting: 'Scheduled',
+  failed: 'Failed',
+  interrupted: 'Interrupted',
+  completed: 'Completed',
+  cancelled: 'Cancelled',
+  rejected: 'Rejected',
+}
+const groups = ['All', 'Needs you', 'Active', 'Closed']
+function bucket(i) {
+  if (
+    ['question', 'pending', 'review', 'failed', 'interrupted'].includes(i.kind)
+  )
+    return 'Needs you'
+  if (
+    ['completed', 'cancelled', 'rejected', 'answered', 'declined'].includes(
+      i.kind,
+    )
+  )
+    return 'Closed'
+  return 'Active'
+}
+const matches = (i, g) => g === 'All' || bucket(i) === g
+const listed = computed(() =>
+  visible.value
+    .filter((i) => matches(i, group.value))
+    .sort((a, b) => groups.indexOf(bucket(a)) - groups.indexOf(bucket(b))),
+)
+const current = computed(
+  () => listed.value.find((i) => i.key === selected.value) || listed.value[0],
+)
+const displayed = computed(() =>
+  !queue.value
+    ? visible.value
+    : composing.value || !current.value
+      ? []
+      : [current.value],
+)
+const live = computed(() => {
+  const t = current.value?.task
+  return (
+    t?.SessionID &&
+    props.nodes[t.To]?.Sessions?.find((s) => s.ID === t.SessionID)
+  )
+})
+watch(current, (i) => {
+  if (queue.value && i && !selected.value && !composing.value)
+    selected.value = i.key
+})
+function choose(id) {
+  selected.value = id
+  composing.value = false
+  detail.value = true
+}
+function openCreated(result) {
+  description.value = ''
+  scheduling.value = false
+  search.value = ''
+  group.value = 'All'
+  choose(result?.ID || '')
+}
+function closeDetail() {
+  composing.value = false
+  detail.value = false
+}
+function newTask() {
+  if (!clients.value.length) return emit('navigate', 'Pair')
+  if (!clients.value.includes(to.value))
+    to.value = clients.value.length === 1 ? clients.value[0] : ''
+  composing.value = true
+}
+const firstTask = computed(
+  () => queue.value && !items.value.length && !composing.value,
+)
+const hasDecisions = computed(() =>
+  tasks.value.some((t) => t.Decisions?.length),
+)
 </script>
 <template>
   <Projects
     ref="projectList"
     :spend="spend"
     :history-error="historyError"
-    v-if="page === 'Projects'"
+    v-if="page === 'Projects' && (boardReady || projects.length)"
     :projects="projects"
     :save="saveProject"
     :save-note="saveNote"
@@ -650,11 +752,24 @@ async function change(Action, ID, SessionID) {
     @inspect="showWorkflow"
     @launch="(role, p) => emit('launch-role', role, p)"
   />
-  <section v-else ref="panel" class="delegations">
+  <section
+    v-else
+    ref="panel"
+    class="delegations"
+    :class="{ 'queue-page': queue }"
+  >
     <div class="row items-center justify-between">
       <h1>{{ page }}</h1>
       <q-btn
-        v-if="isInbox"
+        v-if="queue && items.length && !composing && role === 'owner'"
+        no-caps
+        color="primary"
+        :label="clients.length ? 'New task' : 'Pair a client'"
+        :disable="busy || !connected"
+        @click="newTask"
+      />
+      <q-btn
+        v-if="isInbox && items.length"
         flat
         no-caps
         :label="'Mark visible read'"
@@ -662,12 +777,36 @@ async function change(Action, ID, SessionID) {
         @click="mark(visible.map((i) => i.key))"
       />
     </div>
-    <template v-if="approvals">
+    <EmptyState
+      v-if="boardReady && !error && isInbox && !items.length"
+      title="Your inbox is empty"
+      message="Questions, session alerts and review requests will appear here."
+    />
+    <EmptyState
+      v-if="
+        boardReady &&
+        !error &&
+        approvals &&
+        !items.length &&
+        !requests.length &&
+        !hasDecisions
+      "
+      title="No approvals waiting"
+      message="When an agent needs permission or a decision, you can respond here."
+    />
+    <template v-else-if="approvals">
+      <p v-if="!decided && !items.length && !requests.length && hasDecisions">
+        No approvals waiting
+      </p>
       <p>
         Review agent questions, delegation requests and results. Replies go to
         the requesting agent. Never include credentials.
       </p>
-      <q-toggle v-model="decided" label="Decision history" />
+      <q-toggle
+        v-if="hasDecisions"
+        v-model="decided"
+        label="Decision history"
+      />
       <template v-if="!decided">
         <PermissionCard
           v-for="{ n, s } in requests"
@@ -680,7 +819,8 @@ async function change(Action, ID, SessionID) {
       </template>
     </template>
     <Factory
-      v-if="page === 'Factory'"
+      v-if="page === 'Factory' && (boardReady || workflows.length)"
+      @clients="emit('navigate', 'Pair')"
       ref="factory"
       :projects="projects"
       :clients="clients"
@@ -706,7 +846,7 @@ async function change(Action, ID, SessionID) {
       :rows="historyError ? [] : rows"
       :error="historyError"
     />
-    <div class="assign">
+    <div class="assign" v-if="!queue && items.length">
       <q-input dense outlined v-model="search" label="Search" />
       <q-select
         dense
@@ -721,7 +861,33 @@ async function change(Action, ID, SessionID) {
         :label="'Unread · ' + pending"
       />
     </div>
-    <template v-if="supervision && !source">
+    <EmptyState
+      v-if="
+        supervision &&
+        boardReady &&
+        !source &&
+        !items.length &&
+        !settingUp &&
+        !error
+      "
+      title="No supervisors yet"
+      :message="
+        runningSources.length
+          ? 'Choose a running session for another agent to watch.'
+          : 'Start a session before assigning a supervisor.'
+      "
+      :action="
+        runningSources.length
+          ? 'Set up supervision'
+          : Object.keys(nodes).length
+            ? 'New session'
+            : role === 'owner'
+              ? 'Pair a client'
+              : ''
+      "
+      @create="beginSetup"
+    />
+    <template v-if="supervision && !source && (items.length || settingUp)">
       <p>
         Schedule a review on another client when a session stops or needs
         attention.
@@ -737,17 +903,22 @@ async function change(Action, ID, SessionID) {
       />
       <p v-else>No running sessions available.</p>
     </template>
-    <p
-      v-if="
-        page === 'Delegations' &&
-        !source &&
-        !clients.length &&
-        !tasks.length &&
-        !error
+    <EmptyState
+      v-if="firstTask && boardReady && !error"
+      title="No delegated tasks yet"
+      :message="
+        role !== 'owner'
+          ? 'Tasks assigned to your clients will appear here.'
+          : clients.length
+            ? 'Assign work to a client and follow its progress here.'
+            : 'Connect a client to give it your first task.'
       "
-    >
-      No delegation clients or tasks available.
-    </p>
+      :action="
+        role === 'owner' ? (clients.length ? 'New task' : 'Pair a client') : ''
+      "
+      :disabled="busy || !connected"
+      @create="newTask"
+    />
     <p v-if="error" class="text-negative">{{ error }}</p>
 
     <div v-if="source && supervision" class="supervisor">
@@ -857,501 +1028,658 @@ async function change(Action, ID, SessionID) {
       </template>
       <q-btn flat no-caps label="Close setup" @click="source = null" />
     </div>
-    <form
-      class="assign"
-      v-if="page === 'Delegations' && clients.length"
-      @submit.prevent="!scheduling && change('propose')"
+    <div
+      v-if="!firstTask"
+      :class="
+        queue
+          ? [
+              'delegation-grid',
+              { 'detail-open': detail || composing, solo: !items.length },
+            ]
+          : 'pass'
+      "
     >
-      <q-select
-        outlined
-        dense
-        label="Destination"
-        v-model="to"
-        :options="clients"
-      />
-      <q-input
-        outlined
-        dense
-        label="Task description"
-        :error="oversized"
-        error-message="Limit the task to 4096 bytes."
-        hide-bottom-space
-        v-model="description"
-        autogrow
-        maxlength="4096"
-      />
-      <q-toggle label="Schedule runs" v-model="scheduling" :disable="busy" />
-      <ScheduleRun
-        :clients="clients"
-        :flows="workflows"
-        :description="description"
-        v-if="scheduling"
-        :key="to"
-        :node="nodes[to]"
-        :busy="busy"
-        :disabled="!connected || !to || !description.trim() || oversized"
-        @schedule="scheduleRun"
-      />
-      <q-btn
-        v-else
-        type="submit"
-        no-caps
-        color="primary"
-        label="Assign task"
-        :disable="busy || !connected || !to || !description.trim() || oversized"
-      />
-    </form>
-    <p v-if="page === 'Delegations' && !scheduling">
-      Start approved tasks from the dashboard. Clients with MCP access can also
-      claim them from their inbox. Cancelling a task leaves running processes
-      active.
-    </p>
-    <div class="task-list">
-      <p
-        v-if="
-          !visible.length &&
-          !error &&
-          !(approvals && !decided && requests.length)
-        "
-        class="empty"
-      >
-        {{
-          approvals
-            ? decided
-              ? 'No matching decisions.'
-              : 'No matching requests.'
-            : isInbox
-              ? 'No matching messages.'
-              : 'No matching tasks.'
-        }}
-      </p>
-      <article
-        v-for="item in visible"
-        :key="item.key"
-        :class="{ unread: isInbox && !read.has(item.key) }"
-      >
-        <div class="row items-center justify-between" v-if="isInbox">
-          <small>{{ item.kind.toUpperCase() }}</small>
-          <q-btn
-            flat
-            dense
-            no-caps
-            :label="read.has(item.key) ? 'Mark unread' : 'Mark read'"
-            @click="mark([item.key], !read.has(item.key))"
-          />
-        </div>
-        <template v-if="item.session">
-          <b
-            >{{ item.client }} · {{ item.session.Tool }} /
-            {{ item.session.Profile }}</b
+      <div v-if="queue && items.length" class="task-queue">
+        <q-input
+          dense
+          outlined
+          type="search"
+          v-model="search"
+          label="Search tasks"
+        />
+        <div class="buckets">
+          <button
+            v-for="g in groups"
+            :key="g"
+            type="button"
+            :aria-pressed="group === g"
+            @click="group = g"
           >
-          <p>No output since {{ new Date(item.updated).toLocaleString() }}.</p>
+            {{ g }}
+            <span>{{ visible.filter((i) => matches(i, g)).length }}</span>
+          </button>
+        </div>
+        <p v-if="!listed.length">No tasks match these filters.</p>
+        <button
+          class="task-row"
+          v-for="i in listed"
+          :key="i.key"
+          :aria-pressed="!composing && current?.key === i.key"
+          @click="choose(i.key)"
+        >
+          <b>{{ i.task.Description }}</b>
+          <span :class="{ attention: bucket(i) === 'Needs you' }">{{
+            labels[i.kind] || i.kind
+          }}</span>
+          <small
+            >{{ i.task.From || 'Operator' }} → {{ i.task.To || 'Operator' }}
+            <template v-if="i.task.TotalRuns"
+              >· Run {{ i.task.Occurrence }} of {{ i.task.TotalRuns }}</template
+            ></small
+          >
+          <small>{{
+            new Date(i.updated).toLocaleString(undefined, {
+              month: 'short',
+              day: 'numeric',
+              hour: '2-digit',
+              minute: '2-digit',
+            })
+          }}</small>
+        </button>
+      </div>
+      <div :class="queue ? 'task-detail' : 'pass'">
+        <q-btn
+          v-if="queue && !composing"
+          class="back-list"
+          dense
+          flat
+          no-caps
+          label="Back to tasks"
+          @click="closeDetail"
+        />
+        <form
+          class="compose"
+          v-if="queue && composing"
+          @submit.prevent="
+            !busy &&
+            connected &&
+            clients.includes(to) &&
+            description.trim() &&
+            !oversized &&
+            !scheduling &&
+            change('propose')
+          "
+        >
+          <div class="row items-center justify-between">
+            <b>New task</b
+            ><q-btn dense flat no-caps label="Close" @click="closeDetail" />
+          </div>
+          <strong>Assign to</strong>
+          <div class="destinations">
+            <button
+              type="button"
+              v-for="name in clients"
+              :key="name"
+              :aria-label="'Assign to ' + name"
+              :aria-pressed="name === to"
+              @click="to = name"
+            >
+              {{ name }}
+              <small v-if="nodes[name]">{{
+                nodes[name].Online ? 'Online' : 'Offline'
+              }}</small>
+            </button>
+          </div>
+          <q-input
+            outlined
+            dense
+            label="Task description"
+            :error="oversized"
+            error-message="Limit the task to 4096 bytes."
+            hide-bottom-space
+            v-model="description"
+            autogrow
+            maxlength="4096"
+          />
+          <q-toggle
+            label="Schedule runs"
+            v-model="scheduling"
+            :disable="busy"
+          />
+          <ScheduleRun
+            :clients="clients"
+            :flows="workflows"
+            :description="description"
+            v-if="scheduling"
+            :key="to"
+            :node="nodes[to]"
+            :busy="busy"
+            :disabled="
+              !connected ||
+              !clients.includes(to) ||
+              !description.trim() ||
+              oversized
+            "
+            @schedule="scheduleRun"
+          />
           <q-btn
-            flat
+            v-else
+            type="submit"
             no-caps
-            label="View session"
-            @click="
-              emit(
-                'inspect',
-                { To: item.client, SessionID: item.session.ID },
-                false,
-              )
+            color="primary"
+            label="Assign task"
+            :disable="
+              busy ||
+              !connected ||
+              !clients.includes(to) ||
+              !description.trim() ||
+              oversized
             "
           />
-          <q-btn
-            color="primary"
-            no-caps
-            label="Acknowledge"
-            :disable="busy || !connected"
-            @click="acknowledge(item)"
-          />
-        </template>
-        <template v-for="task in item.task ? [item.task] : []" :key="task.ID">
-          <p v-if="task.Workflow">
-            <small v-if="task.Workflow.Hook"
-              >Webhook event · {{ task.Workflow.Event }} ·
-            </small>
-            <small
-              >{{ task.Workflow.Name }} · Stage {{ task.Workflow.Number
-              }}<template v-if="task.Workflow.Index">
-                · Task {{ task.Workflow.Index }}</template
-              ><template v-if="task.Workflow.Needs?.length">
-                · After tasks {{ task.Workflow.Needs.join(', ') }}</template
-              ></small
-            >
-          </p>
-          <b v-if="task.Supervisor"
-            >Supervisor · {{ task.Supervisor.Source }} /
-            {{ task.Supervisor.Session.slice(-8) }} → {{ task.To }} ·
-            {{ task.Supervisor.Tool }} / {{ task.Supervisor.Profile }}</b
+        </form>
+        <div class="task-list" v-if="!queue || !composing">
+          <p
+            v-if="!queue && items.length && !visible.length && !error"
+            class="empty"
           >
-          <b v-else
-            >{{ task.From || 'Operator' }} → {{ task.To || 'Operator' }}</b
-          >
-          · {{ task.Status }} · {{ new Date(task.Updated).toLocaleString() }}
-          <p v-if="task.Supervisor && task.Status === 'watching'">
-            {{ task.Supervisor.FailuresOnly ? 'Abnormal stops' : 'Any stop' }}
-            <span v-if="task.Supervisor.OnProviderIssue">
-              · Provider diagnostics</span
-            >
-            <span v-if="task.Supervisor.OnQuiet"> · Quiet alerts</span>
-            <span v-if="task.Supervisor.OnPermission"> · Tool requests</span>
-            <span v-if="task.Supervisor.TimeoutMinutes">
-              · {{ task.Supervisor.TimeoutMinutes }} min limit</span
-            >
-          </p>
-          <p v-if="task.StageRetry">
             {{
-              task.Status === 'waiting'
-                ? 'Rate-limit retry after ' +
-                  new Date(task.RetryAfter).toLocaleString()
-                : 'One rate-limit retry authorized'
+              approvals
+                ? decided
+                  ? 'No matching decisions.'
+                  : 'No matching requests.'
+                : isInbox
+                  ? 'No matching messages.'
+                  : 'No matching tasks.'
             }}
           </p>
-          <p v-if="task.Schedule">
-            <span v-if="task.Schedule.Candidates?.length">
-              · Eligible machines
-              {{ task.Schedule.Candidates.join(', ') }}</span
-            >
-            <span v-if="task.Schedule.ReportWorkflow"
-              >Workflow digest ·
-              {{
-                workflows.find((f) => f.ID === task.Schedule.ReportWorkflow)
-                  ?.Name || 'Workflow unavailable'
-              }}
-              ·
-            </span>
-            <span v-if="task.SeriesID"
-              >Run {{ task.Occurrence }} of {{ task.TotalRuns }} · </span
-            >Scheduled · {{ new Date(task.Schedule.At).toLocaleString() }} ·
-            {{ task.Schedule.Tool }} / {{ task.Schedule.Profile }}
-            <span v-if="task.Schedule.RetryRateLimit">
-              ·
-              {{
-                task.Previous?.length
-                  ? 'Retry used or pending'
-                  : 'One rate-limit retry allowed'
-              }}</span
-            >
-            <span v-if="task.RetryAfter && task.Status === 'waiting'">
-              · Retry after
-              {{ new Date(task.RetryAfter).toLocaleString() }}</span
-            >
-            <span v-if="task.Schedule.MaxCPU">
-              · CPU ≤ {{ task.Schedule.MaxCPU }}%</span
-            >
-            <span v-if="task.Schedule.MinAvailableMiB">
-              · Available RAM ≥ {{ task.Schedule.MinAvailableMiB }} MiB</span
-            >
-            <span v-if="task.Schedule.Priority">
-              · {{ task.Schedule.Priority > 0 ? 'High' : 'Low' }} priority</span
-            >
-            <span v-if="task.Schedule.MaxDelayMinutes">
-              · Dispatch by
-              {{
-                new Date(
-                  Date.parse(task.Schedule.At) +
-                    task.Schedule.MaxDelayMinutes * 60000,
-                ).toLocaleString()
-              }}</span
-            >
-            <span v-if="task.Schedule.TimeoutMinutes">
-              · {{ task.Schedule.TimeoutMinutes }} min limit</span
-            >
-          </p>
-          <p v-if="task.Assignment">
-            Launch defaults · {{ task.Assignment.Role }} ·
-            {{ task.Assignment.Tool }} / {{ task.Assignment.Profile }}
-            {{ task.Assignment.WorkDir }}
-          </p>
-          <p v-if="task.BaseCommit">
-            Starting commit · <code>{{ task.BaseCommit }}</code>
-          </p>
-          <p v-if="task.RunDir">Checkout · {{ task.RunDir }}</p>
-          <p v-if="task.Handoff">
-            Published commit · {{ task.Handoff.Branch || 'Detached HEAD' }} ·
-            <code>{{ task.Handoff.Head }}</code>
-          </p>
-          <PullRequest
-            v-if="task.Handoff && task.Workflow?.ProjectID"
-            :key="task.ID"
-            :task="task"
-            :repository="
-              projects.find((p) => p.ID === task.Workflow.ProjectID)?.Repository
-            "
-          />
-          <p v-if="task.Workflow?.Paused">
-            <b>Paused</b> · Resume this workflow in Factory before starting
-            work.
-          </p>
-          <p>{{ task.Description }}</p>
-          <p v-if="task.Workflow?.RequireCommit">
-            Requires a published commit from at least one dependency.
-          </p>
-          <div
-            v-if="task.Messages?.length || task.Status === 'claimed'"
-            class="q-my-md"
+          <article
+            v-for="item in displayed"
+            :key="item.key"
+            :class="{ unread: isInbox && !read.has(item.key) }"
           >
-            <small
-              >TASK DISCUSSION · {{ task.Messages?.length || 0 }} / 32</small
-            >
-            <div
-              v-for="(note, index) in task.Messages"
-              :key="index"
-              class="q-my-sm"
-            >
-              <b>{{ note.From ? 'Client · ' + note.From : 'Operator' }}</b> ·
-              {{ new Date(note.At).toLocaleString() }}
-              <p style="white-space: pre-wrap; overflow-wrap: anywhere">
-                {{ note.Text }}
-              </p>
+            <div class="row items-center justify-between" v-if="isInbox">
+              <small>{{ item.kind.toUpperCase() }}</small>
+              <q-btn
+                flat
+                dense
+                no-caps
+                :label="read.has(item.key) ? 'Mark unread' : 'Mark read'"
+                @click="mark([item.key], !read.has(item.key))"
+              />
             </div>
+            <template v-if="item.session">
+              <b
+                >{{ item.client }} · {{ item.session.Tool }} /
+                {{ item.session.Profile }}</b
+              >
+              <p>
+                No output since {{ new Date(item.updated).toLocaleString() }}.
+              </p>
+              <q-btn
+                flat
+                no-caps
+                label="View session"
+                @click="
+                  emit(
+                    'inspect',
+                    { To: item.client, SessionID: item.session.ID },
+                    false,
+                  )
+                "
+              />
+              <q-btn
+                color="primary"
+                no-caps
+                label="Acknowledge"
+                :disable="busy || !connected"
+                @click="acknowledge(item)"
+              />
+            </template>
             <template
-              v-if="task.Status === 'claimed' && !(task.Messages?.length >= 32)"
+              v-for="task in item.task ? [item.task] : []"
+              :key="task.ID"
             >
-              <q-input
-                outlined
-                dense
-                autogrow
-                label="Message participants"
-                hint="Visible to both clients and operators. Up to 2048 bytes."
-                v-model="taskNotes[task.ID]"
-                maxlength="2048"
-                :disable="busy || !connected"
-              />
-              <q-btn
-                no-caps
-                flat
-                color="primary"
-                label="Post message"
-                :disable="busy || !connected || !validNote(task.ID)"
-                @click="postNote(task.ID)"
-              />
-            </template>
-          </div>
-          <q-btn
-            v-if="task.Supervisor && task.Status === 'completed'"
-            flat
-            no-caps
-            label="Draft follow-up"
-            @click="followUp(task)"
-          />
-          <p v-if="task.Result"><b>Result</b> {{ task.Result }}</p>
-          <div v-if="approvals && decided">
-            <p v-for="entry in task.Decisions" :key="entry.At">
-              <b>Operator decision</b> · {{ entry.Action }} ·
-              {{ new Date(entry.At).toLocaleString() }}
-            </p>
-          </div>
-          <template v-else>
-            <template v-if="task.Status === 'question'">
-              <q-select
-                v-if="task.Choices?.length"
-                dense
-                outlined
-                :label="'Answer for ' + task.From"
-                :options="task.Choices"
-                v-model="results[task.ID]"
-              />
-              <q-input
-                v-else
-                outlined
-                dense
-                autogrow
-                maxlength="8192"
-                :label="'Reply to ' + task.From"
-                v-model="results[task.ID]"
-              />
-              <q-btn
-                no-caps
-                color="primary"
-                label="Send reply"
-                :disable="busy || !connected || !results[task.ID]?.trim()"
-                @click="change('answer', task.ID)"
-              />
-              <q-btn
-                no-caps
-                flat
-                label="Decline"
-                :disable="busy || !connected"
-                @click="change('reject', task.ID)"
-              />
-            </template>
-            <template v-if="task.Status === 'pending'">
-              <template v-if="task.Workflow">
-                <p>
-                  Check the instructions before sharing with {{ task.To }}.
-                  Rejecting this step also rejects blocked downstream work.
+              <p v-if="task.Workflow">
+                <small v-if="task.Workflow.Hook"
+                  >Webhook event · {{ task.Workflow.Event }} ·
+                </small>
+                <small
+                  >{{ task.Workflow.Name }} · Stage {{ task.Workflow.Number
+                  }}<template v-if="task.Workflow.Index">
+                    · Task {{ task.Workflow.Index }}</template
+                  ><template v-if="task.Workflow.Needs?.length">
+                    · After tasks {{ task.Workflow.Needs.join(', ') }}</template
+                  ></small
+                >
+              </p>
+              <template v-if="queue">
+                <div class="task-meta">
+                  <strong>{{ labels[item.kind] || item.kind }}</strong
+                  ><small>{{ new Date(task.Updated).toLocaleString() }}</small>
+                </div>
+                <h2>{{ task.Description }}</h2>
+                <div class="route-line">
+                  {{ task.From || 'Operator' }} → {{ task.To || 'Operator' }}
+                </div>
+                <RunVitals
+                  v-if="live"
+                  :cpu="live.CPU"
+                  :memory="live.RSS / 1024"
+                  :last="live.Status !== 'running'"
+                />
+                <p v-if="item.kind === 'ready'">
+                  Configure a run now or let {{ task.To }} claim this task.
                 </p>
-                <details v-for="previous in preceding(task)" :key="previous.ID">
-                  <summary>
-                    Review prior result · {{ previous.To }} /
-                    {{ previous.ID.slice(-6) }}
-                  </summary>
-                  <p>{{ previous.Result }}</p>
+              </template>
+              <template v-else>
+                <b v-if="task.Supervisor"
+                  >Supervisor · {{ task.Supervisor.Source }} /
+                  {{ task.Supervisor.Session.slice(-8) }} → {{ task.To }} ·
+                  {{ task.Supervisor.Tool }} / {{ task.Supervisor.Profile }}</b
+                >
+                <b v-else
+                  >{{ task.From || 'Operator' }} →
+                  {{ task.To || 'Operator' }}</b
+                >
+                · {{ task.Status }} ·
+                {{ new Date(task.Updated).toLocaleString() }}
+              </template>
+              <p v-if="task.Supervisor && task.Status === 'watching'">
+                {{
+                  task.Supervisor.FailuresOnly ? 'Abnormal stops' : 'Any stop'
+                }}
+                <span v-if="task.Supervisor.OnProviderIssue">
+                  · Provider diagnostics</span
+                >
+                <span v-if="task.Supervisor.OnQuiet"> · Quiet alerts</span>
+                <span v-if="task.Supervisor.OnPermission">
+                  · Tool requests</span
+                >
+                <span v-if="task.Supervisor.TimeoutMinutes">
+                  · {{ task.Supervisor.TimeoutMinutes }} min limit</span
+                >
+              </p>
+              <p v-if="task.StageRetry">
+                {{
+                  task.Status === 'waiting'
+                    ? 'Rate-limit retry after ' +
+                      new Date(task.RetryAfter).toLocaleString()
+                    : 'One rate-limit retry authorized'
+                }}
+              </p>
+              <p v-if="task.Schedule">
+                <span v-if="task.Schedule.Candidates?.length">
+                  · Eligible machines
+                  {{ task.Schedule.Candidates.join(', ') }}</span
+                >
+                <span v-if="task.Schedule.ReportWorkflow"
+                  >Workflow digest ·
+                  {{
+                    workflows.find((f) => f.ID === task.Schedule.ReportWorkflow)
+                      ?.Name || 'Workflow unavailable'
+                  }}
+                  ·
+                </span>
+                <span v-if="task.SeriesID"
+                  >Run {{ task.Occurrence }} of {{ task.TotalRuns }} · </span
+                >Scheduled · {{ new Date(task.Schedule.At).toLocaleString() }} ·
+                {{ task.Schedule.Tool }} / {{ task.Schedule.Profile }}
+                <span v-if="task.Schedule.RetryRateLimit">
+                  ·
+                  {{
+                    task.Previous?.length
+                      ? 'Retry used or pending'
+                      : 'One rate-limit retry allowed'
+                  }}</span
+                >
+                <span v-if="task.RetryAfter && task.Status === 'waiting'">
+                  · Retry after
+                  {{ new Date(task.RetryAfter).toLocaleString() }}</span
+                >
+                <span v-if="task.Schedule.MaxCPU">
+                  · CPU ≤ {{ task.Schedule.MaxCPU }}%</span
+                >
+                <span v-if="task.Schedule.MinAvailableMiB">
+                  · Available RAM ≥
+                  {{ task.Schedule.MinAvailableMiB }} MiB</span
+                >
+                <span v-if="task.Schedule.Priority">
+                  ·
+                  {{ task.Schedule.Priority > 0 ? 'High' : 'Low' }}
+                  priority</span
+                >
+                <span v-if="task.Schedule.MaxDelayMinutes">
+                  · Dispatch by
+                  {{
+                    new Date(
+                      Date.parse(task.Schedule.At) +
+                        task.Schedule.MaxDelayMinutes * 60000,
+                    ).toLocaleString()
+                  }}</span
+                >
+                <span v-if="task.Schedule.TimeoutMinutes">
+                  · {{ task.Schedule.TimeoutMinutes }} min limit</span
+                >
+              </p>
+              <p v-if="task.Assignment">
+                Launch defaults · {{ task.Assignment.Role }} ·
+                {{ task.Assignment.Tool }} / {{ task.Assignment.Profile }}
+                {{ task.Assignment.WorkDir }}
+              </p>
+              <p v-if="task.BaseCommit">
+                Starting commit · <code>{{ task.BaseCommit }}</code>
+              </p>
+              <p v-if="task.RunDir">Checkout · {{ task.RunDir }}</p>
+              <p v-if="task.Handoff">
+                Published commit ·
+                {{ task.Handoff.Branch || 'Detached HEAD' }} ·
+                <code>{{ task.Handoff.Head }}</code>
+              </p>
+              <PullRequest
+                v-if="task.Handoff && task.Workflow?.ProjectID"
+                :key="task.ID"
+                :task="task"
+                :repository="
+                  projects.find((p) => p.ID === task.Workflow.ProjectID)
+                    ?.Repository
+                "
+              />
+              <p v-if="task.Workflow?.Paused">
+                <b>Paused</b> · Resume this workflow in Factory before starting
+                work.
+              </p>
+              <p v-if="!queue">{{ task.Description }}</p>
+              <p v-if="task.Workflow?.RequireCommit">
+                Requires a published commit from at least one dependency.
+              </p>
+              <div
+                v-if="task.Messages?.length || task.Status === 'claimed'"
+                class="q-my-md"
+              >
+                <small
+                  >TASK DISCUSSION · {{ task.Messages?.length || 0 }} /
+                  32</small
+                >
+                <div
+                  v-for="(note, index) in task.Messages"
+                  :key="index"
+                  class="q-my-sm"
+                >
+                  <b>{{ note.From ? 'Client · ' + note.From : 'Operator' }}</b>
+                  ·
+                  {{ new Date(note.At).toLocaleString() }}
+                  <p style="white-space: pre-wrap; overflow-wrap: anywhere">
+                    {{ note.Text }}
+                  </p>
+                </div>
+                <template
+                  v-if="
+                    task.Status === 'claimed' && !(task.Messages?.length >= 32)
+                  "
+                >
+                  <q-input
+                    outlined
+                    dense
+                    autogrow
+                    label="Message participants"
+                    hint="Visible to both clients and operators. Up to 2048 bytes."
+                    v-model="taskNotes[task.ID]"
+                    maxlength="2048"
+                    :disable="busy || !connected"
+                  />
+                  <q-btn
+                    no-caps
+                    flat
+                    color="primary"
+                    label="Post message"
+                    :disable="busy || !connected || !validNote(task.ID)"
+                    @click="postNote(task.ID)"
+                  />
+                </template>
+              </div>
+              <q-btn
+                v-if="task.Supervisor && task.Status === 'completed'"
+                flat
+                no-caps
+                label="Draft follow-up"
+                @click="followUp(task)"
+              />
+              <p v-if="task.Result"><b>Result</b> {{ task.Result }}</p>
+              <div v-if="approvals && decided">
+                <p v-for="entry in task.Decisions" :key="entry.At">
+                  <b>Operator decision</b> · {{ entry.Action }} ·
+                  {{ new Date(entry.At).toLocaleString() }}
+                </p>
+              </div>
+              <template v-else>
+                <template v-if="task.Status === 'question'">
+                  <div
+                    v-if="queue && task.Choices?.length"
+                    class="destinations"
+                  >
+                    <button
+                      v-for="c in task.Choices"
+                      :key="c"
+                      :aria-pressed="results[task.ID] === c"
+                      @click="results[task.ID] = c"
+                    >
+                      {{ c }}
+                    </button>
+                  </div>
+                  <q-select
+                    v-else-if="task.Choices?.length"
+                    dense
+                    outlined
+                    :label="'Answer for ' + task.From"
+                    :options="task.Choices"
+                    v-model="results[task.ID]"
+                  />
+                  <q-input
+                    v-else
+                    outlined
+                    dense
+                    autogrow
+                    maxlength="8192"
+                    :label="'Reply to ' + task.From"
+                    v-model="results[task.ID]"
+                  />
+                  <q-btn
+                    no-caps
+                    color="primary"
+                    label="Send reply"
+                    :disable="busy || !connected || !results[task.ID]?.trim()"
+                    @click="change('answer', task.ID)"
+                  />
+                  <q-btn
+                    no-caps
+                    flat
+                    label="Decline"
+                    :disable="busy || !connected"
+                    @click="change('reject', task.ID)"
+                  />
+                </template>
+                <template v-if="task.Status === 'pending'">
+                  <template v-if="task.Workflow">
+                    <p>
+                      Check the instructions before sharing with {{ task.To }}.
+                      Rejecting this step also rejects blocked downstream work.
+                    </p>
+                    <details
+                      v-for="previous in preceding(task)"
+                      :key="previous.ID"
+                    >
+                      <summary>
+                        Review prior result · {{ previous.To }} /
+                        {{ previous.ID.slice(-6) }}
+                      </summary>
+                      <p>{{ previous.Result }}</p>
+                      <q-btn
+                        flat
+                        no-caps
+                        v-if="role === 'owner'"
+                        label="Add to draft"
+                        @click="includeResult(task, previous)"
+                      />
+                    </details>
+                    <q-input
+                      outlined
+                      dense
+                      autogrow
+                      :error="tooLong(task)"
+                      error-message="Use at most 4096 bytes."
+                      maxlength="4096"
+                      :readonly="role !== 'owner'"
+                      label="Instructions to approve"
+                      :model-value="instructions[task.ID] ?? task.Description"
+                      @update:model-value="
+                        (value) => (instructions[task.ID] = value)
+                      "
+                    />
+                  </template>
+                  <q-btn
+                    color="primary"
+                    no-caps
+                    :disable="
+                      busy ||
+                      !connected ||
+                      task.Workflow?.Paused ||
+                      role === 'viewer' ||
+                      tooLong(task) ||
+                      !(instructions[task.ID] ?? task.Description).trim()
+                    "
+                    label="Approve"
+                    @click="change('approve', task.ID)"
+                  />
                   <q-btn
                     flat
                     no-caps
-                    v-if="role === 'owner'"
-                    label="Add to draft"
-                    @click="includeResult(task, previous)"
+                    :disable="busy || !connected || role === 'viewer'"
+                    label="Reject"
+                    @click="change('reject', task.ID)"
                   />
-                </details>
-                <q-input
-                  outlined
-                  dense
-                  autogrow
-                  :error="tooLong(task)"
-                  error-message="Use at most 4096 bytes."
-                  maxlength="4096"
-                  :readonly="role !== 'owner'"
-                  label="Instructions to approve"
-                  :model-value="instructions[task.ID] ?? task.Description"
-                  @update:model-value="
-                    (value) => (instructions[task.ID] = value)
+                </template>
+                <q-btn
+                  v-if="task.Status === 'ready' && role === 'owner'"
+                  no-caps
+                  color="primary"
+                  label="Configure run"
+                  :disable="
+                    busy ||
+                    !connected ||
+                    task.Workflow?.Paused ||
+                    !nodes[task.To]?.Online ||
+                    !nodes[task.To]?.TaskTools?.length
                   "
+                  @click="emit('inspect', task, true)"
+                />
+                <q-btn
+                  v-if="
+                    task.SessionID &&
+                    nodes[task.To]?.Sessions?.some(
+                      (s) => s.ID === task.SessionID,
+                    )
+                  "
+                  no-caps
+                  flat
+                  label="View session"
+                  @click="emit('inspect', task, false)"
+                />
+                <template v-if="task.Status === 'review'">
+                  <q-input
+                    outlined
+                    dense
+                    autogrow
+                    :label="
+                      task.Supervisor || task.Schedule
+                        ? 'Private review summary'
+                        : 'Summary to share with requester'
+                    "
+                    v-model="results[task.SessionID]"
+                    maxlength="8192"
+                  />
+                  <WorkspaceGit
+                    v-if="
+                      task.Workflow &&
+                      task.RunDir &&
+                      nodes[task.To]?.CanHandoff &&
+                      nodes[task.To]?.Sessions?.some(
+                        (s) => s.ID === task.SessionID && s.Status === 'exited',
+                      )
+                    "
+                    :key="task.SessionID"
+                    :node="nodes[task.To]"
+                    :path="task.RunDir"
+                    :api="api"
+                    :online="connected && nodes[task.To].Online"
+                    :review="task"
+                    :summary="results[task.SessionID]"
+                    :busy="busy"
+                    inspect-only
+                    @publish="publishStage(task, $event)"
+                  />
+                  <q-btn
+                    color="primary"
+                    no-caps
+                    :label="
+                      task.Supervisor || task.Schedule
+                        ? 'Save review'
+                        : 'Publish result'
+                    "
+                    :disable="
+                      busy || !connected || !results[task.SessionID]?.trim()
+                    "
+                    @click="change('publish', task.ID, task.SessionID)"
+                  />
+                </template>
+                <q-btn
+                  v-if="
+                    !task.Supervisor &&
+                    !task.Schedule &&
+                    ['failed', 'interrupted', 'review'].includes(task.Status)
+                  "
+                  flat
+                  no-caps
+                  label="Return to inbox"
+                  :disable="busy || !connected || task.Workflow?.Paused"
+                  @click="change('reopen', task.ID, task.SessionID)"
+                />
+                <q-btn
+                  v-if="
+                    [
+                      'watching',
+                      'waiting',
+                      'ready',
+                      'claimed',
+                      'review',
+                      'failed',
+                      'interrupted',
+                    ].includes(task.Status)
+                  "
+                  flat
+                  no-caps
+                  :disable="busy || !connected"
+                  :label="
+                    task.Supervisor
+                      ? 'Cancel supervision'
+                      : task.Schedule
+                        ? 'Cancel scheduled run'
+                        : 'Cancel task'
+                  "
+                  @click="change('cancel', task.ID)"
+                />
+                <q-btn
+                  v-if="task.SeriesID && task.Status === 'waiting'"
+                  flat
+                  no-caps
+                  :disable="busy || !connected"
+                  label="Cancel remaining runs"
+                  @click="change('cancel-series', task.ID)"
                 />
               </template>
-              <q-btn
-                color="primary"
-                no-caps
-                :disable="
-                  busy ||
-                  !connected ||
-                  task.Workflow?.Paused ||
-                  role === 'viewer' ||
-                  tooLong(task) ||
-                  !(instructions[task.ID] ?? task.Description).trim()
-                "
-                label="Approve"
-                @click="change('approve', task.ID)"
-              />
-              <q-btn
-                flat
-                no-caps
-                :disable="busy || !connected || role === 'viewer'"
-                label="Reject"
-                @click="change('reject', task.ID)"
-              />
             </template>
-            <q-btn
-              v-if="task.Status === 'ready' && role === 'owner'"
-              no-caps
-              color="primary"
-              label="Configure run"
-              :disable="
-                busy ||
-                !connected ||
-                task.Workflow?.Paused ||
-                !nodes[task.To]?.Online ||
-                !nodes[task.To]?.TaskTools?.length
-              "
-              @click="emit('inspect', task, true)"
-            />
-            <q-btn
-              v-if="
-                task.SessionID &&
-                nodes[task.To]?.Sessions?.some((s) => s.ID === task.SessionID)
-              "
-              no-caps
-              flat
-              label="View session"
-              @click="emit('inspect', task, false)"
-            />
-            <template v-if="task.Status === 'review'">
-              <q-input
-                outlined
-                dense
-                autogrow
-                :label="
-                  task.Supervisor || task.Schedule
-                    ? 'Private review summary'
-                    : 'Summary to share with requester'
-                "
-                v-model="results[task.SessionID]"
-                maxlength="8192"
-              />
-              <WorkspaceGit
-                v-if="
-                  task.Workflow &&
-                  task.RunDir &&
-                  nodes[task.To]?.CanHandoff &&
-                  nodes[task.To]?.Sessions?.some(
-                    (s) => s.ID === task.SessionID && s.Status === 'exited',
-                  )
-                "
-                :key="task.SessionID"
-                :node="nodes[task.To]"
-                :path="task.RunDir"
-                :api="api"
-                :online="connected && nodes[task.To].Online"
-                :review="task"
-                :summary="results[task.SessionID]"
-                :busy="busy"
-                inspect-only
-                @publish="publishStage(task, $event)"
-              />
-              <q-btn
-                color="primary"
-                no-caps
-                :label="
-                  task.Supervisor || task.Schedule
-                    ? 'Save review'
-                    : 'Publish result'
-                "
-                :disable="
-                  busy || !connected || !results[task.SessionID]?.trim()
-                "
-                @click="change('publish', task.ID, task.SessionID)"
-              />
-            </template>
-            <q-btn
-              v-if="
-                !task.Supervisor &&
-                !task.Schedule &&
-                ['failed', 'interrupted', 'review'].includes(task.Status)
-              "
-              flat
-              no-caps
-              label="Return to inbox"
-              :disable="busy || !connected || task.Workflow?.Paused"
-              @click="change('reopen', task.ID, task.SessionID)"
-            />
-            <q-btn
-              v-if="
-                [
-                  'watching',
-                  'waiting',
-                  'ready',
-                  'claimed',
-                  'review',
-                  'failed',
-                  'interrupted',
-                ].includes(task.Status)
-              "
-              flat
-              no-caps
-              :disable="busy || !connected"
-              :label="
-                task.Supervisor
-                  ? 'Cancel supervision'
-                  : task.Schedule
-                    ? 'Cancel scheduled run'
-                    : 'Cancel task'
-              "
-              @click="change('cancel', task.ID)"
-            />
-            <q-btn
-              v-if="task.SeriesID && task.Status === 'waiting'"
-              flat
-              no-caps
-              :disable="busy || !connected"
-              label="Cancel remaining runs"
-              @click="change('cancel-series', task.ID)"
-            />
-          </template>
-        </template>
-      </article>
+          </article>
+        </div>
+      </div>
     </div>
   </section>
 </template>
@@ -1410,5 +1738,203 @@ article p {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   margin: 8px 0;
+}
+.pass {
+  display: contents;
+}
+.delegations.queue-page {
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  border: 0;
+  container-type: inline-size;
+}
+.queue-page h1 {
+  margin: 0;
+}
+.delegation-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 14px;
+  margin-top: 12px;
+}
+.task-queue,
+.task-detail {
+  min-width: 0;
+}
+.task-queue,
+.task-detail article,
+.compose {
+  background: var(--hd-c-surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.task-queue {
+  overflow: auto;
+  max-height: calc(100dvh - 145px);
+}
+.task-queue .q-field,
+.task-queue p {
+  margin: 10px 12px;
+}
+.task-queue button,
+.destinations button {
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+.buckets,
+.destinations,
+.task-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.buckets {
+  padding: 0 8px 6px;
+  gap: 2px;
+}
+.buckets button,
+.destinations button {
+  border-radius: 8px;
+  padding: 7px 9px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.destinations button {
+  border: 1px solid var(--line);
+}
+.buckets span,
+.task-row small,
+.task-meta small,
+.route-line,
+.destinations small {
+  font-size: 12px;
+  color: var(--muted);
+  text-transform: none;
+  letter-spacing: normal;
+}
+.task-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 8px;
+  width: 100%;
+  padding: 11px 14px;
+}
+.task-queue .task-row {
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+}
+.task-row b,
+.task-row small {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.task-row span,
+.task-row small:last-child {
+  text-align: right;
+  font-size: 12px;
+}
+.task-row .attention,
+.task-meta strong {
+  color: var(--hd-c-link);
+}
+.task-queue button:hover,
+.destinations button:hover {
+  background: var(--hd-c-bg);
+}
+.task-queue button[aria-pressed='true'],
+.destinations button[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--hd-c-link) 11%, transparent);
+}
+.task-row[aria-pressed='true'] {
+  box-shadow: inset 3px 0 var(--hd-c-link);
+}
+.destinations button[aria-pressed='true'] {
+  border-color: var(--hd-c-link);
+}
+.task-detail .task-list {
+  margin: 0;
+}
+.task-detail article,
+.compose {
+  padding: 14px;
+}
+.task-meta {
+  justify-content: space-between;
+}
+.task-detail h2 {
+  font-size: 17px;
+  line-height: 1.45;
+  margin: 8px 0 4px;
+  white-space: pre-wrap;
+}
+.route-line {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 10px;
+  margin-bottom: 12px;
+}
+.destinations {
+  margin-bottom: 10px;
+}
+.compose {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  width: 100%;
+  margin: 0;
+}
+.compose > .q-btn {
+  justify-self: start;
+}
+.compose > b,
+.compose b {
+  font-size: 17px;
+}
+.delegation-grid.solo {
+  display: block;
+  max-width: 680px;
+  margin: 16px auto;
+}
+.back-list {
+  display: none;
+}
+@container (max-width:740px) {
+  .delegation-grid {
+    display: block;
+  }
+  .task-queue {
+    max-height: none;
+  }
+  .detail-open .task-queue,
+  .delegation-grid:not(.detail-open) .task-detail {
+    display: none;
+  }
+  .back-list {
+    display: inline-flex;
+    margin-bottom: 8px;
+  }
+  .task-row {
+    padding: 10px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, max-content);
+  }
+  .task-row b {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .task-row small:last-child {
+    max-width: 116px;
+  }
+  .buckets button {
+    font-size: 12px;
+    padding: 8px 5px;
+  }
 }
 </style>

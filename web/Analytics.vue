@@ -1,9 +1,11 @@
 <script setup>
+import EmptyState from './EmptyState.vue'
 import { computed, ref } from 'vue'
 import { dayKey, usageGroups } from './analytics.js'
 import { usageSummary, usageText } from './usage.js'
 import { exportFile, Notify } from 'quasar'
 const props = defineProps({
+  firstAction: String,
   rows: Array,
   tasks: Array,
   projects: Array,
@@ -58,97 +60,106 @@ function download() {
 </script>
 <template>
   <section class="analytics">
-    <div class="row items-center justify-between">
-      <h1>Analytics</h1>
-      <q-btn
-        outline
-        color="primary"
-        no-caps
-        label="Export report"
-        :disable="!groups.length || !!error"
-        @click="download"
-      />
-    </div>
-    <div class="filters">
-      <q-select
-        outlined
-        dense
-        label="Group by"
-        v-model="dimension"
-        :options="dimensions"
-      />
-      <q-input
-        outlined
-        dense
-        stack-label
-        type="date"
-        v-model="start"
-        label="From"
-      />
-      <q-input
-        outlined
-        dense
-        stack-label
-        type="date"
-        v-model="end"
-        label="Through"
-      />
-    </div>
-    <p v-if="error" role="alert">{{ error }}</p>
-    <p v-else-if="end && start > end">
-      Choose an end date on or after the start date.
-    </p>
-    <p v-else-if="!filtered.length">No retained sessions in this period.</p>
-    <template v-else>
-      <div class="summary">
-        <small
-          >{{ filtered.length }} SESSIONS · {{ summary.runs }} WITH USAGE ·
-          {{ summary.priced }} WITH COST</small
-        >
-        <h2>{{ summary.text || 'No usage reported' }}</h2>
-        <p>
-          Dates use local session start times. History keeps up to 250 sessions
-          per client. Missing values are excluded. Cache counts may overlap
-          input counts.
-        </p>
+    <template v-if="rows.length || error"
+      ><div class="row items-center justify-between">
+        <h1>Analytics</h1>
+        <q-btn
+          outline
+          color="primary"
+          no-caps
+          label="Export report"
+          :disable="!groups.length || !!error"
+          @click="download"
+        />
       </div>
-      <p v-if="dimension === 'Workflow'">
-        Workflow attribution uses session links still present on the task board.
-        Earlier attempts may have no link.
+      <div class="filters">
+        <q-select
+          outlined
+          dense
+          label="Group by"
+          v-model="dimension"
+          :options="dimensions"
+        />
+        <q-input
+          outlined
+          dense
+          stack-label
+          type="date"
+          v-model="start"
+          label="From"
+        />
+        <q-input
+          outlined
+          dense
+          stack-label
+          type="date"
+          v-model="end"
+          label="Through"
+        />
+      </div>
+      <p v-if="error" role="alert">{{ error }}</p>
+      <p v-else-if="end && start > end">
+        Choose an end date on or after the start date.
       </p>
-      <small>OUTPUT TOKENS · RELATIVE TO THE HIGHEST GROUP</small>
-      <article v-for="g in groups" :key="g.label">
-        <div class="row justify-between items-center">
-          <b>{{ g.label }}</b
-          ><span>{{ g.measured }} / {{ g.sessions }} reporting</span>
-        </div>
-        <div
-          v-if="g.budget"
-          :class="{
-            'text-negative':
-              (g.values.USD || 0) + (g.values.EstimatedUSD || 0) >= g.budget,
-          }"
-        >
-          Target USD {{ g.budget }} · {{ g.priced }} priced sessions in this
-          period
-          <b
-            v-if="
-              (g.values.USD || 0) + (g.values.EstimatedUSD || 0) >= g.budget
-            "
+      <p v-else-if="!filtered.length">No retained sessions in this period.</p>
+      <template v-else>
+        <div class="summary">
+          <small
+            >{{ filtered.length }} SESSIONS · {{ summary.runs }} WITH USAGE ·
+            {{ summary.priced }} WITH COST</small
           >
-            · Target reached including estimates</b
-          >
+          <h2>{{ summary.text || 'No usage reported' }}</h2>
+          <p>
+            Dates use local session start times. History keeps up to 250
+            sessions per client. Missing values are excluded. Cache counts may
+            overlap input counts.
+          </p>
         </div>
-        <div class="track" aria-hidden="true">
+        <p v-if="dimension === 'Workflow'">
+          Workflow attribution uses session links still present on the task
+          board. Earlier attempts may have no link.
+        </p>
+        <small>OUTPUT TOKENS · RELATIVE TO THE HIGHEST GROUP</small>
+        <article v-for="g in groups" :key="g.label">
+          <div class="row justify-between items-center">
+            <b>{{ g.label }}</b
+            ><span>{{ g.measured }} / {{ g.sessions }} reporting</span>
+          </div>
           <div
-            :style="{ width: (100 * (g.values.Output || 0)) / peak + '%' }"
-          ></div>
-        </div>
-        <div>
-          {{ usageText(g.values) || 'No usage reported' }}
-        </div>
-      </article>
+            v-if="g.budget"
+            :class="{
+              'text-negative':
+                (g.values.USD || 0) + (g.values.EstimatedUSD || 0) >= g.budget,
+            }"
+          >
+            Target USD {{ g.budget }} · {{ g.priced }} priced sessions in this
+            period
+            <b
+              v-if="
+                (g.values.USD || 0) + (g.values.EstimatedUSD || 0) >= g.budget
+              "
+            >
+              · Target reached including estimates</b
+            >
+          </div>
+          <div class="track" aria-hidden="true">
+            <div
+              :style="{ width: (100 * (g.values.Output || 0)) / peak + '%' }"
+            ></div>
+          </div>
+          <div>
+            {{ usageText(g.values) || 'No usage reported' }}
+          </div>
+        </article>
+      </template>
     </template>
+    <EmptyState
+      v-else
+      title="No session usage yet"
+      message="Start a session to see resource usage and costs here."
+      :action="firstAction"
+      @create="$emit('start')"
+    />
   </section>
 </template>
 <style scoped>

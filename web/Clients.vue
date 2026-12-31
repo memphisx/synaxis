@@ -1,6 +1,7 @@
 <script setup>
+import EmptyState from './EmptyState.vue'
 import ProviderAvatar from './ProviderAvatar.vue'
-import { HdAppIcon } from '@etesian-design/vue'
+import WorkspaceIcon from './WorkspaceIcon.vue'
 import PairClients from './PairClients.vue'
 import HostTrend from './HostTrend.vue'
 import ClientCapacity from './ClientCapacity.vue'
@@ -13,6 +14,7 @@ function downloadDiagnostics(n) {
     Notify.create('Download unavailable.')
 }
 const props = defineProps({
+  pair: Boolean,
   ownerToken: String,
   api: Function,
   nodes: Object,
@@ -73,7 +75,11 @@ const current = computed(
 </script>
 <template>
   <div class="clients">
-    <PairClients v-if="ownerToken" :token="ownerToken" :empty="!clients.length"
+    <PairClients
+      :pair="pair"
+      v-if="ownerToken"
+      :token="ownerToken"
+      :empty="!clients.length"
       ><div>
         <small>Local workspace</small>
         <h1>Clients</h1>
@@ -83,6 +89,11 @@ const current = computed(
       <small>Local workspace</small>
       <h1>Clients</h1>
     </div>
+    <EmptyState
+      v-if="!ownerToken && !clients.length"
+      title="No clients yet"
+      message="An owner can pair a machine to start running sessions."
+    />
     <section v-if="clients.length" class="machine-list surface">
       <div class="panel-title">
         <h2>Connected machines</h2>
@@ -103,13 +114,11 @@ const current = computed(
         :aria-pressed="c === current"
         @click="selected = c.name"
       >
-        <span inert
-          ><HdAppIcon
-            label=""
-            art="monitor"
-            :color="c.online ? '#1789ba' : '#6a7c8e'"
-            :size="44"
-        /></span>
+        <WorkspaceIcon
+          art="monitor"
+          :color="c.online ? '#1789ba' : '#6a7c8e'"
+          :size="44"
+        />
         <span class="machine-name"
           ><strong>{{ c.name }}</strong
           ><span
@@ -435,8 +444,8 @@ progress {
 .clients {
   grid-column: 1/-1;
   display: grid;
-  grid-template-columns: minmax(0, 42fr) minmax(0, 56fr);
-  gap: 18px;
+  grid-template-columns: minmax(255px, 1fr) minmax(0, 2fr);
+  gap: 12px;
   align-items: start;
 }
 h1 {
@@ -462,7 +471,7 @@ small {
   gap: 8px;
   background: var(--canvas);
   border-radius: 12px;
-  padding: 16px;
+  padding: 12px;
 }
 span {
   font-size: 13px;
@@ -476,7 +485,7 @@ b {
 }
 .tool,
 .live {
-  padding: 12px 0;
+  padding: 8px 0;
   border-top: 1px solid var(--hd-c-divider);
 }
 .live {
@@ -515,7 +524,7 @@ b {
   display: flex;
   align-items: center;
   gap: 14px;
-  padding: 22px 18px;
+  padding: 11px 14px;
   background: transparent;
   color: inherit;
   width: 100%;
@@ -534,13 +543,6 @@ b {
 }
 .machine-list button[aria-pressed='true'] {
   box-shadow: inset 4px 0 #2399ed;
-}
-.machine-list :deep(.hd-app-icon) {
-  width: auto !important;
-  display: flex !important;
-}
-.machine-list :deep(.hd-app-icon__label) {
-  display: none;
 }
 .machine-list .machine-name {
   min-width: 0;
@@ -612,7 +614,7 @@ progress::-webkit-progress-value {
 }
 @media (max-width: 520px) {
   section {
-    padding: 16px;
+    padding: 12px;
   }
   .usage {
     padding: 10px;

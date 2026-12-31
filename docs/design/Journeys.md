@@ -48,15 +48,16 @@ Choose **Notify me**. Pick completion, failure or a second agent to investigate 
 
 Use **Details** for resource limits, monitoring and stop. Show what the limit applies to and whether the client can enforce it. Stopping a managed run and closing a view of external work must have different labels. Machine shell access is a separate, explicitly enabled machine action.
 
-## What I would remove from primary navigation
+## First visits and returning work
 
-| Current feature | Proposed treatment |
-| --- | --- |
-| Overview, History | Recent conversations and search. Keep completed work searchable. |
-| Profiles | Accounts within a machine or conversation. Show the provider directory only when linking or diagnosing. |
-| Inbox, Approvals | A single Needs you list. Each item opens the original request with its context. |
-| Projects, Delegations, Factory, Supervision | Start from a conversation. Add a named group only when the user needs shared instructions or several related conversations. |
-| Analytics, budgets, spending thresholds, advanced launch settings | Keep outside the everyday path. Expose only when someone asks for usage or changes defaults. |
-| Export, snapshots, Git inspection, scheduled retries, administrative roles | Leave out of this prototype. Review individual use cases before carrying them forward. |
+A page with no records offers one next step in the center. For example, Delegations offers **Pair a client** until a destination exists, then **New task**. The assignment form opens only on request. Inbox and Approvals explain which events will appear automatically. A failed request is an error. A filter with no matches keeps the search and filters available.
 
-This is a scope proposal. Existing data and advanced tools stay intact while the designs are reviewed. The prototype demonstrates decisions and transitions. Pairing, provider authentication, session events, handoffs, notifications and resource controls are simulated. The production app still has its existing navigation.
+## Delegations in the dashboard
+
+Choose **New task**, pick a destination, describe the work and assign it. Turn on **Schedule runs** to choose timing and execution constraints. For immediate assignments, the destination can claim the work or the operator can configure a run.
+
+The queue puts questions and decisions first. Filter by responsibility or search descriptions and messages. Selecting a task opens its instructions, participants and the actions available at that stage. On a phone, **Back to tasks** restores the queue. For a running task, check CPU and memory and open the linked session for the conversation or terminal.
+
+## Monitoring
+
+Keep CPU and memory values visible alongside active sessions. Overview adds recent trends. Session details keep the longer history, limits and controls. The focused conversation keeps current usage in the header. Projects, Factory, Supervision, History and Analytics remain accessible from the dashboard navigation.

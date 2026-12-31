@@ -1,4 +1,5 @@
 <script setup>
+import EmptyState from './EmptyState.vue'
 import ProviderAvatar from './ProviderAvatar.vue'
 import { computed, ref, watch } from 'vue'
 import { colors, profileDefaults } from './profileDefaults.js'
@@ -13,7 +14,7 @@ const props = defineProps({
   nodes: Object,
   connected: Boolean,
 })
-defineEmits(['open'])
+defineEmits(['open', 'pair'])
 const clients = computed(() => Object.keys(props.nodes))
 const client = ref(
   props.nodes[props.initialClient]
@@ -28,6 +29,19 @@ const tools = computed(() =>
   ),
 )
 const tool = ref(tools.value[0])
+const preparing = ref(false)
+const emptyProfiles = computed(() =>
+  clients.value.every((name) => {
+    const machine = props.nodes[name].Machine
+    return (
+      machine?.Profiles &&
+      [
+        ...Object.values(machine.Profiles),
+        ...Object.values(machine.Archived || {}),
+      ].every((names) => !names?.length)
+    )
+  }),
+)
 const profile = ref('default')
 const defaults = computed(() =>
   profileDefaults(node.value, tool.value, profile.value),
@@ -90,7 +104,20 @@ watch(tool, () => {
 <template>
   <div class="profiles-page">
     <h1>Profiles</h1>
-    <p v-if="!clients.length">Waiting for a client to connect…</p>
+    <EmptyState
+      v-if="!clients.length"
+      title="No clients yet"
+      message="Connect a machine to manage its harness profiles."
+      :action="owner ? 'Pair a client' : ''"
+      @create="$emit('pair')"
+    />
+    <EmptyState
+      v-else-if="!preparing && emptyProfiles"
+      title="No profiles yet"
+      message="Create a profile or link an existing one to use your harness settings."
+      :action="owner ? 'Set up a profile' : ''"
+      @create="preparing = true"
+    />
     <template v-else>
       <section>
         <h2>Local profiles</h2>

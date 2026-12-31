@@ -1,9 +1,10 @@
 <script setup>
+import EmptyState from './EmptyState.vue'
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { copyText } from './copy.js'
-const props = defineProps({ token: String, empty: Boolean })
+const props = defineProps({ pair: Boolean, token: String, empty: Boolean })
 const local = ref(false)
-const panel = ref(props.empty ? 'pair' : '')
+const panel = ref(props.pair ? 'pair' : '')
 function toggle(value) {
   panel.value = panel.value === value ? '' : value
 }
@@ -81,7 +82,7 @@ onUnmounted(() => {
   <div class="pairing-region" role="region" aria-label="Client pairing">
     <div class="pairing-head">
       <slot />
-      <div class="pair-buttons">
+      <div v-if="!empty || panel || active.length" class="pair-buttons">
         <q-btn
           flat
           no-caps
@@ -99,6 +100,13 @@ onUnmounted(() => {
         />
       </div>
     </div>
+    <EmptyState
+      v-if="empty && !panel && !active.length"
+      title="No clients yet"
+      message="Pair a machine to manage its agents and sessions here."
+      action="Pair a client"
+      @create="toggle('pair')"
+    />
     <section class="pair-form" v-if="panel === 'pair'">
       <h2>Connect a machine</h2>
       <p>
