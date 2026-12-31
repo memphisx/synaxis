@@ -1,4 +1,5 @@
 <script setup>
+import { apiFetch } from './access.js'
 import EmptyState from './EmptyState.vue'
 import RunVitals from './RunVitals.vue'
 import PullRequest from './PullRequest.vue'
@@ -418,7 +419,7 @@ defineExpose({
 async function supervise() {
   busy.value = true
   try {
-    const response = await fetch('/api', {
+    const response = await apiFetch('/api', {
       method: 'POST',
       headers: {
         Authorization: 'Bearer ' + props.operatorKey,
@@ -466,7 +467,7 @@ function followUp(task) {
   panel.value?.scrollIntoView()
 }
 async function request(body, signal) {
-  const response = await fetch('/tasks', {
+  const response = await apiFetch('/tasks', {
     method: 'POST',
     headers: {
       Authorization: 'Bearer ' + props.operatorKey,

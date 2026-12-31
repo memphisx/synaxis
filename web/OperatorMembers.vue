@@ -1,4 +1,5 @@
 <script setup>
+import { apiFetch } from './access.js'
 import { ref, onMounted, computed } from 'vue'
 import { Notify } from 'quasar'
 const props = defineProps({ token: String })
@@ -23,7 +24,7 @@ async function load(body) {
   busy.value = true
   problem.value = ''
   try {
-    const response = await fetch('/auth/members', {
+    const response = await apiFetch('/auth/members', {
       method: body ? 'POST' : 'GET',
       headers: {
         Authorization: 'Bearer ' + props.token,

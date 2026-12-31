@@ -1,4 +1,5 @@
 <script setup>
+import { apiFetch } from './access.js'
 import { ref, onMounted, onUnmounted } from 'vue'
 const emit = defineEmits(['connect'])
 const status = ref(null),
@@ -17,7 +18,7 @@ async function check() {
   if (busy.value) return
   busy.value = true
   try {
-    const response = await fetch('/auth/status', { cache: 'no-store' })
+    const response = await apiFetch('/auth/status', { cache: 'no-store' })
     if (!response.ok) throw Error()
     const result = await response.json()
     if (typeof result.setup !== 'boolean') throw Error()
@@ -50,7 +51,7 @@ async function submit() {
     }
     if (status.value.legacy && mode.value === 'setup')
       headers.Authorization = 'Bearer ' + operator.value
-    const response = await fetch('/auth/' + mode.value, {
+    const response = await apiFetch('/auth/' + mode.value, {
       method: 'POST',
       headers,
       body: JSON.stringify({

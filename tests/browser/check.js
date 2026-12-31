@@ -992,6 +992,14 @@ try {
     .getByRole('button', { name: 'Remove observer' })
     .waitFor({ state: 'hidden' })
   await viewerPage
+    .getByText('Synaxis session expired')
+    .waitFor({ timeout: 18000 })
+  assert.equal(await viewerPage.locator('.workspace').count(), 0)
+  await viewerPage
+    .locator('.access-notice')
+    .getByRole('button', { name: 'Refresh' })
+    .click()
+  await viewerPage
     .getByRole('heading', { name: 'Sign in' })
     .waitFor({ timeout: 18000 })
   await viewerPage.close()

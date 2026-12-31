@@ -1,4 +1,6 @@
 <script setup>
+import AccessNotice from './AccessNotice.vue'
+import { accessIssue, checkAccess, apiFetch } from './access.js'
 import EmptyState from './EmptyState.vue'
 import RunVitals from './RunVitals.vue'
 import { placement } from './placement.js'
@@ -684,7 +686,7 @@ const lifecycle = computed(() =>
   ),
 )
 async function hostMetrics(name, signal) {
-  const res = await fetch('/history?metrics=' + encodeURIComponent(name), {
+  const res = await apiFetch('/history?metrics=' + encodeURIComponent(name), {
     headers: { Authorization: 'Bearer ' + key.value },
     signal,
   })
@@ -700,7 +702,7 @@ watch(
     const controller = new AbortController()
     cleanup(() => controller.abort())
     try {
-      const response = await fetch('/history', {
+      const response = await apiFetch('/history', {
         headers: { Authorization: 'Bearer ' + key.value },
         signal: controller.signal,
       })
@@ -758,7 +760,7 @@ function signIn(token, role = 'owner') {
 }
 async function signOut() {
   try {
-    await fetch('/auth/logout', {
+    await apiFetch('/auth/logout', {
       method: 'POST',
       headers: { Authorization: 'Bearer ' + key.value },
       signal: AbortSignal.timeout(3000),
@@ -792,7 +794,7 @@ let terminal,
 async function api(command) {
   if (accessRole.value !== 'owner')
     throw Error('This action requires the owner account.')
-  const res = await fetch('/api', {
+  const res = await apiFetch('/api', {
     headers: { Authorization: 'Bearer ' + key.value },
     method: 'POST',
     body: JSON.stringify(command),
@@ -1166,13 +1168,39 @@ function receive(data) {
     choose(Object.values(data)[0])
 }
 
+let disconnect,
+  lastConnectionProbe = 0
+watch(accessIssue, (issue) => {
+  if (issue) {
+    disconnect?.()
+    connected.value = false
+    if (issue === 'account') {
+      // Revocation and expiry share the same signal. Remove the protected
+      // dashboard immediately even while the notice is on screen.
+      key.value = ''
+      nodes.value = null
+      error.value = ''
+    }
+  } else if (key.value) {
+    connect()
+  } else {
+    location.reload()
+  }
+})
 function connect() {
-  if (connecting) return
+  if (connecting || accessIssue.value) return
   connecting = true
   const url = new URL('/events', location.href)
   url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
   const socket = new WebSocket(url)
-  let timeout
+  let timeout, reconnect
+  disconnect = () => {
+    clearTimeout(timeout)
+    clearTimeout(reconnect)
+    socket.onclose = socket.onmessage = socket.onopen = null
+    socket.close()
+    connecting = false
+  }
   function heartbeat() {
     clearTimeout(timeout)
     timeout = setTimeout(() => {
@@ -1186,7 +1214,11 @@ function connect() {
     clearTimeout(timeout)
     connected.value = false
     error.value = 'Connection lost. Reconnecting…'
-    setTimeout(() => {
+    if (navigator.onLine && Date.now() - lastConnectionProbe > 15000) {
+      lastConnectionProbe = Date.now()
+      void checkAccess()
+    }
+    reconnect = setTimeout(() => {
       connecting = false
       connect()
     }, 1000)
@@ -1196,12 +1228,18 @@ function connect() {
   socket.onmessage = ({ data }) => {
     heartbeat()
     connected.value = true
+    lastConnectionProbe = 0
     error.value = ''
     receive(JSON.parse(data))
   }
   socket.onclose = ({ code }) => {
     clearTimeout(timeout)
+    if (code === 4001 && nodes.value) {
+      accessIssue.value = 'account'
+      return
+    }
     if (code === 4001 || !nodes.value) {
+      if (code !== 4001) void checkAccess()
       connected.value = false
       connecting = false
       nodes.value = null
@@ -1301,6 +1339,11 @@ watch(
 </script>
 <template>
   <div :class="{ workspace: nodes, focused, 'access-screen': !nodes }">
+    <AccessNotice
+      :draft="
+        page === 'New session' ? prompt : inSessions ? conversation?.draft : ''
+      "
+    />
     <WorkspaceNav
       v-if="nodes && !focused"
       :page="page === 'New session' ? 'Sessions' : page"

@@ -1,4 +1,5 @@
 <script setup>
+import { apiFetch } from './access.js'
 import EmptyState from './EmptyState.vue'
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { copyText } from './copy.js'
@@ -36,7 +37,7 @@ async function refresh(action, row) {
   const timeout = setTimeout(() => controller.abort(), 8000)
   try {
     const request = async (body) => {
-      const response = await fetch('/auth/pairings', {
+      const response = await apiFetch('/auth/pairings', {
         method: body ? 'POST' : 'GET',
         cache: 'no-store',
         signal: controller.signal,

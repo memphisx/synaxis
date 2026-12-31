@@ -247,6 +247,7 @@ async function capture(theme, width, height, mode = 'busy') {
   })
   const p = await context.newPage()
   p.setDefaultTimeout(4000)
+  let challenge = false
   let socket,
     errors = []
   p.on('pageerror', (e) => {
@@ -258,6 +259,11 @@ async function capture(theme, width, height, mode = 'busy') {
     const url = new URL(route.request().url())
     if (url.origin !== 'http://synaxis.test') return route.abort()
     const path = url.pathname
+    if (challenge && path === '/auth/status')
+      return route.fulfill({
+        status: 302,
+        headers: { location: 'https://login.example.invalid/' },
+      })
     if (path === '/' || path.startsWith('/assets/')) {
       const file = resolve(root, path === '/' ? 'index.html' : path.slice(1))
       if (file.startsWith(root + sep)) return route.fulfill({ path: file })
@@ -749,6 +755,21 @@ async function capture(theme, width, height, mode = 'busy') {
           await draft.waitFor()
           if ((await draft.inputValue()) !== 'Keep my draft')
             throw Error('Draft lost')
+          challenge = true
+          const oldSocket = socket
+          await socket.close({ code: 1001 })
+          await p.getByText('Sign-in required', { exact: true }).waitFor()
+          await shot('Access expired')
+          await click('Check access')
+          await p.getByText(/Access is still unavailable/).waitFor()
+          challenge = false
+          await click('Check access')
+          await p.locator('.access-notice').waitFor({ state: 'hidden' })
+          if (
+            socket === oldSocket ||
+            (await draft.inputValue()) !== 'Keep my draft'
+          )
+            throw Error('Failed to reconnect with retained draft')
           await draft.fill('')
           await click('Split view')
           await p.getByLabel('Monitor session').click()
@@ -772,6 +793,8 @@ async function capture(theme, width, height, mode = 'busy') {
       mode = 'offline'
       pulse()
       await shot(mode)
+      await socket.close({ code: 4001 })
+      await p.getByText('Synaxis session expired', { exact: true }).waitFor()
       return
     }
     await shot(mode)
