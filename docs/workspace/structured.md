@@ -18,6 +18,8 @@ On the web and Android, **New session** selects **Structured chat** for Codex, C
 - [Claude Code](https://code.claude.com/docs/en/headless) uses streaming JSON for assistant messages, tools and available token and cost reports.
 - [Hermes](https://hermesagent.com/docs/reference/cli-commands) is probed with `chat --help` at client startup. Where available, Synaxis uses `--format stream-json` for live replies, tool events and final token counts, `--resume` for follow-ups, and `--usage-file` for estimated USD cost. The temporary report is removed after the run. Restart the client after upgrading Hermes.
 
+Hermes v1.1.2 also returns local gateway session IDs. Synaxis accepts these for follow-ups. The gateway rejected `--image` in a structured CLI test even though its help advertised that option, so the Hermes image picker stays disabled.
+
 ### Streaming Codex replies
 
 When the client detects Codex App Server with standard input support, individual chats use it by default. Prompts travel over a private pipe. Replies appear as they arrive, followed by any reported context use and token counts. Synaxis displays summaries supplied by Codex and discards raw reasoning. Delegations continue to use the noninteractive CLI.

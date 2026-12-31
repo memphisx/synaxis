@@ -80,6 +80,8 @@ FAKE
 cat >"$tmp/hermes" <<'FAKE'
 #!/bin/sh
 if [ "$1" = --version ]; then echo 'Hermes 1.2.3'; exit 0; fi
+if [ "$1 $2" = "usage --help" ]; then echo 'usage: hermes usage [--json]'; exit 0; fi
+if [ "$1 $2" = "usage --json" ]; then echo '{"windows":[{"label":"Weekly","used_percent":32}],"details":["private provider plan"]}'; exit 0; fi
 if [ "$2" = --help ]; then echo '--format stream-json --resume --usage-file'; exit 0; fi
 test -d 'Review project/.git' || exit 2
 test "$1 $2 $3 $4" = 'chat --oneshot --format stream-json' || exit 1

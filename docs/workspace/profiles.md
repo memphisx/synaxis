@@ -20,6 +20,10 @@ One sign-in runs per client. The worker cancels it after ten minutes or when its
 
 On macOS, [Claude Code manages its own credential storage](https://code.claude.com/docs/en/authentication). A Keychain write failure can still require attention on the Mac. Synaxis does not unlock Keychain or store the Mac login password.
 
+### Check Hermes usage
+
+When the installed CLI offers `hermes usage --json`, select **Check usage** on an existing Hermes profile. Supported providers return percentage windows and optional reset times. The client discards plan details and raw provider output. A missing report can mean that the selected provider has no usage endpoint. It does not establish whether you are signed in.
+
 ## Link existing accounts
 
 Use **Profiles → Link an existing profile**. Choose a client and harness, give the link an alias and enter the provider directory or choose **Use system default**. Run the generated command locally as the user running that client. The exact client name and server URL select which registration may use the link. For example, with a client called `desk` on the default loopback server, run these commands for a custom Claude directory and the default Codex directory.

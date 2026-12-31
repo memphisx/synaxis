@@ -62,7 +62,7 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [x] Route Codex command and patch approval requests to the operator.
 - [x] Attach images to new and resumed Codex App Server turns on web and Android.
 - [x] Native images on new and resumed Claude Code runs when the CLI advertises structured input.
-- [ ] Confirm Hermes attachment support against an installed release.
+- [x] Checked Hermes v1.1.2 in a disposable container. Structured image input is rejected by the gateway. Verified structured text and follow-up using a local fixture provider.
 - [x] Central review of MCP questions, multiple-choice answers, proposals, results and operator decisions.
 - [x] Opt-in Claude Code permission cards, single-use decisions, notification and limited decision history, verified with a fixture.
 - [ ] Validate live provider hooks, add Hermes permission integration where supported, provider questions and scoped policies. Preserve interactive fallback.
@@ -187,7 +187,8 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [x] Opt-in project spending warnings across the connected dashboard and in background tabs.
 - [x] Server-side project spending alerts at 80% and 100% through Pushover or HTTPS webhooks with the dashboard closed.
 - [x] Display reported Codex quota windows and reset times on profile checks.
-- [ ] Add quota reports for other providers where exposed.
+- [x] Read Hermes usage windows and reset times where the configured provider offers a JSON quota report.
+- [ ] Additional provider quota reports when exposed.
 
 ### Dashboard
 - [x] Workspace command palette, keyboard navigation and dedicated conversation pages.

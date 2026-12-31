@@ -256,14 +256,18 @@ watch(tool, () => {
             </p>
           </div>
           <div
-            v-if="known && node.CanCheckProfile && tool !== 'Hermes'"
+            v-if="
+              known &&
+              node.CanCheckProfile &&
+              (tool !== 'Hermes' || node.CanHermesUsage)
+            "
             class="check"
           >
             <q-btn
               flat
               color="primary"
               no-caps
-              label="Check sign-in"
+              :label="tool === 'Hermes' ? 'Check usage' : 'Check sign-in'"
               :loading="waiting || check?.State === 'checking'"
               :disable="
                 !connected || !node.Online || node.Check?.State === 'checking'
@@ -276,7 +280,11 @@ watch(tool, () => {
                   checking: 'Checking…',
                   confirmed: 'CLI confirmed sign-in',
                   unconfirmed: 'Sign-in unconfirmed',
-                  unavailable: 'Check unavailable',
+                  usage: 'Provider usage received',
+                  unavailable:
+                    tool === 'Hermes'
+                      ? 'Usage unavailable. Check the selected provider and sign-in.'
+                      : 'Check unavailable',
                 }[check.State]
               }}
               · {{ new Date(check.At).toLocaleString() }}</span
@@ -294,11 +302,13 @@ watch(tool, () => {
               <div class="row justify-between">
                 <b
                   >{{
-                    quota.Minutes % 1440 === 0
-                      ? quota.Minutes / 1440 + 'd'
-                      : quota.Minutes % 60 === 0
-                        ? quota.Minutes / 60 + 'h'
-                        : quota.Minutes + 'm'
+                    quota.Label
+                      ? quota.Label
+                      : quota.Minutes % 1440 === 0
+                        ? quota.Minutes / 1440 + 'd'
+                        : quota.Minutes % 60 === 0
+                          ? quota.Minutes / 60 + 'h'
+                          : quota.Minutes + 'm'
                   }}
                   · {{ quota.Used }}% used</b
                 >

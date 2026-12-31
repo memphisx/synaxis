@@ -224,6 +224,7 @@ type hostUsage struct {
 	Versions                      map[string]string `json:",omitempty"`
 }
 type quotaWindow struct {
+	Label         string `json:",omitempty"`
 	Minutes, Used int
 	Reset         time.Time `json:",omitzero"`
 }
@@ -373,6 +374,7 @@ type Node struct {
 	HermesStream     bool                     `json:",omitempty"`
 	Check            *profileCheck            `json:",omitempty"`
 	CanProfileLogin  bool                     `json:",omitempty"`
+	CanHermesUsage   bool                     `json:",omitempty"`
 	CanCheckProfile  bool                     `json:",omitempty"`
 	CanAdjust        bool                     `json:",omitempty"`
 	Host             *hostUsage               `json:",omitempty"`
@@ -1101,7 +1103,7 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 			}
 			c = Command{Node: c.Node, Action: c.Action, ID: c.ID, Operation: c.Operation, ConfirmProfile: c.ConfirmProfile, Profile: c.Profile, Tool: c.Tool, NewName: c.NewName, Defaults: c.Defaults}
 		case "check-profile":
-			if !p.CanCheckProfile || (c.Tool != "Codex" && c.Tool != "Claude Code") || !valid.MatchString(c.Profile) || p.Machine == nil || !slices.Contains(p.Machine.Profiles[c.Tool], c.Profile) || p.Check != nil && p.Check.State == "checking" {
+			if !p.CanCheckProfile || (c.Tool != "Codex" && c.Tool != "Claude Code" && !(c.Tool == "Hermes" && p.CanHermesUsage)) || !valid.MatchString(c.Profile) || p.Machine == nil || !slices.Contains(p.Machine.Profiles[c.Tool], c.Profile) || p.Check != nil && p.Check.State == "checking" {
 				http.Error(w, "Profile unavailable or status check in progress", 409)
 				return
 			}

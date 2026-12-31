@@ -103,7 +103,7 @@ func (a *agent) checkProfile(c Command) {
 	if a.loggingIn() {
 		return
 	}
-	if (c.Tool != "Codex" && c.Tool != "Claude Code") || !valid.MatchString(c.Profile) || !slices.Contains(a.tools, c.Tool) || a.check != nil && a.check.State == "checking" {
+	if (c.Tool != "Codex" && c.Tool != "Claude Code" && !(c.Tool == "Hermes" && a.hermes.usage)) || !valid.MatchString(c.Profile) || !slices.Contains(a.tools, c.Tool) || a.check != nil && a.check.State == "checking" {
 		return
 	}
 	a.check = &profileCheck{Tool: c.Tool, Profile: c.Profile, State: "checking", At: time.Now().UTC()}
@@ -111,7 +111,15 @@ func (a *agent) checkProfile(c Command) {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		state := "unavailable"
-		if linkName(a.root, c.Tool, c.Profile) {
+		var windows []quotaWindow
+		if c.Tool == "Hermes" {
+			if env, err := a.launchEnv(c.Tool, c.Profile); err == nil {
+				windows = hermesQuotas(ctx, env)
+				if len(windows) > 0 {
+					state = "usage"
+				}
+			}
+		} else if linkName(a.root, c.Tool, c.Profile) {
 			if env, err := a.launchEnv(c.Tool, c.Profile); err == nil {
 				args := []string{"login", "status"}
 				if c.Tool == "Claude Code" {
@@ -125,7 +133,7 @@ func (a *agent) checkProfile(c Command) {
 		} else {
 			state = probeProfile(ctx, a.root, c.Tool, c.Profile)
 		}
-		result := &profileCheck{Tool: c.Tool, Profile: c.Profile, State: state, At: time.Now().UTC()}
+		result := &profileCheck{Quotas: windows, Tool: c.Tool, Profile: c.Profile, State: state, At: time.Now().UTC()}
 		if state == "confirmed" && c.Tool == "Codex" {
 			if env, err := a.launchEnv(c.Tool, c.Profile); err == nil {
 				codexAccount(ctx, env, result)

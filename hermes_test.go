@@ -50,3 +50,45 @@ func TestHermesCost(t *testing.T) {
 		}
 	}
 }
+
+func TestHermesUsage(t *testing.T) {
+	q := parseHermesQuotas([]byte(`{"details":["private"],"windows":[{"label":"Session","used_percent":37,"resets_at":"2026-09-19T21:00:00+00:00"},{"label":"Weekly","used_percent":12.5,"resets_at":null},{"label":"private","used_percent":0},{"used_percent":120},{"used_percent":-1},{"label":"no value"}]}`))
+	if len(q) != 3 || q[0].Label != "Session" || q[0].Reset.IsZero() || q[1].Used != 13 || !q[1].Reset.IsZero() || q[2].Label != "Provider limit" {
+		t.Fatal(q)
+	}
+	if parseHermesQuotas([]byte("unavailable")) != nil {
+		t.Fatal("invalid output")
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "hermes"), []byte(`#!/bin/sh
+test "$1 $2" = "usage --json" && test "$HERMES_HOME" = "$HOME" || exit 1
+echo '{"windows":[{"label":"Weekly","used_percent":26}]}'
+`), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+	if got := hermesQuotas(t.Context(), profileEnv(dir)); len(got) != 1 || got[0].Used != 26 {
+		t.Fatal(got)
+	}
+}
+
+func TestHermesGatewayContinuation(t *testing.T) {
+	id := "local-" + strings.Repeat("9f", 32)
+	var r usageReader
+	r.read("Hermes", []byte(`{"type":"result","exit_code":0,"session_id":"`+id+`","text":"ok"}`), true)
+	if r.thread != id || !r.hermesSuccess {
+		t.Fatal("gateway session was discarded")
+	}
+	args, err := clientArgs(Command{Tool: "Hermes", OneShot: &runOptions{}, Input: "continue"}, id, true, "")
+	if err != nil || !strings.Contains(strings.Join(args, " "), "--resume "+id+" ") {
+		t.Fatal(args, err)
+	}
+	for _, bad := range []string{id + "a", id[:len(id)-1], "local-" + strings.Repeat("g", 64), "local-latest"} {
+		if validThread("Hermes", bad) {
+			t.Error("invalid gateway id accepted")
+		}
+	}
+	if validThread("Codex", id) || validThread("Claude Code", id) {
+		t.Fatal("gateway ID accepted by another harness")
+	}
+}
