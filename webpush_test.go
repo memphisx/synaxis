@@ -51,7 +51,7 @@ func TestPushRegistration(t *testing.T) {
 	sub := fixtureSubscription(t, "device")
 	call := func(action string, s wp.Subscription, expected int) int {
 		t.Helper()
-		body, _ := json.Marshal(map[string]any{"Action": action, "Subscription": s})
+		body, _ := json.Marshal(map[string]any{"Action": action, "Subscription": s, "Device": deviceRef(s)})
 		resp := accountRequest(h, "/auth/push", login.Token, string(body))
 		if resp.Code != expected || strings.Contains(resp.Body.String(), s.Endpoint) || strings.Contains(resp.Body.String(), "Private") {
 			t.Fatalf("unexpected response %d", resp.Code)
@@ -90,6 +90,10 @@ func TestPushRegistration(t *testing.T) {
 			t.Fatal(status, ok, retry)
 		}
 	}
+	state, err := a.push.state(t.Context(), nil)
+	if err != nil || len(state.Receipts) != 3 || state.Receipts[0].Outcome != "Expired" || state.Receipts[1].Outcome != "Accepted" || state.Receipts[2].Outcome != "Temporarily unavailable" {
+		t.Fatal("delivery history", err, state.Receipts)
+	}
 	if call("status", sub, 200) != 0 {
 		t.Fatal("expired registration retained")
 	}
@@ -98,7 +102,19 @@ func TestPushRegistration(t *testing.T) {
 		t.Fatal("disable")
 	}
 	call("enable", sub, 200)
+	other := fixtureSubscription(t, "other")
+	if call("enable", other, 200) != 2 || call("remove", other, 200) != 1 {
+		t.Fatal("individual removal")
+	}
+	state, err = a.push.state(t.Context(), nil)
+	if err != nil || len(state.Devices) != 1 || state.Devices[0] != sub {
+		t.Fatal("wrong browser retained")
+	}
 	if call("clear", sub, 200) != 0 {
 		t.Fatal("clear")
+	}
+	state, err = a.push.state(t.Context(), nil)
+	if err != nil || len(state.Receipts) != 0 {
+		t.Fatal("history retained")
 	}
 }

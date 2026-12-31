@@ -180,7 +180,8 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [x] HTTPS exit webhooks with bounded retries and persisted delivery outcomes.
 - [x] Configure delivery priorities by event and separate webhook destinations for project budgets and host pressure.
 - [x] Owner Web Push subscriptions, grouped notices and internal links for watched exits, host pressure and budget warnings.
-- [ ] Additional messaging integrations and per-device delivery history.
+- [x] Per-browser delivery history and individual Web Push removal.
+- [ ] Additional messaging integrations.
 - [x] Scheduled reporting agents with fresh workflow snapshots, decision summaries, change indicators, blockers and daily digests.
 - [x] Retained usage reports by harness, model, client, profile, workspace, workflow and calendar period with JSON export.
 - [x] Project and Factory spending cards with estimated amounts, pricing coverage and budget warnings at 80% and 100%.

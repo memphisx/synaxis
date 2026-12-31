@@ -16,6 +16,7 @@ import (
 // Only record server-defined event names. Never serialize a request,
 // provider output, browser subscription, client key or operator token.
 var accessEvents = map[string]string{
+	"push-remove":  "Web Push browser removed",
 	"setup":        "Owner account created",
 	"owner":        "Owner signed in",
 	"viewer":       "Viewer signed in",

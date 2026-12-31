@@ -12,7 +12,8 @@ const supported =
   'PushManager' in window &&
   'serviceWorker' in navigator
 let manager, subscription
-async function request(Action, Subscription) {
+const removing = ref('')
+async function request(Action, Subscription, Device) {
   const res = await apiFetch('/auth/push', {
     method: 'POST',
     headers: {
@@ -20,7 +21,7 @@ async function request(Action, Subscription) {
       'X-Synaxis-Account': '1',
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ Action, Subscription }),
+    body: JSON.stringify({ Action, Subscription, Device }),
   })
   if (res.status === 204) return null
   if (res.status === 409)
@@ -33,7 +34,8 @@ async function request(Action, Subscription) {
     )
   return res.json()
 }
-async function update(action) {
+async function update(action, device) {
+  removing.value = ''
   busy.value = true
   error.value = ''
   confirmClear.value = false
@@ -67,10 +69,10 @@ async function update(action) {
         applicationServerKey: key,
       })
     }
-    const next = await request(action, subscription)
+    const next = await request(action, subscription, device)
     if (!next) throw Error('Web Push is no longer configured.')
     state.value = next
-    if (action !== 'enable' && subscription) {
+    if (['clear', 'disable'].includes(action) && subscription) {
       await subscription.unsubscribe()
       subscription = null
     }
@@ -116,6 +118,65 @@ onMounted(() => update('status'))
         <p v-else>
           Open the dashboard over HTTPS in a browser with Web Push support.
         </p>
+        <details v-if="state.devices?.length || state.receipts?.length">
+          <summary>Browsers and delivery history</summary>
+          <div v-for="id in state.devices" :key="id" class="device">
+            <span
+              >{{ state.here === id ? 'This browser' : 'Browser' }} ·
+              {{ id.slice(-8) }}</span
+            >
+            <template v-if="state.here !== id">
+              <q-btn
+                v-if="removing !== id"
+                flat
+                dense
+                no-caps
+                :disable="busy"
+                label="Remove"
+                @click="removing = id"
+              />
+              <template v-else>
+                <q-btn
+                  flat
+                  dense
+                  no-caps
+                  color="negative"
+                  label="Confirm removal"
+                  @click="update('remove', id)"
+                />
+                <q-btn
+                  flat
+                  dense
+                  no-caps
+                  label="Cancel"
+                  @click="removing = ''"
+                />
+              </template>
+            </template>
+          </div>
+          <q-btn
+            flat
+            dense
+            no-caps
+            color="primary"
+            :loading="busy"
+            label="Refresh deliveries"
+            @click="update('status')"
+          />
+          <p v-if="!state.receipts?.length">No delivery attempts yet.</p>
+          <template v-else>
+            <p>Accepted means the push service received the notice.</p>
+            <ol aria-label="Push delivery history" tabindex="0">
+              <li v-for="(r, i) in state.receipts" :key="i">
+                {{ r.Event }} · {{ r.Outcome }}
+                <small
+                  >{{ r.Device.slice(-8) }} ·
+                  {{ new Date(r.At).toLocaleString() }}</small
+                >
+              </li>
+            </ol>
+          </template>
+        </details>
         <template v-if="state.count">
           <q-btn
             flat
@@ -161,3 +222,31 @@ onMounted(() => update('status'))
     </div>
   </section>
 </template>
+
+<style scoped>
+summary {
+  cursor: pointer;
+  color: var(--link);
+  padding: 6px 0;
+}
+.device {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+ol {
+  list-style: none;
+  max-height: 17rem;
+  overflow: auto;
+  padding: 0;
+}
+li {
+  border-top: 1px solid var(--line);
+  padding: 5px 0;
+}
+small {
+  display: block;
+  color: var(--muted);
+}
+</style>

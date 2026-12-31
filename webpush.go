@@ -3,14 +3,18 @@ package main
 import (
 	"context"
 	"crypto/ecdh"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"log"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -18,7 +22,22 @@ import (
 	wp "github.com/SherClockHolmes/webpush-go"
 )
 
+type pushReceipt struct {
+	At                     time.Time
+	Device, Event, Outcome string
+}
+
+func deviceRef(d wp.Subscription) string {
+	hash := sha256.Sum256([]byte(d.Endpoint))
+	return hex.EncodeToString(hash[:8])
+}
+func (r pushReceipt) valid() bool {
+	_, err := hex.DecodeString(r.Device)
+	return err == nil && len(r.Device) == 16 && !r.At.IsZero() && slices.Contains([]string{"Watched exit", "Project budget", "Resource warning"}, r.Event) && slices.Contains([]string{"Accepted", "Expired", "Failed", "Temporarily unavailable"}, r.Outcome)
+}
+
 type pushState struct {
+	Receipts        []pushReceipt `json:",omitempty"`
 	Private, Public string
 	Devices         []wp.Subscription
 }
@@ -57,7 +76,7 @@ func validSubscription(s wp.Subscription) bool {
 }
 func (s pushState) valid() bool {
 	k, err := base64.RawURLEncoding.DecodeString(s.Private)
-	if err != nil || len(s.Devices) > 12 {
+	if err != nil || len(s.Devices) > 12 || len(s.Receipts) > 48 || slices.ContainsFunc(s.Receipts, func(r pushReceipt) bool { return !r.valid() }) {
 		return false
 	}
 	private, err := ecdh.P256().NewPrivateKey(k)
@@ -155,8 +174,8 @@ func (a *accounts) pushRegistration(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Action       string
-		Subscription wp.Subscription
+		Action, Device string
+		Subscription   wp.Subscription
 	}
 	if r.Method != "POST" || json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192)).Decode(&req) != nil {
 		w.WriteHeader(400)
@@ -165,8 +184,17 @@ func (a *accounts) pushRegistration(w http.ResponseWriter, r *http.Request) {
 	var update func(*pushState) error
 	switch req.Action {
 	case "status":
+	case "remove":
+		if len(req.Device) != 16 {
+			w.WriteHeader(400)
+			return
+		}
+		update = func(s *pushState) error {
+			s.Devices = slices.DeleteFunc(s.Devices, func(d wp.Subscription) bool { return deviceRef(d) == req.Device })
+			return nil
+		}
 	case "clear":
-		update = func(s *pushState) error { s.Devices = nil; return nil }
+		update = func(s *pushState) error { s.Devices = nil; s.Receipts = nil; return nil }
 	case "enable", "disable":
 		if !validSubscription(req.Subscription) {
 			w.WriteHeader(400)
@@ -205,13 +233,17 @@ func (a *accounts) pushRegistration(w http.ResponseWriter, r *http.Request) {
 		a.recordAccess("push-" + req.Action)
 	}
 	enabled := false
+	devices := []string{}
+	here := ""
 	for _, d := range s.Devices {
+		devices = append(devices, deviceRef(d))
 		if d == req.Subscription {
 			enabled = true
+			here = deviceRef(d)
 		}
 	}
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]any{"key": s.Public, "enabled": enabled, "count": len(s.Devices)})
+	json.NewEncoder(w).Encode(map[string]any{"key": s.Public, "enabled": enabled, "count": len(s.Devices), "devices": devices, "here": here, "receipts": s.Receipts})
 }
 func (p *browserPush) send(ctx context.Context, kind, priority string) (bool, bool) {
 	dest := map[string]string{"session.exit": "history", "project.budget": "projects", "host.pressure": "clients"}[kind]
@@ -245,29 +277,47 @@ func (p *browserPush) send(ctx context.Context, kind, priority string) (bool, bo
 		}()
 	}
 	accepted, retry := false, false
-	expired := map[wp.Subscription]bool{}
+	outcomes := map[wp.Subscription]string{}
 	for range s.Devices {
 		r := <-results
 		switch {
 		case r.status >= 200 && r.status < 300:
 			accepted = true
+			outcomes[r.sub] = "Accepted"
 		case r.status == 404 || r.status == 410:
-			expired[r.sub] = true
+			outcomes[r.sub] = "Expired"
 		case r.status == 0 || r.status == 429 || r.status >= 500:
 			retry = true
+			outcomes[r.sub] = "Temporarily unavailable"
+		default:
+			outcomes[r.sub] = "Failed"
 		}
 	}
-	if len(expired) > 0 {
-		_, _ = p.state(ctx, func(current *pushState) error {
+	if len(outcomes) > 0 {
+		persist, done := context.WithTimeout(context.Background(), 2*time.Second)
+		defer done()
+		_, err = p.state(persist, func(current *pushState) error {
 			keep := current.Devices[:0]
+			var added []pushReceipt
+			event := map[string]string{"session.exit": "Watched exit", "project.budget": "Project budget", "host.pressure": "Resource warning"}[kind]
+			now := time.Now().UTC()
 			for _, d := range current.Devices {
-				if !expired[d] {
-					keep = append(keep, d)
+				if outcome := outcomes[d]; outcome != "" {
+					added = append(added, pushReceipt{At: now, Device: deviceRef(d), Event: event, Outcome: outcome})
+					if outcome == "Expired" {
+						continue
+					}
 				}
+				keep = append(keep, d)
 			}
 			current.Devices = keep
+			all := append(added, current.Receipts...)
+			current.Receipts = all[:min(48, len(all))]
 			return nil
 		})
+		if err != nil {
+			log.Print("Unable to save Web Push delivery history")
+		}
 	}
 	return accepted, !accepted && retry
 }

@@ -23,6 +23,8 @@ Use this when you want watched session exits, project budget warnings and host p
 3. Enable an exit watch on a test session and close the dashboard. End the session and check the notification. Select it to open History. Delivery depends on browser and operating system settings.
 4. Use **Disable on this browser** before giving up a shared device. For a lost device choose **Remove all browsers** and enroll your remaining devices again. Signing out leaves registrations active.
 
+Open **Browsers and delivery history** to remove a single registration or check the last 48 delivery attempts across browsers. Match the browser identifier on the device before removing it. Accepted means the push service took the message. It cannot confirm whether the device displayed it. Clearing all browsers also clears this history.
+
 The server accepts up to 12 browser subscriptions using Google, Mozilla and Apple browser delivery endpoints. Web Push sends only the destination page. The service worker supplies fixed text and groups notices by destination. Push messages expire after 30 minutes. Quiet hours apply to connected dashboard alerts only. An accepted delivery means at least one browser service accepted the request. The server retries transient failures only when none accepted, and removes expired registrations.
 
 The signing key and registrations live in the private state directory or shared database. Protect backups accordingly. Restoring an older backup may restore registrations you previously removed. Clear registrations after a restore when needed.
