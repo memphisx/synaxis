@@ -1,4 +1,8 @@
 <script setup>
+import { copyText } from './copy.js'
+import WorkspaceIcon from './WorkspaceIcon.vue'
+import ProviderAvatar from './ProviderAvatar.vue'
+import ProjectDescription from './ProjectDescription.vue'
 import EmptyState from './EmptyState.vue'
 import { ref, computed } from 'vue'
 import ProjectNotes from './ProjectNotes.vue'
@@ -6,6 +10,8 @@ import ProjectSpend from './ProjectSpend.vue'
 import { Notify } from 'quasar'
 const props = defineProps({
   projects: Array,
+  api: Function,
+  owner: Boolean,
   spend: Map,
   historyError: String,
   workflows: Array,
@@ -20,21 +26,54 @@ const draft = ref(null),
   archived = ref(false),
   query = ref('')
 const clients = computed(() => Object.keys(props.nodes))
+const scanClient = ref('')
+const scanCommand = computed(() => {
+  const client = clients.value.includes(scanClient.value)
+    ? scanClient.value
+    : clients.value[0]
+  return (
+    'synaxis scan -client ' +
+    client +
+    ' -server ' +
+    location.origin +
+    ' -recursive ~/Git'
+  )
+})
 const visible = computed(() =>
   props.projects.filter(
     (p) =>
       p.Archived === archived.value &&
-      [p.Name, p.Goal, p.Repository]
+      [
+        p.Name,
+        p.Description,
+        p.Goal,
+        p.Repository,
+        p.Folder?.Path,
+        p.Folder?.Client,
+        p.Folder?.Metadata?.Branch,
+        p.Folder?.Metadata?.Summary,
+        ...(p.Team || []).map((r) => r.Tool),
+      ]
         .join(' ')
         .toLowerCase()
         .includes(query.value.toLowerCase()),
   ),
 )
+const selected = ref(''),
+  detail = ref(false)
+const current = computed(
+  () => visible.value.find((p) => p.ID === selected.value) || visible.value[0],
+)
+function select(id) {
+  selected.value = id
+  detail.value = true
+}
 function reveal(id) {
   const p = props.projects.find((p) => p.ID === id)
   if (!p) return
   archived.value = p.Archived
   query.value = p.Name
+  select(id)
 }
 defineExpose({ reveal })
 function begin(p) {
@@ -66,7 +105,8 @@ const valid = computed(() => {
     p &&
     p.Name.trim() &&
     size(p.Name) <= 100 &&
-    p.Goal.trim() &&
+    size(p.Description || '') <= 1024 &&
+    (p.Goal.trim() || (p.Folder && !p.Goal)) &&
     size(p.Goal) <= 4096 &&
     size(p.Instructions) <= 4096 &&
     size(p.Repository) <= 512 &&
@@ -91,13 +131,15 @@ async function submit() {
   if (!valid.value || busy.value) return
   busy.value = true
   try {
-    await props.save({
+    const saved = await props.save({
       ...draft.value,
       Notes: undefined,
       PriorBriefs: undefined,
       BudgetUSD: Number(draft.value.BudgetUSD),
     })
     archived.value = !!draft.value.Archived
+    query.value = ''
+    select(saved.ID)
     draft.value = null
   } catch {
     Notify.create(
@@ -122,6 +164,40 @@ async function submit() {
       />
     </div>
     <section v-if="draft">
+      <h2>{{ draft.ID ? 'Edit project' : 'New project' }}</h2>
+      <p v-if="draft.Folder" class="folder">
+        {{ draft.Folder.Client }} · {{ draft.Folder.Path }}
+      </p>
+      <details class="import-help" v-if="!draft.ID && clients.length">
+        <summary>Import existing projects from a machine</summary>
+        <p>
+          Run this command on the chosen machine. Replace ~/Git with your
+          projects folder and use the server address you paired with.
+        </p>
+        <div class="role-options" v-if="clients.length > 1">
+          <button
+            v-for="n in clients"
+            :key="n"
+            :aria-pressed="(scanClient || clients[0]) === n"
+            @click="scanClient = n"
+          >
+            {{ n }}
+          </button>
+        </div>
+        <code>{{ scanCommand }}</code>
+        <q-btn
+          flat
+          dense
+          no-caps
+          label="Copy scan command"
+          @click="copyText(scanCommand)"
+        />
+        <p>
+          Synaxis checks for .claude, .codex and .hermes directories. Add
+          -dry-run before the path to preview the folder names, README excerpts
+          and Git details locally.
+        </p>
+      </details>
       <div class="fields">
         <q-input
           dense
@@ -147,122 +223,150 @@ async function submit() {
         />
       </div>
       <q-input
+        dense
         outlined
         autogrow
-        label="Project goal"
-        maxlength="4096"
-        v-model="draft.Goal"
+        label="Short description"
+        v-model="draft.Description"
+        :placeholder="draft.Folder?.Metadata?.Summary"
+        :error="size(draft.Description || '') > 1024"
+        error-message="Limit the description to 1024 bytes."
+        hide-bottom-space
       />
-      <q-input
-        outlined
-        autogrow
-        label="Shared instructions"
-        maxlength="4096"
-        v-model="draft.Instructions"
-      />
-      <details v-if="draft.PriorBriefs?.length">
-        <summary>Previous project instructions</summary>
-        <p>
-          Restoring a revision replaces the goal, repository and instructions in
-          this draft. Review before saving.
-        </p>
-        <section v-for="brief in draft.PriorBriefs" :key="brief.Revision">
-          <b
-            >Project revision {{ brief.Revision }} ·
-            {{ new Date(brief.At).toLocaleString() }}</b
-          >
-          <p>{{ brief.Repository }}</p>
-          <p>{{ brief.Goal }}</p>
-          <p style="white-space: pre-wrap">{{ brief.Instructions }}</p>
-          <q-btn
-            no-caps
-            flat
-            label="Restore into draft"
-            @click="
-              Object.assign(draft, {
-                Goal: brief.Goal,
-                Instructions: brief.Instructions,
-                Repository: brief.Repository,
-              })
-            "
+      <details class="setup" :open="!draft.Folder">
+        <summary>
+          Project instructions and team · {{ draft.Team.length }} roles
+        </summary>
+        <div class="setup-fields">
+          <q-input
+            outlined
+            autogrow
+            :label="draft.Folder ? 'Project goal (optional)' : 'Project goal'"
+            maxlength="4096"
+            v-model="draft.Goal"
           />
-        </section>
+          <q-input
+            outlined
+            autogrow
+            label="Shared instructions"
+            maxlength="4096"
+            v-model="draft.Instructions"
+          />
+          <details v-if="draft.PriorBriefs?.length">
+            <summary>Previous project instructions</summary>
+            <p>
+              Restoring a revision replaces the goal, repository and
+              instructions in this draft. Review before saving.
+            </p>
+            <section v-for="brief in draft.PriorBriefs" :key="brief.Revision">
+              <b
+                >Project revision {{ brief.Revision }} ·
+                {{ new Date(brief.At).toLocaleString() }}</b
+              >
+              <p>{{ brief.Repository }}</p>
+              <p>{{ brief.Goal }}</p>
+              <p style="white-space: pre-wrap">{{ brief.Instructions }}</p>
+              <q-btn
+                no-caps
+                flat
+                label="Restore into draft"
+                @click="
+                  Object.assign(draft, {
+                    Goal: brief.Goal,
+                    Instructions: brief.Instructions,
+                    Repository: brief.Repository,
+                  })
+                "
+              />
+            </section>
+          </details>
+          <q-toggle
+            label="Block new workflow work at target"
+            v-model="draft.EnforceBudget"
+          />
+          <p v-if="draft.EnforceBudget">
+            Enter a positive USD target. At the target, approvals, task claims
+            and launches pause. Running work continues. Missing prices and
+            expired history can leave gaps.
+          </p>
+          <p>
+            Visible to operators. Keep secrets out of project text. Archiving
+            leaves existing workflows active.
+          </p>
+          <h2>Team</h2>
+          <div v-for="(role, i) in draft.Team" :key="i" class="fields member">
+            <q-input
+              dense
+              outlined
+              v-model="role.Role"
+              maxlength="80"
+              label="Role"
+            />
+            <div class="role-options">
+              <small>Machine</small
+              ><button
+                v-for="n in clients"
+                :key="n"
+                :aria-pressed="role.Client === n"
+                @click="role.Client = n"
+              >
+                {{ n }}</button
+              ><span v-if="role.Client && !clients.includes(role.Client)"
+                >{{ role.Client }} · Offline</span
+              >
+            </div>
+            <div class="role-options">
+              <small>Harness</small
+              ><button
+                v-for="t in ['Codex', 'Claude Code', 'Hermes']"
+                :key="t"
+                :aria-pressed="role.Tool === t"
+                @click="role.Tool = t"
+              >
+                {{ t }}
+              </button>
+            </div>
+            <q-input
+              dense
+              outlined
+              v-model="role.Profile"
+              maxlength="48"
+              label="Profile"
+            />
+            <q-input
+              dense
+              outlined
+              v-model="role.Model"
+              maxlength="128"
+              label="Model override"
+            />
+            <q-input
+              dense
+              outlined
+              v-model="role.WorkDir"
+              label="Working directory"
+            />
+            <q-btn
+              flat
+              no-caps
+              label="Remove role"
+              @click="draft.Team.splice(i, 1)"
+            />
+          </div>
+          <q-btn
+            flat
+            color="primary"
+            no-caps
+            label="Add role"
+            :disable="draft.Team.length >= 24 || !clients.length"
+            @click="add"
+          />
+        </div>
       </details>
-      <q-toggle
-        label="Block new workflow work at target"
-        v-model="draft.EnforceBudget"
-      />
-      <p v-if="draft.EnforceBudget">
-        Enter a positive USD target. At the target, approvals, task claims and
-        launches pause. Running work continues. Missing prices and expired
-        history can leave gaps.
-      </p>
-      <p>
-        Visible to operators. Keep secrets out of project text. Archiving leaves
-        existing workflows active.
-      </p>
-      <h2>Team</h2>
-      <div v-for="(role, i) in draft.Team" :key="i" class="fields member">
-        <q-input
-          dense
-          outlined
-          v-model="role.Role"
-          maxlength="80"
-          label="Role"
-        />
-        <q-select
-          dense
-          outlined
-          v-model="role.Client"
-          :options="clients"
-          label="Machine"
-        />
-        <q-select
-          dense
-          outlined
-          v-model="role.Tool"
-          :options="['Codex', 'Claude Code', 'Hermes']"
-          label="Harness"
-        />
-        <q-input
-          dense
-          outlined
-          v-model="role.Profile"
-          maxlength="48"
-          label="Profile"
-        />
-        <q-input
-          dense
-          outlined
-          v-model="role.Model"
-          maxlength="128"
-          label="Model override"
-        />
-        <q-input
-          dense
-          outlined
-          v-model="role.WorkDir"
-          label="Working directory"
-        />
-        <q-btn
-          flat
-          no-caps
-          label="Remove role"
-          @click="draft.Team.splice(i, 1)"
-        />
-      </div>
-      <q-btn
-        flat
-        color="primary"
-        no-caps
-        label="Add role"
-        :disable="draft.Team.length >= 24 || !clients.length"
-        @click="add"
-      />
       <q-toggle v-if="draft.ID" label="Archived" v-model="draft.Archived" />
       <p v-if="!valid">
-        Provide a name and goal. Give each role a distinct name, machine,
-        profile and valid optional settings.
+        Check the project name{{ draft.Folder ? '' : ' and goal' }}. Each role
+        needs a unique name, machine and valid profile.
       </p>
       <div class="row q-gutter-sm">
         <q-btn
@@ -290,102 +394,173 @@ async function submit() {
       :disabled="!connected"
       @create="begin()"
     />
-    <template v-else>
-      <div class="row items-center q-gutter-md">
-        <q-input
-          class="col"
-          dense
-          outlined
-          label="Find projects"
-          v-model="query"
-        />
-        <q-toggle label="Archived" v-model="archived" />
+    <div v-else class="browser" :class="{ showing: detail && current }">
+      <div class="library surface">
+        <div class="search-projects">
+          <q-input
+            class="col"
+            dense
+            outlined
+            label="Find projects"
+            v-model="query"
+          />
+          <q-toggle label="Archived" v-model="archived" />
+        </div>
+        <p v-if="!visible.length">No projects match these filters.</p>
+        <button
+          class="project-row"
+          v-for="p in visible"
+          :key="p.ID"
+          :aria-pressed="p === current"
+          @click="select(p.ID)"
+        >
+          <WorkspaceIcon art="files" :size="34" color="#178b91" />
+          <span
+            ><strong>{{ p.Name }}</strong
+            ><span
+              >{{ p.Folder?.Client || p.Repository || p.Goal
+              }}<template v-if="p.Folder?.Metadata?.Branch">
+                · {{ p.Folder.Metadata.Branch }}</template
+              ></span
+            ></span
+          >
+          <span class="marks"
+            ><ProviderAvatar
+              v-for="t in [...new Set((p.Team || []).map((r) => r.Tool))]"
+              :key="t"
+              :tool="t"
+              :size="22"
+          /></span>
+        </button>
       </div>
-      <p v-if="!visible.length">No projects match these filters.</p>
-      <section v-for="p in visible" :key="p.ID">
-        <div class="row items-center justify-between">
-          <h2>{{ p.Name }}</h2>
-          <q-btn dense flat no-caps label="Edit project" @click="begin(p)" />
-        </div>
-        <small
-          >{{ p.Repository }}
-          {{ p.BudgetUSD ? ' · $' + p.BudgetUSD + ' target' : '' }}</small
-        >
-        <p>{{ p.Goal }}</p>
-        <ProjectSpend :total="spend.get(p.ID)" :error="historyError" />
-        <ProjectNotes
-          :project="p"
-          :flows="workflows.filter((w) => w.ProjectID === p.ID)"
-          :save="saveNote"
-          :connected="connected"
+      <div v-if="current" class="detail">
+        <q-btn
+          flat
+          dense
+          no-caps
+          class="back"
+          label="Back to projects"
+          @click="detail = false"
         />
-        <details v-if="p.Instructions">
-          <summary>Shared instructions</summary>
-          <p>{{ p.Instructions }}</p>
-        </details>
-        <div
-          v-for="role in p.Team"
-          class="member row items-center justify-between"
-          :key="role.Role"
-        >
-          <div>
-            <b>{{ role.Role }}</b
-            ><br />{{ role.Client }} · {{ role.Tool }} / {{ role.Profile
-            }}<br />{{ role.WorkDir }}
+        <section v-for="p in [current]" :key="p.ID">
+          <div class="row items-center justify-between">
+            <h2>{{ p.Name }}</h2>
+            <q-btn dense flat no-caps label="Edit project" @click="begin(p)" />
           </div>
-          <q-btn
-            flat
-            no-caps
-            color="primary"
-            label="Prepare session"
-            :disable="
-              p.Archived ||
-              !connected ||
-              !nodes[role.Client]?.Online ||
-              !nodes[role.Client]?.Tools?.includes(role.Tool)
-            "
-            @click="$emit('launch', role, p)"
+          <div class="folder" v-if="p.Folder">
+            {{ p.Folder.Client }} · {{ p.Folder.Path }}
+          </div>
+          <div v-if="p.Repository">{{ p.Repository }}</div>
+          <p v-if="p.Description || p.Folder?.Metadata?.Summary">
+            {{ p.Description || p.Folder.Metadata.Summary }}
+          </p>
+          <div
+            v-if="p.Folder?.Metadata?.Commit || p.Folder?.Metadata?.Branch"
+            class="git"
+          >
+            <strong>{{ p.Folder.Metadata.Branch || 'Detached HEAD' }}</strong>
+            <code>{{ p.Folder.Metadata.Commit }}</code>
+            {{ p.Folder.Metadata.Subject }}
+          </div>
+          <ProjectDescription
+            v-if="owner && !p.Archived"
+            :project="p"
+            :nodes="nodes"
+            :api="api"
+            :save="save"
+            :connected="connected"
           />
-        </div>
-        <div class="row q-gutter-sm">
-          <q-btn
-            v-if="!p.Archived"
-            outline
-            no-caps
-            label="Plan workflow"
-            color="primary"
-            @click="$emit('plan', p)"
+          <p v-if="p.Goal"><b>Goal</b> · {{ p.Goal }}</p>
+          <ProjectSpend :total="spend.get(p.ID)" :error="historyError" />
+          <ProjectNotes
+            :project="p"
+            :flows="workflows.filter((w) => w.ProjectID === p.ID)"
+            :save="saveNote"
+            :connected="connected"
           />
-          <q-btn
-            v-for="flow in workflows.filter((w) => w.ProjectID === p.ID)"
-            :key="flow.ID"
-            flat
-            no-caps
-            :label="
-              flow.Name +
-              ' · ' +
-              flow.tasks.filter((t) => t.Status === 'completed').length +
-              '/' +
-              flow.tasks.length
-            "
-            @click="$emit('inspect', flow.ID)"
-          />
-        </div>
-      </section>
-    </template>
+          <details v-if="p.Instructions">
+            <summary>Shared instructions</summary>
+            <p>{{ p.Instructions }}</p>
+          </details>
+          <div
+            v-for="role in p.Team"
+            class="member row items-center justify-between"
+            :key="role.Role"
+          >
+            <div class="role-info">
+              <ProviderAvatar :tool="role.Tool" :size="30" />
+              <div>
+                <b>{{ role.Role }}</b
+                ><span
+                  >{{ role.Client }} ·
+                  {{ role.Tool === role.Role ? '' : role.Tool + ' / '
+                  }}{{ role.Profile }}</span
+                >
+                <span v-if="role.WorkDir && role.WorkDir !== p.Folder?.Path">{{
+                  role.WorkDir
+                }}</span>
+              </div>
+            </div>
+            <q-btn
+              flat
+              no-caps
+              color="primary"
+              label="Prepare session"
+              :disable="
+                p.Archived ||
+                !connected ||
+                !nodes[role.Client]?.Online ||
+                !nodes[role.Client]?.Tools?.includes(role.Tool)
+              "
+              @click="$emit('launch', role, p)"
+            />
+          </div>
+          <div class="row q-gutter-sm">
+            <q-btn
+              v-if="!p.Archived"
+              outline
+              no-caps
+              label="Plan workflow"
+              color="primary"
+              @click="$emit('plan', p)"
+            />
+            <q-btn
+              v-for="flow in workflows.filter((w) => w.ProjectID === p.ID)"
+              :key="flow.ID"
+              flat
+              no-caps
+              :label="
+                flow.Name +
+                ' · ' +
+                flow.tasks.filter((t) => t.Status === 'completed').length +
+                '/' +
+                flow.tasks.length
+              "
+              @click="$emit('inspect', flow.ID)"
+            />
+          </div>
+        </section>
+      </div>
+    </div>
   </div>
 </template>
 <style scoped>
-.projects {
-  max-width: 1050px;
+.folder {
   overflow-wrap: anywhere;
-  margin: auto;
+  color: var(--muted);
+}
+.projects {
+  container-type: inline-size;
+  min-width: 0;
+  width: 100%;
+  overflow-wrap: anywhere;
+  margin: 0;
 }
 section {
   display: grid;
-  gap: 16px;
-  margin: 18px 0;
-  padding: 20px;
+  gap: 12px;
+  margin: 10px 0;
+  padding: 14px;
   border: 1px solid var(--hd-c-divider);
   background: var(--hd-c-surface);
   border-radius: 16px;
@@ -409,5 +584,189 @@ p {
 summary {
   cursor: pointer;
   color: var(--hd-c-link);
+}
+.browser {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 14px;
+  align-items: start;
+  margin-top: 12px;
+}
+.library {
+  padding: 0;
+  overflow: auto;
+  max-height: calc(100dvh - 150px);
+}
+.search-projects,
+.project-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+}
+.library p {
+  padding: 10px;
+}
+.project-row,
+.role-options button {
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  border: none;
+}
+.project-row {
+  width: 100%;
+  border-top: 1px solid var(--line);
+  text-align: left;
+}
+.project-row:hover,
+.role-options button:hover {
+  background: var(--tint);
+}
+.project-row[aria-pressed='true'],
+.role-options button[aria-pressed='true'] {
+  box-shadow: inset 3px 0 var(--hd-c-link);
+  background: color-mix(in srgb, var(--hd-c-link) 10%, transparent);
+}
+.project-row > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+}
+.project-row > span:nth-child(2) > * {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  display: block;
+}
+.project-row > span:nth-child(2) > span,
+.folder {
+  color: var(--muted);
+  font-size: 13px;
+}
+.marks,
+.role-options {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.role-options button {
+  padding: 6px 9px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.detail section,
+.detail p,
+.projects h1,
+.projects h2 {
+  margin: 0;
+}
+.detail section {
+  grid-template-columns: minmax(0, 1fr);
+}
+.detail h2 {
+  font-size: 20px;
+}
+.detail .member {
+  padding: 9px 0 0;
+  gap: 6px;
+}
+.detail .member .q-btn {
+  padding-inline: 5px;
+}
+.role-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+.role-info > div {
+  min-width: 0;
+}
+.role-info > div > span {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+}
+.import-help,
+.setup {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+.setup-fields {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: minmax(0, 1fr);
+  margin-top: 10px;
+}
+.setup-fields p,
+.import-help p {
+  margin: 5px 0;
+}
+.import-help code {
+  display: block;
+  color: var(--hd-c-link);
+  background: var(--tint);
+  padding: 10px;
+  border-radius: 8px;
+  margin-top: 8px;
+}
+.fields.member {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: center;
+}
+.fields.member .role-options {
+  grid-column: 1/-1;
+}
+.fields.member .role-options small {
+  width: 85px;
+}
+.fields.member .q-field:nth-child(6) {
+  grid-column: span 2;
+}
+@container (max-width:740px) {
+  .fields.member {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .fields.member .q-field:nth-child(6) {
+    grid-column: 1;
+  }
+  .fields.member .role-options small {
+    width: 100%;
+  }
+}
+.detail section > .q-btn {
+  justify-self: start;
+}
+.git {
+  background: var(--tint);
+  padding: 9px;
+  border-radius: 8px;
+  font-size: 14px;
+}
+.git code {
+  color: var(--hd-c-link);
+  margin-inline: 8px;
+}
+.back {
+  display: none;
+}
+@container (max-width:760px) {
+  .browser {
+    display: block;
+  }
+  .library {
+    max-height: none;
+  }
+  .showing .library,
+  .browser:not(.showing) .detail {
+    display: none;
+  }
+  .back {
+    display: inline-flex;
+    margin-bottom: 10px;
+  }
 }
 </style>

@@ -35,8 +35,9 @@ async function saveNote(body) {
   await refresh()
 }
 async function saveProject(Project) {
-  await request({ Action: 'project', Project })
+  const saved = await request({ Action: 'project', Project })
   await refresh()
+  return saved
 }
 async function showWorkflow(id, project) {
   selectedFlow.value = id
@@ -777,6 +778,8 @@ const hasDecisions = computed(() =>
     v-if="page === 'Projects' && (boardReady || projects.length)"
     :projects="projects"
     :save="saveProject"
+    :api="api"
+    :owner="role === 'owner'"
     :save-note="saveNote"
     :nodes="nodes"
     :connected="connected"

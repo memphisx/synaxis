@@ -1,8 +1,8 @@
-import { spawn } from 'node:child_process'
+import { spawn, execFileSync } from 'node:child_process'
 import { once } from 'node:events'
 import jsQR from 'jsqr'
 import { chromium } from 'playwright-core'
-import { readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 const b = await chromium.launch({ executablePath: process.env.CHROME })
 try {
@@ -1268,6 +1268,63 @@ try {
         await done
       }
     }
+  }
+  if (process.env.SYNAXIS_FIXTURE_BINARY) {
+    const binary = process.env.SYNAXIS_FIXTURE_BINARY
+    const folder = binary.replace(/native$/, 'work/Scan example')
+    await mkdir(folder + '/.codex', { recursive: true })
+    await mkdir(folder + '/.claude', { recursive: true })
+    await writeFile(
+      folder + '/README.md',
+      '# Scan example\n\nThis is a sample README description.',
+    )
+    const scan = () =>
+      execFileSync(
+        binary,
+        [
+          'scan',
+          '-client',
+          'Atlas',
+          '-server',
+          'http://127.0.0.1:29319',
+          folder,
+        ],
+        {
+          encoding: 'utf8',
+          env: {
+            PATH: '/usr/bin:/bin',
+            SYNAXIS_KEY: 'test-only-client-123456789',
+          },
+        },
+      )
+    assert.match(scan(), /1 added/)
+    await nav('Projects')
+    await page
+      .locator('.project-row')
+      .filter({ hasText: 'Scan example' })
+      .click()
+    await page
+      .getByText('This is a sample README description.', { exact: true })
+      .waitFor()
+    await click('Edit project')
+    await page.getByLabel('Project name').fill('Imported fixture')
+    await click('Save project')
+    await page.getByRole('heading', { name: 'Imported fixture' }).waitFor()
+    assert.match(scan(), /1 unchanged/)
+    await click('Draft description')
+    await click('Run with Codex · default on Atlas')
+    const suggestion = page.getByLabel('Suggested description')
+    await suggestion.waitFor()
+    assert.equal(
+      await suggestion.inputValue(),
+      'A fixture for testing imported project summaries.',
+    )
+    await suggestion.fill('An operator-approved description.')
+    await click('Save description')
+    await page
+      .getByText('An operator-approved description.', { exact: true })
+      .waitFor()
+    await nav('Clients')
   }
   await page.context().setOffline(true)
   await page.reload()

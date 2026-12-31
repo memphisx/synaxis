@@ -37,6 +37,11 @@ if [ "$*" = 'login --device-auth' ];then
 fi
 if [ "$1" = login ] && [ "$2" = status ];then echo 'private status output';exit 0;fi
 if [ "$1" = resume ] && [ "$#" -eq 1 ] && [ "$CODEX_HOME" -ef "$HOME/.codex" ];then echo 'Picker ready';read -r line;exit 0;fi
+case "$*" in
+ *"Write one short plain-text sentence"*)
+ echo '{"type":"item.completed","item":{"type":"agent_message","text":"A fixture for testing imported project summaries."}}'
+ exit 0;;
+esac
 if [ "$#" -eq 0 ];then echo 'Ready';read -r line;exit 0;fi
 test -f .git || exit 2
 case "$PWD" in

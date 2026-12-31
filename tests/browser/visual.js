@@ -250,11 +250,60 @@ async function capture(theme, width, height, mode = 'busy') {
           {
             Archived: false,
             Name: 'Harbour',
+            BudgetUSD: 0,
+            Instructions: '',
+            Repository: '',
             ID: 'harbour',
             Goal: 'Prepare the release candidate',
-            Roles: [],
+            Team: ['Codex', 'Claude Code'].map((Tool) => ({
+              Tool,
+              Role: Tool,
+              Client: 'Atlas',
+              WorkDir: '/workspace/harbour',
+              Profile: 'default',
+            })),
+            Folder: {
+              Client: 'Atlas',
+              Path: '/workspace/harbour',
+              Metadata: {
+                Branch: 'feature/retries',
+                Commit: 'd9cec17',
+                Subject: 'Cap retry delays for API requests',
+                Summary:
+                  'A TypeScript client for the Harbour API with retries and request tracing.',
+              },
+            },
             Notes: [],
           },
+          ...[
+            'Beacon',
+            'Relay',
+            'Tide Charts',
+            'Lighthouse',
+            'Harbour docs',
+          ].map((Name, i) => ({
+            ID: 'other' + i,
+            Name,
+            Goal: '',
+            Archived: false,
+            Folder: {
+              Client: names[i % 4],
+              Path: '/workspace/' + Name,
+              Metadata: {
+                Branch: i === 2 ? 'feature/export' : 'main',
+                Summary: 'Project workspace for ' + Name,
+              },
+            },
+            Team: [
+              {
+                Client: names[i % 4],
+                Tool: providers[i % 3],
+                Role: providers[i % 3],
+                WorkDir: '/workspace/' + Name,
+                Profile: 'default',
+              },
+            ],
+          })),
         ],
         Clients: names,
         Revision: 'demo',
@@ -384,6 +433,22 @@ async function capture(theme, width, height, mode = 'busy') {
         )
         if (name === 'Sessions') await p.locator('.xterm').first().waitFor()
         await shot(name)
+        if (name === 'Projects') {
+          await p.locator('.project-row').first().click()
+          await shot('Project detail')
+          await p
+            .getByRole('button', { name: 'Draft description', exact: true })
+            .click()
+          await shot('Project draft')
+          await p
+            .getByRole('button', { name: 'Close draft', exact: true })
+            .click()
+          await p
+            .getByRole('button', { name: 'Edit project', exact: true })
+            .click()
+          await shot('Project edit')
+          await p.getByRole('button', { name: 'Cancel', exact: true }).click()
+        }
         if (name === 'Clients') {
           const measured = await p
             .locator('.machine-list button:has(.mini-trends)')
@@ -422,7 +487,7 @@ async function capture(theme, width, height, mode = 'busy') {
           const initial = await draft.inputValue()
           for (const target of ['Claude Code', 'Orion']) {
             await p
-              .locator('.launch .pick button')
+              .locator('.launch .pick[role=group] button')
               .filter({ hasText: target })
               .click()
             if (
