@@ -2,6 +2,12 @@ package io.github.memphisx.synaxis;
 
 public class ServerAddressTest {
     public static void main(String[] args) {
+        if (!"https://desk.local".equals(ServerAddress.discovered("https://desk.local", 443))
+                || ServerAddress.discovered("https://desk.local", 80) != null
+                || ServerAddress.discovered("http://localhost", 80) != null
+                || ServerAddress.discovered("https://other.invalid/login", 443) != null
+                || ServerAddress.discovered("http://user@desk.local", 80) != null)
+            throw new AssertionError("Invalid discovery handling");
         String login = ServerAddress.origin("https://login.example.org");
         if (!ServerAddress.offerBrowser(login, true, true)
                 || ServerAddress.offerBrowser(login, false, true)

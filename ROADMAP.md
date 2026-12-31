@@ -204,7 +204,8 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [x] Optional browser dictation with editable preview for structured prompts and chat. Speech recognition tested with a browser fixture.
 - [x] Share a control-plane address via a locally generated QR code with separate phone sign-in.
 - [x] Background delivery with the dashboard closed via Web Push in supported browsers and installed PWAs.
-- [ ] Automatic server discovery and native closed-app delivery.
+- [x] Optional DNS-SD advertisement and Android nearby server selection with explicit address confirmation.
+- [ ] Native closed-app delivery and physical LAN discovery verification.
 - [x] Android WebView client with a native server picker and signed universal APK packaging in GitHub Releases.
 - [x] Opt-in Android app lock with biometric or screen lock confirmation.
 - [ ] Physical-device testing, native notifications and secure pairing.

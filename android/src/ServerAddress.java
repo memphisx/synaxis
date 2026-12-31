@@ -8,6 +8,18 @@ final class ServerAddress {
         return mainFrame && redirect && target != null && target.startsWith("https://");
     }
 
+    static String discovered(String raw, int advertisedPort) {
+        String address = origin(raw);
+        if (address == null || !raw.equals(raw.trim()) || raw.length() > 240) return null;
+        URI uri = URI.create(address);
+        String host = uri.getHost();
+        if (host.equals("localhost") || host.endsWith(".localhost") || host.startsWith("127.")
+                || host.equals("0.0.0.0") || host.equals("[::1]") || host.equals("[::]")) return null;
+        int port = uri.getPort();
+        if (port == -1) port = uri.getScheme().equals("https") ? 443 : 80;
+        return port == advertisedPort ? address : null;
+    }
+
     static String origin(String text) {
         try {
             if (text.length() > 512) return null;

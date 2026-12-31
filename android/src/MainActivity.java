@@ -21,6 +21,7 @@ import android.webkit.*;
 import android.widget.*;
 
 public final class MainActivity extends Activity {
+    private NearbyServers nearby;
     private AppLock lock;
     private CancellationSignal challenge;
     private Button unlock, lockSetting;
@@ -97,6 +98,24 @@ public final class MainActivity extends Activity {
         address.setImeOptions(EditorInfo.IME_ACTION_GO);
         address.setText(getPreferences(MODE_PRIVATE).getString("server", ""));
         form.addView(address);
+        LinearLayout matches = new LinearLayout(this);
+        matches.setOrientation(LinearLayout.VERTICAL);
+        TextView discovery = label("", 14);
+        discovery.setVisibility(View.GONE);
+        form.addView(action("Find nearby servers", v -> {
+            stopDiscovery();
+            matches.removeAllViews();
+            discovery.setVisibility(View.VISIBLE);
+            discovery.setText("Looking for Synaxis servers on this network…");
+            nearby = new NearbyServers(this, candidate -> matches.addView(action(candidate, choice -> {
+                stopDiscovery();
+                address.setText(candidate);
+                discovery.setText("Check the address against your control plane before opening it.");
+            })), discovery::setText);
+            nearby.start();
+        }));
+        form.addView(discovery);
+        form.addView(matches);
         CheckBox browser = new CheckBox(this);
         browser.setText("Use browser sign-in");
         browser.setTextColor(Color.WHITE);
@@ -170,7 +189,13 @@ public final class MainActivity extends Activity {
                 .show();
     }
 
+    private void stopDiscovery() {
+        if (nearby != null) nearby.stop();
+        nearby = null;
+    }
+
     private void show(String origin) {
+        stopDiscovery();
         root.removeAllViews();
         LinearLayout bar = new LinearLayout(this);
         bar.setGravity(Gravity.CENTER_VERTICAL);
@@ -264,6 +289,7 @@ public final class MainActivity extends Activity {
     }
 
     private void clearDashboard() {
+        stopDiscovery();
         finishSelection(null);
         if (browserPrompt != null) browserPrompt.dismiss();
         root.removeAllViews();
@@ -321,6 +347,7 @@ public final class MainActivity extends Activity {
     }
 
     @Override protected void onStop() {
+        stopDiscovery();
         lock.leave();
         CancellationSignal pending = challenge;
         challenge = null;

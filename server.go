@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -1288,7 +1289,16 @@ func serve(listen string) {
 		go dispatchBudgets(context.Background(), sender, runBoard)
 	}
 	r.handler = withHooks(r.handler, hooks, runBoard)
-	log.Println("Control plane listening on", listen)
+	listener, err := net.Listen("tcp", listen)
+	if err != nil {
+		log.Fatal(err)
+	}
+	if service, err := advertiseDashboard(mustSetting("SYNAXIS_DISCOVERY_ORIGIN")); err != nil {
+		log.Fatal("Unable to advertise the control plane. Check SYNAXIS_DISCOVERY_ORIGIN and multicast support.")
+	} else if service != nil {
+		log.Println("Local dashboard discovery enabled")
+	}
+	log.Println("Control plane listening on", listener.Addr())
 	s := http.Server{Addr: listen, Handler: r, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second}
-	log.Fatal(s.ListenAndServe())
+	log.Fatal(s.Serve(listener))
 }

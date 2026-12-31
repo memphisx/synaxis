@@ -12,6 +12,12 @@ Download `synaxis-android.apk` and `SHA256SUMS` from the same GitHub release. Ve
 
 Switching from a preview certificate requires uninstalling the old app once, which clears app-local data.
 
+### Find nearby servers
+
+To offer a control plane to Android devices on the same trusted LAN, set `SYNAXIS_DISCOVERY_ORIGIN` to the address phones should open, for example `https://synaxis.example.org`. Restart the server. Only enable this on a host where multicast DNS can reach the phones. Bridged Docker networks and networks with client isolation may block multicast. The address, advertising host name and host addresses become visible on local multicast interfaces. Leave the variable unset to keep discovery off.
+
+Choose **Find nearby servers** on the Android server screen. The app listens for `_synaxis._tcp` services for ten seconds. Selecting a result fills in the address. Check it against **Settings → Open on phone** before opening it. Other machines can advertise arbitrary names. Use HTTPS and verify the exact host before entering credentials. You can always enter the address manually.
+
 ### Lock the Android app
 
 Choose **Enable app lock** on the server screen and confirm with a strong biometric or your Android screen lock. When you return after the app has left the foreground, tap **Unlock Synaxis**. The app hides its contents from screenshots while this setting is enabled. Choose **Disable app lock** and confirm again to turn it off.
@@ -26,7 +32,7 @@ Open the URL in a browser and use Install or Add to Home Screen. The service wor
 
 **Overview → Save offline summary** optionally saves the time and counts of known clients, online clients, running sessions and quiet sessions in this browser. Anyone using the browser can see these counts before signing in. The summary stays unchanged until manually replaced or deleted. Delete it from Overview or the connection screen, including while offline. Live operations need the server.
 
-**Settings** can enable generic background notifications for new inbox activity while the app is running and connected. A suspended or closed app cannot receive these WebSocket events. Server-side Pushover exit watches continue independently.
+**Settings** can enable generic background notifications for new inbox activity while the app is running and connected. A suspended or closed app cannot receive these WebSocket events. For notifications with the dashboard closed, use [Web Push](../operations/notifications.md#web-push) in a supported browser or a server-side delivery service.
 
 ## Connect to a server
 
