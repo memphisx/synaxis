@@ -191,7 +191,8 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [x] Share a control-plane address via a locally generated QR code with separate phone sign-in.
 - [ ] Background push when the app is closed and automatic server discovery.
 - [x] Android WebView client with a native server picker and signed universal APK packaging in GitHub Releases.
-- [ ] Physical-device testing, native notifications, biometric unlock and secure pairing.
+- [x] Opt-in Android app lock with biometric or screen lock confirmation.
+- [ ] Physical-device testing, native notifications and secure pairing.
 
 ### Administration and operations
 - [ ] Setup wizard, settings, registration, rotation, retention, backups, migrations, restore drills, audit logs, health and diagnostics.

@@ -3,6 +3,10 @@ package io.github.memphisx.synaxis;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.hardware.biometrics.BiometricManager;
+import android.hardware.biometrics.BiometricPrompt;
+import android.os.CancellationSignal;
+import android.view.WindowManager;
 import android.graphics.Color;
 import android.graphics.Insets;
 import android.net.Uri;
@@ -17,6 +21,9 @@ import android.webkit.*;
 import android.widget.*;
 
 public final class MainActivity extends Activity {
+    private AppLock lock;
+    private CancellationSignal challenge;
+    private Button unlock, lockSetting;
     private LinearLayout root;
     private WebView dashboard;
     private ValueCallback<Uri[]> selection;
@@ -41,7 +48,14 @@ public final class MainActivity extends Activity {
             view.setPadding(insets.left, insets.top, insets.right, insets.bottom);
             return WindowInsets.CONSUMED;
         });
-        setContentView(root);
+        lock = new AppLock(getPreferences(MODE_PRIVATE).getBoolean("appLock", false));
+        FrameLayout content = new FrameLayout(this);
+        content.setBackgroundColor(NAVY);
+        content.addView(root);
+        unlock = action("Unlock Synaxis", v -> verify(true));
+        content.addView(unlock, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
+        setContentView(content);
+        displayLock();
         picker();
     }
 
@@ -104,6 +118,9 @@ public final class MainActivity extends Activity {
         open.setBackgroundColor(0xff70cbff);
         open.setTextColor(NAVY);
         form.addView(open);
+        lockSetting = action("", v -> verify(!lock.enabled()));
+        form.addView(lockSetting);
+        displayLock();
         form.addView(action("Forget address", v -> {
             getPreferences(MODE_PRIVATE).edit().remove("server").remove("browser").apply();
             browser.setChecked(false);
@@ -137,7 +154,7 @@ public final class MainActivity extends Activity {
     }
 
     private void offerBrowser(String origin) {
-        if (browserPrompt != null || isFinishing() || isDestroyed()) return;
+        if (lock.locked() || browserPrompt != null || isFinishing() || isDestroyed()) return;
         browserPrompt = new AlertDialog.Builder(this)
                 .setTitle("Continue in your browser?")
                 .setMessage("This server redirected to another site. If you expected a sign-in page, open " +
@@ -254,8 +271,64 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private void displayLock() {
+        if (lock.enabled()) getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        root.setVisibility(lock.locked() ? View.INVISIBLE : View.VISIBLE);
+        unlock.setVisibility(lock.locked() ? View.VISIBLE : View.GONE);
+        if (lockSetting != null)
+            lockSetting.setText(lock.enabled() ? "Disable app lock" : "Enable app lock");
+    }
+
+    private void verify(boolean enable) {
+        if (challenge != null) return;
+        int methods = BiometricManager.Authenticators.BIOMETRIC_STRONG
+                | BiometricManager.Authenticators.DEVICE_CREDENTIAL;
+        if (getSystemService(BiometricManager.class).canAuthenticate(methods)
+                != BiometricManager.BIOMETRIC_SUCCESS) {
+            Toast.makeText(this, "Set up a screen lock in Android settings first.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        long attempt = lock.begin();
+        CancellationSignal token = new CancellationSignal();
+        challenge = token;
+        new BiometricPrompt.Builder(this)
+                .setTitle(lock.locked() ? "Unlock Synaxis" : enable ? "Enable app lock" : "Disable app lock")
+                .setAllowedAuthenticators(methods).build()
+                .authenticate(token, getMainExecutor(), new BiometricPrompt.AuthenticationCallback() {
+            @Override public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result) {
+                if (challenge != token) return;
+                challenge = null;
+                if (!lock.verified(attempt, enable)) return;
+                getPreferences(MODE_PRIVATE).edit().putBoolean("appLock", enable).apply();
+                displayLock();
+            }
+            @Override public void onAuthenticationError(int code, CharSequence reason) {
+                if (challenge != token) return;
+                challenge = null;
+                Toast.makeText(MainActivity.this, reason, Toast.LENGTH_SHORT).show();
+            }
+        });
+    }
+
+    @Override protected void onStart() {
+        super.onStart();
+        lock.enter();
+        displayLock();
+    }
+
+    @Override protected void onStop() {
+        lock.leave();
+        CancellationSignal pending = challenge;
+        challenge = null;
+        if (pending != null) pending.cancel();
+        if (lock.locked() && browserPrompt != null) browserPrompt.dismiss();
+        displayLock();
+        super.onStop();
+    }
+
     @Override public void onBackPressed() {
-        if (dashboard == null) super.onBackPressed();
+        if (lock.locked() || dashboard == null) super.onBackPressed();
         else if (dashboard.canGoBack()) dashboard.goBack();
         else picker();
     }

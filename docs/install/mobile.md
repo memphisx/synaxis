@@ -12,6 +12,12 @@ Download `synaxis-android.apk` and `SHA256SUMS` from the same GitHub release. Ve
 
 Switching from a preview certificate requires uninstalling the old app once, which clears app-local data.
 
+### Lock the Android app
+
+Choose **Enable app lock** on the server screen and confirm with a strong biometric or your Android screen lock. When you return after the app has left the foreground, tap **Unlock Synaxis**. The app hides its contents from screenshots while this setting is enabled. Choose **Disable app lock** and confirm again to turn it off.
+
+This setting protects the native app window. Browser tabs have their own access controls. Synaxis still requires server sign-in. Keep a screen lock configured on the device.
+
 ## Install the web app
 
 [Configure HTTPS](docker.md#install-the-web-app-over-https) for access from other devices.

@@ -37,8 +37,9 @@ if [[ $tag != --check-only ]]; then
 fi
 mkdir -p "$tmp/res/drawable-nodpi" "$tmp/classes" "$tmp/test"
 cp web/public/icon-512.png "$tmp/res/drawable-nodpi/synaxis.png"
-javac --release 11 -d "$tmp/test" android/src/ServerAddress.java android/test/*.java
+javac --release 11 -d "$tmp/test" android/src/ServerAddress.java android/src/AppLock.java android/test/*.java
 java -cp "$tmp/test" io.github.memphisx.synaxis.ServerAddressTest
+java -cp "$tmp/test" io.github.memphisx.synaxis.AppLockTest
 javac --release 11 -cp "$jar" -d "$tmp/classes" android/src/*.java
 "$tools/d8" --min-api 30 --lib "$jar" --output "$tmp" "$tmp"/classes/io/github/memphisx/synaxis/*.class
 "$tools/aapt2" compile --dir "$tmp/res" -o "$tmp/res.zip"
