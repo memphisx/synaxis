@@ -45,7 +45,16 @@ func runCodexTurn(reader io.Reader, input, output io.Writer, c Command, resume s
 	send, emit := json.NewEncoder(input), json.NewEncoder(output)
 	report := func(raw json.RawMessage) {
 		// Only forward a fixed diagnostic, never the provider response.
-		message := map[string]string{"auth": "Authentication failed. Sign in to this profile again.", "rate": "Rate limit reached. Retry later.", "quota": "Usage limit reached. Check your provider account.", "context": "Context window exceeded. Start a new conversation."}[classifyIssue(strings.ToLower(string(raw)))]
+		message := map[string]string{
+			"budget":     "Turn limit reached. Review the run before continuing.",
+			"network":    "Network connection lost. Check the last action before retrying.",
+			"model":      "Model unavailable. Review the profile’s model selection.",
+			"overloaded": "Provider overloaded. Try again later.",
+			"auth":       "Authentication failed. Sign in to this profile again.",
+			"rate":       "Rate limit reached. Retry later.",
+			"quota":      "Usage limit reached. Check your provider account.",
+			"context":    "Context window exceeded. Start a new conversation.",
+		}[classifyIssue(strings.ToLower(string(raw)))]
 		if message != "" {
 			emit.Encode(rpcMap{"type": "error", "message": message})
 		}

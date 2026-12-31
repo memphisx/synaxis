@@ -11,6 +11,8 @@
 
 ## Release validation
 
+- [x] Single-host endurance drill on e24dbf2 with eight sessions and two viewers. Delivered 32,455 batches in ten minutes at 24.5 ms p95 latency. Rolled three replicas back to v0.12.0 and forward again. Standby promotion recovered the session in three seconds. Verified the backup through a separate control plane.
+
 - [x] Rehearsed a local three-replica upgrade from v0.11.0, rollback and re-upgrade with a pending command. Separate disposable PostgreSQL promotion restored the original session on every replica in two seconds. The one-minute terminal load test delivered 3,273 batches across eight sessions to two viewers with 25.5 ms p95 latency. These measurements describe a single local Docker host.
 - [x] Verified the v0.12.0, v0.13.0 and v0.14.0 release checksums for all four native archives and the APK, and checked the APK signature with the Android SDK.
 
@@ -135,7 +137,7 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [x] Detect structured provider errors, repeated failures, sign-in issues, rate limits and exhaustion. Suggest next steps and optionally trigger a bounded review.
 - [x] Optionally suppress quiet alerts and supervisor triggers while CPU activity exceeds a configured threshold.
 - [x] Highlight possible confirmation prompts after the configured quiet interval without sending keystrokes.
-- [ ] Identify additional provider-specific blocked states and distinguish stalls from healthy quiet runs.
+- [x] Classify model access, provider overload, connection failures and turn limits. Distinguish idle output from CPU activity and possible confirmation prompts.
 - [x] Choose a backup supervisor and grace period for queued reviews. Enforce admission budgets, preserve the selected destination and block recursive supervision.
 - [x] Offer one owner-confirmed retry for a failed review on the same destination and retain its previous attempt.
 - [ ] Suggested interventions, controlled responses and extended audit history. Support observation through explicitly bounded autonomy.

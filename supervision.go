@@ -343,7 +343,7 @@ func (w *supervision) attention(p *peer, rows []record) string {
 
 func knownIssue(code string) bool {
 	switch code {
-	case "rate", "auth", "quota", "context", "repeated":
+	case "rate", "auth", "quota", "context", "repeated", "budget", "network", "model", "overloaded":
 		return true
 	}
 	return false

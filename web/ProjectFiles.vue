@@ -177,6 +177,13 @@ function choose(e) {
   </details>
 </template>
 <style scoped>
+.project-files small {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--muted);
+  text-transform: none;
+  letter-spacing: normal;
+}
 summary {
   cursor: pointer;
 }

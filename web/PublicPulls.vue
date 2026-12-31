@@ -34,11 +34,11 @@ async function load(number = null) {
 <template>
   <details class="public-pulls">
     <summary>Pull requests</summary>
-    <small
+    <small v-if="!items && !pr"
       >Loads public data directly from GitHub using the repository name. No
       Synaxis credentials are sent.</small
     >
-    <div>
+    <div v-if="!pr">
       <q-btn
         dense
         flat
@@ -112,12 +112,12 @@ async function load(number = null) {
   min-width: 0;
 }
 summary,
-button,
+button:not(.q-btn),
 a {
   cursor: pointer;
   color: var(--hd-c-link);
 }
-button {
+button:not(.q-btn) {
   display: block;
   width: 100%;
   background: transparent;
@@ -127,8 +127,14 @@ button {
   font: inherit;
   padding: 6px 0;
 }
-small {
+.public-pulls small {
   display: block;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.45;
+  font-family: inherit;
+  text-transform: none;
+  letter-spacing: normal;
   color: var(--muted);
   margin-block: 4px;
 }

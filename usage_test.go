@@ -33,7 +33,7 @@ func TestClaudeUsage(t *testing.T) {
 }
 
 func TestProviderDiagnostics(t *testing.T) {
-	for message, want := range map[string]string{"rate_limit_error": "rate", "invalid_api_key": "auth", "quota exceeded": "quota", "context_length_exceeded": "context"} {
+	for message, want := range map[string]string{"model_not_found": "model", "overloaded_error": "overloaded", "streamDisconnected": "network", "error_max_turns": "budget", "rate_limit_error": "rate", "invalid_api_key": "auth", "quota exceeded": "quota", "context_length_exceeded": "context"} {
 		var r usageReader
 		r.read("Codex", []byte(`{"type":"item.completed","message":"`+message+`"}`+"\n"), false)
 		if r.issue != "" {
@@ -42,7 +42,7 @@ func TestProviderDiagnostics(t *testing.T) {
 		line := `{"type":"turn.failed","error":{"message":"` + message + `"}}` + "\n"
 		r.read("Codex", []byte(line[:9]), false)
 		r.read("Codex", []byte(line[9:]), false)
-		if r.issue != want {
+		if r.issue != want || !knownIssue(r.issue) {
 			t.Fatal(message, r.issue)
 		}
 		r.read("Codex", []byte(`{"type":"turn.completed"}`), true)
@@ -54,5 +54,13 @@ func TestProviderDiagnostics(t *testing.T) {
 	r.read("Claude Code", []byte(strings.Repeat("{\"type\":\"error\"}\n", 3)), true)
 	if r.issue != "repeated" {
 		t.Fatal("missing repeated error label")
+	}
+}
+
+func TestClaudeTurnLimit(t *testing.T) {
+	var r usageReader
+	r.read("Claude Code", []byte(`{"type":"result","subtype":"error_max_turns","is_error":true}`), true)
+	if r.issue != "budget" {
+		t.Fatal(r.issue)
 	}
 }

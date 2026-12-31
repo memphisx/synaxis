@@ -1,7 +1,20 @@
 const hints = new Map([
   [
+    'budget',
+    'The run reached its turn or spending limit. Review completed work before continuing.',
+  ],
+  ['overloaded', 'The provider is busy. Wait before trying again.'],
+  [
+    'model',
+    'Model unavailable. Check sign-in under Profiles and choose a model available to that account.',
+  ],
+  [
+    'network',
+    'Connection interrupted. Check the last action in the session before retrying to avoid running it twice.',
+  ],
+  [
     'auth',
-    'Sign-in problem. Check the selected profile on the client before retrying.',
+    'Sign-in problem. Open Profiles to check the selected account or sign in again.',
   ],
   [
     'rate',

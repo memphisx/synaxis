@@ -301,7 +301,7 @@ function spark(samples, key) {
               class="inbox-row"
               v-for="entry in items?.slice(0, 4)"
               :key="entry.key"
-              @click="$emit('inbox')"
+              @click="$emit('inbox', entry.key)"
             >
               <span
                 ><small>{{ entry.kind }}</small
@@ -314,7 +314,7 @@ function spark(samples, key) {
               >
               <b>{{
                 entry.task?.Description ||
-                entry.session?.Tool + ' needs attention'
+                entry.session?.Tool + ' · ' + entry.session?.Profile
               }}</b
               >{{ entry.task?.From || entry.client || 'Operator'
               }}{{ entry.task?.To ? ' → ' + entry.task.To : '' }}

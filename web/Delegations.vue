@@ -449,7 +449,16 @@ async function showProject(id) {
   await nextTick()
   projectList.value?.reveal(id)
 }
+async function openMessage(key) {
+  emit('navigate', 'Inbox')
+  if (!key) return
+  unread.value = false
+  await nextTick()
+  if (listed.value.some((row) => row.key === key)) choose(key)
+  else Notify.create('This message is no longer available.')
+}
 defineExpose({
+  openMessage,
   inbox,
   configure,
   decisionCount,

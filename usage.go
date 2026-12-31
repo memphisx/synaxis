@@ -77,7 +77,7 @@ func (r *usageReader) event(tool string) {
 	failed := event.Type == "error" || event.Type == "turn.failed" || event.Type == "result" && (event.IsError || strings.HasPrefix(event.Subtype, "error") || event.Exit != nil && *event.Exit != 0)
 	if failed {
 		r.failures++
-		value := strings.ToLower(string(event.Error) + " " + string(event.Message) + " " + string(event.Result))
+		value := strings.ToLower(string(event.Error) + " " + string(event.Message) + " " + string(event.Result) + " " + event.Subtype)
 		if issue := classifyIssue(value); issue != "" {
 			r.issue = issue
 		} else if r.failures >= 3 && r.issue == "" {
@@ -155,6 +155,14 @@ func classifyIssue(value string) string {
 	switch {
 	case containsIssue(value, "insufficient_quota", "quota exceeded", "insufficient credits", "credit balance is too low", "usage limit", "usagelimitexceeded", "billing_error"):
 		return "quota"
+	case containsIssue(value, "error_max_turns", "max_turns_exceeded", "turn limit reached", "error_max_budget_usd", "run budget reached"):
+		return "budget"
+	case containsIssue(value, "overloaded_error", "serveroverloaded", "provider overloaded", "http 529", "temporarily overloaded", "server_is_overloaded"):
+		return "overloaded"
+	case containsIssue(value, "model_not_found", "modelnotfound", "unsupported_model", "model unavailable", "model is not supported", "model is not available"):
+		return "model"
+	case containsIssue(value, "connection_error", "connection refused", "connection timed out", "network_error", "network connection lost", "httpconnect", "streamdisconnected", "response_stream_disconnected"):
+		return "network"
 	case containsIssue(value, "rate_limit", "rate limit", "too many requests", "http 429"):
 		return "rate"
 	case containsIssue(value, "authentication_error", "authentication failed", "unauthorized", "token_expired", "invalid api key", "invalid_api_key", "not logged in", "login required", "token expired"):

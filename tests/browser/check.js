@@ -729,9 +729,9 @@ try {
   }
   await agentTask('claim')
   await agentTask('message', 'Checking published artifacts')
-  await nav('Inbox')
+  await nav('Overview')
   await page
-    .locator('.task-row')
+    .locator('.inbox-row')
     .filter({ hasText: 'Check the release notes' })
     .first()
     .click()

@@ -1462,7 +1462,7 @@ watch(
       :samples="fleetUsage"
       :items="delegations?.inbox || []"
       :pending="delegations?.pending || 0"
-      @inbox="navigate('Inbox')"
+      @inbox="delegations?.openMessage($event)"
       @launch="newSession"
       @navigate="navigate"
     />
