@@ -60,7 +60,7 @@ func (a *accounts) changePassword(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(409)
 			return
 		}
-		u.Factor = newFactor(input.Secret, input.Recovery, input.Code)
+		u.Factor = a.newFactor(input.Secret, input.Recovery, input.Code)
 		if u.Factor == nil {
 			w.WriteHeader(403)
 			return

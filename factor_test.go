@@ -11,6 +11,9 @@ import (
 
 func testOwnerFactor(t *testing.T, a, b *accounts) {
 	t.Helper()
+	now := time.Now().Truncate(30 * time.Second)
+	a.factorClock = func() time.Time { return now }
+	b.factorClock = a.factorClock
 	h := []http.Handler{a.routes(http.NotFoundHandler(), ""), b.routes(http.NotFoundHandler(), "")}
 	var login struct{ Token string }
 	if err := json.Unmarshal(accountRequest(h[0], "/auth/login", "", exampleAccount).Body.Bytes(), &login); err != nil {
@@ -20,7 +23,7 @@ func testOwnerFactor(t *testing.T, a, b *accounts) {
 	if err := json.Unmarshal(accountRequest(h[1], "/auth/enrollment", login.Token, "").Body.Bytes(), &pending); err != nil {
 		t.Fatal(err)
 	}
-	code, err := totp.GenerateCode(pending.Secret, time.Now().Add(-30*time.Second))
+	code, err := totp.GenerateCode(pending.Secret, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,7 +44,8 @@ func testOwnerFactor(t *testing.T, a, b *accounts) {
 	if attempt(0, code) != 401 {
 		t.Fatal("enrollment code reused")
 	}
-	next, err := totp.GenerateCode(pending.Secret, time.Now())
+	now = now.Add(30 * time.Second)
+	next, err := totp.GenerateCode(pending.Secret, now)
 	if err != nil {
 		t.Fatal(err)
 	}

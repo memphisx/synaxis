@@ -58,14 +58,14 @@ func (a *accounts) enrollment(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]string{"uri": key.URL(), "secret": key.Secret(), "recovery": rand.Text()})
 }
-func newFactor(secret, recovery, code string) *ownerFactor {
+func (a *accounts) newFactor(secret, recovery, code string) *ownerFactor {
 	raw, err := base32.StdEncoding.DecodeString(secret)
 	if err != nil || len(raw) != 20 || len(recovery) != 26 || strings.TrimSpace(recovery) != recovery {
 		return nil
 	}
 	digest := sha256.Sum256([]byte(recovery))
 	f := &ownerFactor{Secret: secret, RecoveryHash: digest[:]}
-	if !f.accept(code, time.Now()) {
+	if !f.accept(code, a.factorTime()) {
 		return nil
 	}
 	return f
@@ -98,7 +98,7 @@ func (a *accounts) consumeFactor(ctx context.Context, u *operatorAccount, code, 
 		u.Hash = hash
 		return a.replaceOwner(ctx, before, u)
 	}
-	if !u.Factor.accept(code, time.Now()) {
+	if !u.Factor.accept(code, a.factorTime()) {
 		return 401
 	}
 	if a.db == nil {
@@ -116,4 +116,11 @@ func (a *accounts) consumeFactor(ctx context.Context, u *operatorAccount, code, 
 		}
 	}
 	return 200
+}
+
+func (a *accounts) factorTime() time.Time {
+	if a.factorClock != nil {
+		return a.factorClock()
+	}
+	return time.Now()
 }

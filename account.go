@@ -36,15 +36,16 @@ func (u operatorAccount) derive(password string) ([]byte, error) {
 }
 
 type accounts struct {
-	sso      *ownerSSO
-	editMu   sync.Mutex
-	db       *sql.DB
-	path     string
-	legacy   string
-	mu       sync.Mutex
-	sessions map[[32]byte]time.Time
-	attempts *rate.Limiter
-	hashing  chan struct{}
+	factorClock func() time.Time
+	sso         *ownerSSO
+	editMu      sync.Mutex
+	db          *sql.DB
+	path        string
+	legacy      string
+	mu          sync.Mutex
+	sessions    map[[32]byte]time.Time
+	attempts    *rate.Limiter
+	hashing     chan struct{}
 }
 
 func newAccounts(db *sql.DB, dir, legacy string) *accounts {
