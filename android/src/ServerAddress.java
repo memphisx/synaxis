@@ -4,6 +4,10 @@ import java.net.URI;
 import java.util.Locale;
 
 final class ServerAddress {
+    static boolean offerBrowser(String target, boolean mainFrame, boolean redirect) {
+        return mainFrame && redirect && target != null && target.startsWith("https://");
+    }
+
     static String origin(String text) {
         try {
             if (text.length() > 512) return null;

@@ -1,6 +1,7 @@
 package io.github.memphisx.synaxis;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Insets;
@@ -18,6 +19,7 @@ import android.widget.*;
 public final class MainActivity extends Activity {
     private LinearLayout root;
     private WebView dashboard;
+    private AlertDialog browserPrompt;
     private static final int NAVY = 0xff172634;
 
     private int dp(int size) {
@@ -69,7 +71,7 @@ public final class MainActivity extends Activity {
         icon.setImageDrawable(getApplicationInfo().loadIcon(getPackageManager()));
         form.addView(icon, dp(72), dp(72));
         form.addView(label("Synaxis", 32));
-        form.addView(label("Connect to a control plane on your network. Create your account or sign in on the next screen.", 16));
+        form.addView(label("Enter your control plane address.", 16));
         EditText address = new EditText(this);
         address.setHint("http://server.local:8080");
         address.setContentDescription("Control plane URL");
@@ -78,6 +80,12 @@ public final class MainActivity extends Activity {
         address.setImeOptions(EditorInfo.IME_ACTION_GO);
         address.setText(getPreferences(MODE_PRIVATE).getString("server", ""));
         form.addView(address);
+        CheckBox browser = new CheckBox(this);
+        browser.setText("Use browser sign-in");
+        browser.setTextColor(Color.WHITE);
+        browser.setChecked(getPreferences(MODE_PRIVATE).getBoolean("browser", false));
+        form.addView(browser);
+        form.addView(label("Choose this if another sign-in page appears before Synaxis. The dashboard stays in the browser tab.", 14));
         Button open = action("Open dashboard", v -> {
             String origin = ServerAddress.origin(address.getText().toString());
             if (origin == null) {
@@ -85,18 +93,61 @@ public final class MainActivity extends Activity {
                 return;
             }
             getSystemService(InputMethodManager.class).hideSoftInputFromWindow(address.getWindowToken(), 0);
-            getPreferences(MODE_PRIVATE).edit().putString("server", origin).apply();
-            show(origin);
+            if (browser.isChecked() && !openBrowser(origin)) return;
+            remember(origin, browser.isChecked());
+            if (!browser.isChecked()) show(origin);
         });
         address.setOnEditorActionListener((v, id, event) -> id == EditorInfo.IME_ACTION_GO && open.performClick());
         open.setBackgroundColor(0xff70cbff);
         open.setTextColor(NAVY);
         form.addView(open);
         form.addView(action("Forget address", v -> {
-            getPreferences(MODE_PRIVATE).edit().remove("server").apply();
+            getPreferences(MODE_PRIVATE).edit().remove("server").remove("browser").apply();
+            browser.setChecked(false);
             address.setText("");
         }));
         form.addView(label("Use HTTP only on a trusted network. This device remembers the last server address.", 14));
+    }
+
+    private void remember(String origin, boolean browser) {
+        getPreferences(MODE_PRIVATE).edit().putString("server", origin)
+                .putBoolean("browser", browser).apply();
+    }
+
+    // Start at the configured origin. The browser owns the entire authentication
+    // flow and the dashboard, including any subsequent session renewals.
+    private boolean openBrowser(String origin) {
+        Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(origin + "/"));
+        intent.addCategory(Intent.CATEGORY_BROWSABLE);
+        // Request a Custom Tab without a bound session. Browsers without
+        // Custom Tabs support handle this as an ordinary web link.
+        Bundle extras = new Bundle();
+        extras.putBinder("android.support.customtabs.extra.SESSION", null);
+        intent.putExtras(extras);
+        try {
+            startActivity(intent);
+            return true;
+        } catch (android.content.ActivityNotFoundException e) {
+            Toast.makeText(this, "No browser available", Toast.LENGTH_SHORT).show();
+            return false;
+        }
+    }
+
+    private void offerBrowser(String origin) {
+        if (browserPrompt != null || isFinishing() || isDestroyed()) return;
+        browserPrompt = new AlertDialog.Builder(this)
+                .setTitle("Continue in your browser?")
+                .setMessage("This server redirected to another site. If you expected a sign-in page, open " +
+                        origin + " in your browser. Synaxis will remember this choice.")
+                .setPositiveButton("Open in browser", (dialog, which) -> {
+                    if (openBrowser(origin)) {
+                        remember(origin, true);
+                        picker();
+                    }
+                })
+                .setNegativeButton("Cancel", null)
+                .setOnDismissListener(dialog -> browserPrompt = null)
+                .show();
     }
 
     private void show(String origin) {
@@ -107,13 +158,7 @@ public final class MainActivity extends Activity {
         TextView url = label(origin, 13);
         url.setSingleLine(true);
         bar.addView(url, new LinearLayout.LayoutParams(0, -2, 1));
-        bar.addView(action("Browser", v -> {
-            try {
-                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(origin)));
-            } catch (android.content.ActivityNotFoundException e) {
-                Toast.makeText(this, "No browser available", Toast.LENGTH_SHORT).show();
-            }
-        }));
+        bar.addView(action("Browser", v -> openBrowser(origin)));
         root.addView(bar);
         WebView web = new WebView(this);
         dashboard = web;
@@ -126,7 +171,11 @@ public final class MainActivity extends Activity {
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri url = request.getUrl();
-                return !origin.equals(ServerAddress.origin(url.getScheme() + "://" + url.getEncodedAuthority()));
+                String target = ServerAddress.origin(url.getScheme() + "://" + url.getEncodedAuthority());
+                if (origin.equals(target)) return false;
+                if (dashboard == view && ServerAddress.offerBrowser(target, request.isForMainFrame(), request.isRedirect()))
+                    offerBrowser(origin);
+                return true;
             }
             @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
                 if (request.isForMainFrame() && dashboard == view)
@@ -138,6 +187,7 @@ public final class MainActivity extends Activity {
     }
 
     private void clearDashboard() {
+        if (browserPrompt != null) browserPrompt.dismiss();
         root.removeAllViews();
         if (dashboard != null) {
             dashboard.stopLoading();
