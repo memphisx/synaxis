@@ -352,7 +352,8 @@ async function capture(theme, width, height, mode = 'busy') {
       })
     }
     const data = {
-      '/auth/status': { setup: false },
+      '/auth/status': { setup: false, oidc: mode === 'busy' },
+      '/auth/oidc/finish': { token: 'mock', role: 'owner' },
       '/auth/diagnostics': {
         Storage: 'PostgreSQL',
         Platform: 'linux/arm64',
@@ -547,7 +548,13 @@ async function capture(theme, width, height, mode = 'busy') {
   try {
     await p.goto('http://synaxis.test/')
     await p.getByLabel('Username', { exact: true }).waitFor()
-    if (mode === 'busy') await shot('Login')
+    if (mode === 'busy') {
+      const link = p.getByRole('link', { name: 'Continue with single sign-on' })
+      await link.waitFor()
+      if ((await link.getAttribute('href')) !== '/auth/oidc/start')
+        throw Error('Invalid SSO start')
+      await shot('Login')
+    }
     await p.getByLabel('Username', { exact: true }).fill('operator')
     await p.getByLabel('Password', { exact: true }).fill('mock-password-only')
     await p.getByRole('button', { name: 'Sign in', exact: true }).click()

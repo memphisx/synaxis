@@ -36,6 +36,7 @@ func (u operatorAccount) derive(password string) ([]byte, error) {
 }
 
 type accounts struct {
+	sso      *ownerSSO
 	editMu   sync.Mutex
 	db       *sql.DB
 	path     string
@@ -215,6 +216,11 @@ type accountContext struct{}
 
 func (a *accounts) routes(next http.Handler, internal string) http.Handler {
 	mux := http.NewServeMux()
+	if a.sso != nil {
+		mux.HandleFunc("GET /auth/oidc/start", a.oidcLogin)
+		mux.HandleFunc("GET /auth/oidc/callback", a.oidcLogin)
+		mux.HandleFunc("POST /auth/oidc/finish", a.oidcLogin)
+	}
 	mux.HandleFunc("POST /auth/enrollment", a.enrollment)
 	mux.HandleFunc("POST /auth/password", a.changePassword)
 	mux.HandleFunc("/auth/members", a.manage(internal))
@@ -228,7 +234,7 @@ func (a *accounts) routes(next http.Handler, internal string) http.Handler {
 			w.WriteHeader(503)
 			return
 		}
-		json.NewEncoder(w).Encode(map[string]bool{"setup": u == nil, "legacy": a.legacy != "", "factor": u != nil && u.Factor != nil})
+		json.NewEncoder(w).Encode(map[string]bool{"setup": u == nil, "legacy": a.legacy != "", "factor": u != nil && u.Factor != nil, "oidc": a.sso != nil && u != nil && u.Factor == nil && a.legacy == "" && strings.EqualFold("https://"+r.Host, a.sso.origin)})
 	})
 	mux.HandleFunc("POST /auth/setup", a.authenticate)
 	mux.HandleFunc("POST /auth/login", a.authenticate)

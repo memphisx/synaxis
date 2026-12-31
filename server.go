@@ -1131,6 +1131,10 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 }
 
 func serve(listen string) {
+	sso, configErr := loadOwnerSSO()
+	if configErr != nil {
+		log.Fatal(configErr)
+	}
 	legacy := mustSetting("SYNAXIS_ADMIN")
 	admin := legacy
 	if admin == "" {
@@ -1216,6 +1220,7 @@ func serve(listen string) {
 			return pool.run(ctx, "", true, false, func(u *unit) error { return fn(u.b) })
 		}
 		auth := newAccounts(r.db, "", legacy)
+		auth.sso = sso
 		if err := auth.prepare(context.Background()); err != nil {
 			log.Fatal(err)
 		}
@@ -1233,6 +1238,7 @@ func serve(listen string) {
 			log.Fatal("Cannot open incomplete standalone state copy")
 		}
 		auth := newAccounts(nil, dir, legacy)
+		auth.sso = sso
 		if err := auth.prepare(context.Background()); err != nil {
 			log.Fatal(err)
 		}

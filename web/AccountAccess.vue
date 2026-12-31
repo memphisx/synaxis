@@ -14,7 +14,6 @@ const username = ref(''),
   operator = ref('')
 function choose(next) {
   challenged.value = false
-  code.value = ''
   mode.value = next
   problem.value =
     code.value =
@@ -33,6 +32,24 @@ async function check() {
     if (typeof result.setup !== 'boolean') throw Error()
     status.value = result
     choose(result.setup ? 'setup' : 'login')
+    const returned = new URLSearchParams(location.search).get('synaxis_return')
+    if (returned) {
+      history.replaceState(null, '', location.pathname + location.hash)
+      try {
+        if (returned !== '1' || !result.oidc) throw Error()
+        const r = await apiFetch('/auth/oidc/finish', {
+          method: 'POST',
+          headers: { 'X-Synaxis-Account': '1' },
+        })
+        if (!r.ok) throw Error()
+        const account = await r.json()
+        if (!account.token) throw Error()
+        emit('connect', account.token, account.role)
+      } catch {
+        problem.value =
+          'Could not verify your identity. Try again or sign in with your password.'
+      }
+    }
   } catch {
     status.value = null
     problem.value =
@@ -204,6 +221,14 @@ onUnmounted(() => window.removeEventListener('online', retry))
             ? 'Connect'
             : 'Sign in'
       "
+    />
+    <q-btn
+      v-if="status.oidc && mode === 'login' && !challenged"
+      flat
+      no-caps
+      href="/auth/oidc/start"
+      label="Continue with single sign-on"
+      :disable="busy"
     />
     <q-btn
       v-if="status.legacy"

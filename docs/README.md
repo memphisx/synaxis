@@ -46,6 +46,7 @@ Start with a [project brief](workspace/projects.md#manage-projects-and-teams). G
 - [Resources and capacity](operations/resources.md) — CPU, memory, runtime and spending limits.
 - [Notifications](operations/notifications.md) — browser preferences, Pushover and HTTPS webhooks.
 - [History and analytics](operations/history.md) — retained runs, usage, estimates and exports.
+- [Owner single sign-on](operations/sso.md) — configure an optional OpenID Connect identity.
 - [Storage and upgrades](operations/maintenance.md) — backups, compatibility and reconnect behavior.
 - [Troubleshooting](operations/troubleshooting.md) — diagnose connection, profile, workspace and delivery issues.
 
