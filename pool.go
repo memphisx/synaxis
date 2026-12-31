@@ -122,6 +122,11 @@ type sample struct {
 	Partial     activitySummary
 }
 type frame struct {
+	// Owner-only response data belongs in the encrypted, transient frame,
+	// never in Node (which is broadcast to all dashboard roles).
+	Captions             map[string]codexCaption `json:",omitempty"`
+	Login                *loginFrame             `json:",omitempty"`
+	LoginUntil           time.Time               `json:",omitzero"`
 	Node                 Node
 	Connection, Instance string
 	Seq                  int
@@ -153,7 +158,10 @@ func (p *pool) readFrames(tx *sql.Tx, name string, keys map[string]string) (map[
 		if err = json.Unmarshal(raw, &f); err != nil {
 			return nil, err
 		}
-		a := &peer{Node: f.Node, instance: f.Instance, connection: f.Connection, seq: f.Seq, queue: f.Queue, observations: map[string]*observation{}}
+		a := &peer{Node: f.Node, captions: f.Captions, instance: f.Instance, connection: f.Connection, seq: f.Seq, queue: f.Queue, observations: map[string]*observation{}}
+		if f.Login != nil && time.Now().Before(f.LoginUntil) {
+			a.login, a.loginUntil = f.Login, f.LoginUntil
+		}
 		for id, o := range f.Observations {
 			a.observations[id] = &observation{o.Last, o.Quiet, o.Offset, o.Ack, o.Partial}
 		}
@@ -163,7 +171,10 @@ func (p *pool) readFrames(tx *sql.Tx, name string, keys map[string]string) (map[
 }
 
 func (p *pool) writeFrame(tx *sql.Tx, a *peer) error {
-	f := frame{Node: a.Node, Connection: a.connection, Instance: a.instance, Seq: a.seq, Queue: a.queue, Observations: map[string]sample{}}
+	f := frame{Node: a.Node, Captions: a.captions, Connection: a.connection, Instance: a.instance, Seq: a.seq, Queue: a.queue, Observations: map[string]sample{}}
+	if a.login != nil && time.Now().Before(a.loginUntil) {
+		f.Login, f.LoginUntil = a.login, a.loginUntil
+	}
 	for id, o := range a.observations {
 		f.Observations[id] = sample{o.last, o.quietSince, o.offset, o.acknowledged, o.partial}
 	}

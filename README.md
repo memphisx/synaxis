@@ -371,7 +371,7 @@ Upgrade both the control plane and client. As the owner, open **Profiles**, choo
 
 The worker uses the same profile as a normal launch and automatically checks status after a successful Claude or Codex login. A running CLI may need to be restarted to pick up changes. Signing in to a linked profile changes the account used by other processes sharing it.
 
-One sign-in runs per client. The worker cancels it after ten minutes or when its control connection drops. If the control plane switches replicas, check the profile before retrying. The panel relays prompts and responses through the control plane in memory. They are excluded from dashboard snapshots, session history and persistent command queues. **HTTP carries this traffic in clear text.** Use HTTPS or an isolated trusted network.
+One sign-in runs per client. The worker cancels it after ten minutes or when its control connection drops. If the control plane switches replicas, check the profile before retrying. The standalone server relays prompts and responses in memory. PostgreSQL replicas share active login state in the encrypted transient client frame in the unlogged live cache. Login output is cleared when the worker reports completion. They are excluded from dashboard snapshots, session history and persistent command queues. **HTTP carries this traffic in clear text.** Use HTTPS or an isolated trusted network.
 
 On macOS, [Claude Code manages its own credential storage](https://code.claude.com/docs/en/authentication). A Keychain write failure can still require attention on the Mac. Synaxis does not unlock Keychain or store the Mac login password.
 
