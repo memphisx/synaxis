@@ -61,6 +61,10 @@ For optional static registration, set SYNAXIS_CLIENTS to comma-separated name=ke
 
 ## Check available tools
 
+Run `synaxis doctor` as the client user before pairing or after an upgrade. It checks the current shell's PATH, runs each harness with `--version` in a temporary home, validates [launch presets](../workspace/profiles.md#launch-presets) and workspace settings, and checks the connection and CLI defaults of any local brokers it can reach. A background service may have a different PATH.
+
+The command exits with status 1 if every harness is missing, a checked setting is invalid, or a detected client is disconnected or has an unavailable default. A missing broker is normal before setup or with local terminals disabled. Check provider sign-in separately in **Profiles**.
+
 The client discovers `codex`, `claude` and `hermes` via PATH. Add `-shell` to offer /bin/sh. Harnesses can themselves run commands even with this flag off.
 
 **Clients → Client capabilities** compares the worker build with the replica serving your dashboard connection. Release packages show the source revision. Run `synaxis -version` to see the full revision on either binary. Local builds default to `development`. A difference is a rollout hint. Each tool’s reported features determine which controls are available. The harness table shows detection, task support, structured chat and local sign-in checks. Detection alone cannot confirm an active provider login. Set a **Machine group** in **Session capacity** to filter Clients by a shared label. This label does not change permissions.

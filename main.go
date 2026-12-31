@@ -15,7 +15,16 @@ import (
 func main() {
 	if len(os.Args) > 1 && os.Args[1] == "help" {
 		fmt.Print(localUsage)
-		fmt.Println("       synaxis archive -h\n       synaxis scan -h\n       synaxis -help          Server, client and service options")
+		fmt.Println("       synaxis doctor          Check the local client environment\n       synaxis archive -h\n       synaxis scan -h\n       synaxis -help          Server, client and service options")
+		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "doctor" {
+		if len(os.Args) != 2 {
+			log.Fatal("usage: synaxis doctor")
+		}
+		if !clientDoctor(os.Stdout) {
+			os.Exit(1)
+		}
 		return
 	}
 	if len(os.Args) > 1 && os.Args[1] == "archive" {

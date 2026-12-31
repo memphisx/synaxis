@@ -117,7 +117,8 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [x] Opt-in persistent one-hour client CPU and RAM history across dashboard and worker restarts.
 - [x] Linux NVIDIA utilization and VRAM with mixed DRM device support.
 - [ ] Validate readings on physical NVIDIA and mixed-GPU Linux hosts.
-- [ ] Harness installation, environment and MCP management, health checks.
+- [x] Local client preflight with `synaxis doctor` for harness versions, presets, workspace configuration, broker connectivity and CLI defaults.
+- [ ] Guided harness installation and upgrades, provider-specific health checks and additional MCP management.
 - [x] Persistent per-client concurrency limits, capacity-aware supervisor dispatch and client drain and resume controls.
 - [x] Per-profile concurrency limits for manual, scheduled and supervised launches.
 - [x] Queue priorities and optional deadlines for scheduled dispatch.
