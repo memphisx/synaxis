@@ -20,6 +20,7 @@ export function parseDefaults(draft) {
   )
     return
   return {
+    ...(draft.Preset ? { Preset: draft.Preset } : {}),
     Description,
     Model,
     Effort: Effort === 'Default' ? '' : Effort,

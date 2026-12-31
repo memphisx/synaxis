@@ -106,6 +106,12 @@ func (s clientService) render() (string, error) {
 	} else if mode != "" {
 		env = append(env, [2]string{"SYNAXIS_WORKSPACE_GIT", mode})
 	}
+	if raw := os.Getenv("SYNAXIS_PROFILE_PRESETS_FILE"); raw != "" {
+		if _, err := readPresets(raw); err != nil {
+			return "", err
+		}
+		env = append(env, [2]string{"SYNAXIS_PROFILE_PRESETS_FILE", raw})
+	}
 	if raw := os.Getenv("SYNAXIS_GIT_REMOTES"); raw != "" {
 		if _, err := trustedRemotes(raw, os.Getenv("SYNAXIS_WORKSPACE_GIT")); err != nil {
 			return "", err

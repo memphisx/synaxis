@@ -72,3 +72,27 @@ Local setup uses the same profile environment. **Check sign-in** reports only th
 When a structured session reports an authentication failure, open **Inbox → Sign-in → Check profile**. Synaxis selects the affected client, harness and profile. Sign in again if needed and choose **Check sign-in**. A successful check clears earlier sign-in alerts for that profile on that client. The original session keeps its failure details. Review the session before retrying.
 
 These alerts depend on provider errors. They do not predict token expiry. Other provider limits appear under **Provider** with a suggested next step.
+
+## Launch presets
+
+Use a preset to give a managed profile a specific environment or a local MCP server. On the client, save a JSON file in a directory you control, outside the workspace. Set its permissions to `0600` and set `SYNAXIS_PROFILE_PRESETS_FILE` to its absolute path before starting the client or installing its service.
+
+```json
+{
+  "review": {
+    "Tool": "Codex",
+    "Env": { "TZ": "UTC", "OMP_NUM_THREADS": "2" }
+  },
+  "editing": {
+    "Tool": "Claude Code",
+    "MCP": "/opt/synaxis/bin/editor-mcp"
+  }
+}
+```
+
+Remove the second entry unless you have installed that executable. Restart the client after editing the file. In **Profiles → Profile defaults**, select a preset and save. Choose **Standard** to clear it. If you remove a selected preset, new sessions wait until you choose a replacement or clear it.
+
+- Each client can offer 32 named presets. Use letters, digits, underscores or hyphens, up to 48 characters. The dashboard receives names grouped by harness. Keep secrets out of presets, executable paths and session output.
+- Codex, Claude Code and Hermes accept `TZ`, `CI`, `NO_COLOR`, `OMP_NUM_THREADS`, `OPENBLAS_NUM_THREADS` and `MKL_NUM_THREADS` as strings.
+- Codex and Claude Code can launch one trusted stdio MCP executable as `synaxis_preset`. Use an absolute path with no arguments. The executable runs with the client's privileges. Only offer tools you trust operators to select.
+- Linked profiles, sign-in, status checks and connections to existing live processes keep their original configuration.

@@ -53,6 +53,7 @@ type agent struct {
 	profileResult          *profileResult
 	workspaceRoot          string
 	gitMode                string
+	presets                launchPresets
 	gitSources             map[string]string
 	gitRemotes             map[string]string
 	gitResult              *gitResult
@@ -325,6 +326,11 @@ func (a *agent) applyLocked(c Command) {
 	if c.Tool == "Claude Code" && c.OneShot != nil && a.host != nil && a.host.Options[c.Tool].PartialMessages {
 		args = append([]string{"--include-partial-messages"}, args...)
 	}
+	args, env, err = a.applyPreset(c, args, env)
+	if err != nil {
+		p.Output = []byte(err.Error())
+		return
+	}
 	cmd := exec.Command(binaries[c.Tool], args...)
 	if c.Tool == "Claude Code" && c.Image != "" {
 		if a.host == nil || !a.host.Options[c.Tool].ImageStream || c.OneShot == nil {
@@ -584,7 +590,7 @@ func (a *agent) sample() {
 
 // Only read Synaxis metadata in direct profile directories.
 func (a *agent) machineInfo() *machineInfo {
-	info := &machineInfo{Defaults: map[string]map[string]profileDefaults{}, Archived: map[string][]string{}, OS: runtime.GOOS, Arch: runtime.GOARCH, CPUs: runtime.NumCPU(), Profiles: make(map[string][]string)}
+	info := &machineInfo{Presets: a.presets.names(), Defaults: map[string]map[string]profileDefaults{}, Archived: map[string][]string{}, OS: runtime.GOOS, Arch: runtime.GOARCH, CPUs: runtime.NumCPU(), Profiles: make(map[string][]string)}
 	for _, tool := range a.tools {
 		dir := filepath.Join(a.root, tool)
 		stat, err := os.Lstat(dir)
@@ -638,6 +644,10 @@ func worker(name, server, key string, shell, local bool) {
 	}
 	a := agent{dirty: make(chan struct{}, 1), root: filepath.Join(home, ".synaxis", "profiles")}
 	a.links = linkRoot(home, name, server)
+	a.presets, err = readPresets(os.Getenv("SYNAXIS_PROFILE_PRESETS_FILE"))
+	if err != nil {
+		log.Fatal(err)
+	}
 	a.capacityPath = filepath.Join(home, ".synaxis", "capacity-"+name+".json")
 	if err := a.loadCapacity(); err != nil {
 		log.Fatal(err)

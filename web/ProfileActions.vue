@@ -32,10 +32,12 @@ const canRename = computed(
     /^[a-zA-Z0-9_-]{1,48}$/.test(next.value) &&
     next.value.toLowerCase() !== props.profile.toLowerCase(),
 )
+const presets = computed(() => props.node?.Machine?.Presets?.[props.tool] || [])
 const draft = ref({})
 function editDefaults() {
   const d = profileDefaults(props.node, props.tool, props.profile)
   draft.value = {
+    Preset: d?.Preset || '',
     Description: d?.Description || '',
     Model: d?.Model || '',
     Effort: d?.Effort || 'Default',
@@ -49,7 +51,10 @@ const levels = computed(
   () => harnessOptions(props.node, props.tool, props.profile).efforts,
 )
 const defaults = computed(
-  () => levels.value.includes(draft.value.Effort) && parseDefaults(draft.value),
+  () =>
+    (!draft.value.Preset || presets.value.includes(draft.value.Preset)) &&
+    levels.value.includes(draft.value.Effort) &&
+    parseDefaults(draft.value),
 )
 let timeout
 onUnmounted(() => clearTimeout(timeout))
@@ -235,6 +240,33 @@ async function submit(action) {
           Saved on this client and visible to operators. Keep credentials out of
           these fields. Leave fields blank to clear them.
         </p>
+        <div
+          v-if="presets.length || draft.Preset"
+          role="group"
+          aria-label="Launch preset"
+        >
+          <div class="text-caption">Launch preset</div>
+          <div class="row q-gutter-xs">
+            <q-btn
+              v-for="key in ['', ...presets]"
+              :key="key"
+              no-caps
+              dense
+              :flat="draft.Preset !== key"
+              unelevated
+              :color="draft.Preset === key ? 'primary' : undefined"
+              :aria-pressed="draft.Preset === key"
+              :label="key || 'Standard'"
+              @click="draft.Preset = key"
+            />
+          </div>
+          <div
+            v-if="draft.Preset && !presets.includes(draft.Preset)"
+            role="alert"
+          >
+            The preset {{ draft.Preset }} is unavailable. Choose a replacement.
+          </div>
+        </div>
         <q-input
           outlined
           dense

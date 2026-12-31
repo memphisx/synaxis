@@ -454,11 +454,18 @@ try {
   await page.getByLabel('Profile name', { exact: true }).fill('newprofile')
   await click('Create profile')
   await click('Profile defaults')
+  await click('review-mode')
   await page.getByLabel('Profile description').fill('Code review work')
   await page.getByLabel('Preferred model').fill('review-model')
   await page.getByLabel('Default memory (MiB)').fill('2048')
   await click('Save defaults')
   await page.getByText('Code review work', { exact: true }).waitFor()
+  await click('Profile defaults')
+  await page
+    .locator('button[aria-pressed="true"]')
+    .filter({ hasText: 'review-mode' })
+    .waitFor()
+  await click('Cancel')
   await click('Rename profile')
   await page.getByLabel('New profile name').fill('reviewer')
   await click('Confirm rename')
@@ -763,13 +770,11 @@ try {
   const png = await page.evaluate(
     () => document.createElement('canvas').toDataURL().split(',')[1],
   )
-  await page
-    .getByLabel('Choose an image')
-    .setInputFiles({
-      name: 'demo.png',
-      mimeType: 'image/png',
-      buffer: Buffer.from(png, 'base64'),
-    })
+  await page.getByLabel('Choose an image').setInputFiles({
+    name: 'demo.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(png, 'base64'),
+  })
   await page.getByAltText('Prepared image attachment').waitFor()
   await page.getByLabel('Prompt', { exact: true }).fill('Run tests')
   await click('Start session')

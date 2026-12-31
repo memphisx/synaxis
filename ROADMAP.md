@@ -75,7 +75,7 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [x] Create, rename, archive and restore client-local profiles.
 - [x] Client-local profile descriptions, colours, model and effort preferences and resource defaults for manual launches.
 - [x] Permanent removal of archived profiles with typed confirmation.
-- [ ] Provider configuration, environment and MCP settings.
+- [x] Select [client-defined launch presets](docs/workspace/profiles.md#launch-presets) for managed profiles. Allowlisted environment settings work across all three providers. Codex and Claude Code also support local stdio MCP executables.
 - [ ] Guided local authentication, status and expiry warnings across supported providers.
 - [x] Opt-in directory browsing, Git project markers and per-client browser bookmarks.
 - [x] Optional client-enforced launch directory restrictions for sessions, continuations and delegated work.

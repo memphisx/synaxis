@@ -124,6 +124,7 @@ type Session struct {
 	Offset                    int64
 }
 type profileDefaults struct {
+	Preset      string `json:",omitempty"`
 	Description string
 	Model       string
 	Effort      string
@@ -133,13 +134,14 @@ type profileDefaults struct {
 }
 
 func (d profileDefaults) valid(tool string) bool {
-	return len(d.Description) <= 240 && !strings.ContainsAny(d.Description, "\x00\r\n") &&
+	return (d.Preset == "" || valid.MatchString(d.Preset)) && len(d.Description) <= 240 && !strings.ContainsAny(d.Description, "\x00\r\n") &&
 		slices.Contains([]string{"", "Blue", "Teal", "Purple", "Amber", "Rose"}, d.Color) &&
 		(&runOptions{Model: d.Model, Effort: d.Effort}).valid(tool) &&
 		d.CPUPercent >= 0 && d.CPUPercent <= 102400 && d.MemoryMiB >= 0 && d.MemoryMiB <= 16777216
 }
 
 type machineInfo struct {
+	Presets       map[string][]string                   `json:",omitempty"`
 	LocalProfiles map[string]string                     `json:",omitempty"`
 	Links         map[string]map[string]string          `json:",omitempty"`
 	Defaults      map[string]map[string]profileDefaults `json:",omitempty"`
@@ -1087,7 +1089,12 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 			w.Write([]byte(c.ID))
 			return
 		case "edit-profile":
-			if !p.CanEditProfiles || ((c.Operation == "local-default" || c.Operation == "local-reset") && (!p.LocalTerminal || !p.CanChooseLocalProfile)) || (c.Operation == "purge" && (!p.CanPurge || p.Machine == nil || !slices.Contains(p.Machine.Archived[c.Tool], c.Profile))) || (c.Defaults != nil && !p.CanSetDefaults) || !c.validProfileEdit() || !slices.Contains(p.Tools, c.Tool) {
+			local := c.Operation == "local-default" || c.Operation == "local-reset"
+			if !p.CanEditProfiles || !c.validProfileEdit() || !slices.Contains(p.Tools, c.Tool) ||
+				local && (!p.LocalTerminal || !p.CanChooseLocalProfile) ||
+				c.Operation == "purge" && (!p.CanPurge || p.Machine == nil || !slices.Contains(p.Machine.Archived[c.Tool], c.Profile)) ||
+				c.Defaults != nil && !p.CanSetDefaults ||
+				c.Defaults != nil && c.Defaults.Preset != "" && (p.Machine == nil || !slices.Contains(p.Machine.Presets[c.Tool], c.Defaults.Preset)) {
 				w.WriteHeader(400)
 				return
 			}

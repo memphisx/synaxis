@@ -224,6 +224,9 @@ func (a *agent) editProfile(c Command) string {
 		return "Profile storage unavailable"
 	}
 	if c.Operation == "defaults" {
+		if c.Defaults == nil || c.Defaults.Preset != "" && a.presets[c.Defaults.Preset].Tool != c.Tool {
+			return "Launch preset unavailable"
+		}
 		path := filepath.Join(dir, c.Profile)
 		if info, err := os.Lstat(path); err != nil || !info.IsDir() {
 			return "Source profile unavailable"
