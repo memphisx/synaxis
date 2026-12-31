@@ -85,6 +85,12 @@ func openPool(ctx context.Context, url, admin, cacheKey string, keys, mcp map[st
 	}
 	p := &pool{db: db, admin: admin, keys: keys, mcp: mcp, box: box}
 	p.pairs, _ = newPairs(db, "", keys)
+	if sender != nil && sender.push != nil {
+		if err := sender.push.bind(startup, db, ""); err != nil {
+			db.Close()
+			return nil, err
+		}
+	}
 	p.push = sender
 	go p.listen(ctx, url)
 	go p.maintain(ctx)

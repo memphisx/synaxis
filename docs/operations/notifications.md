@@ -2,9 +2,9 @@
 
 # Notifications
 
-Choose browser alerts or send exit and spending events through Pushover or an HTTPS webhook.
+Choose connected dashboard alerts or send events through Web Push, Pushover or an HTTPS webhook.
 
-[Browser preferences](#browser-preferences) · [Project spending](#project-spending) · [Optional exit alerts](#optional-exit-alerts) · [Pushover](#pushover)
+[Browser preferences](#browser-preferences) · [Web Push](#web-push) · [Project spending](#project-spending) · [Optional exit alerts](#optional-exit-alerts) · [Pushover](#pushover)
 
 ## Browser preferences
 
@@ -13,6 +13,19 @@ In **Settings**, choose dashboard pop-ups separately from background notificatio
 When multiple events of the same type arrive together, the dashboard shows one pop-up with a count. Tool permission requests appear first. Use the action on the pop-up to open the relevant page and review individual items. Updates arriving separately can produce separate pop-ups.
 
 Under **Settings → Quiet hours**, set a daily interval in this device’s local time. The default interval runs from 22:00 through the night until 07:00. Muting is off by default. During the interval, Synaxis skips dashboard pop-ups and background alerts without replaying them later. Tool permission requests can still interrupt you unless you turn off the exception. Check Approvals, Inbox and Projects for current activity. Quiet hours leave Pushover watches unchanged.
+
+## Web Push
+
+Use this when you want watched session exits, project budget warnings and host pressure alerts after closing the dashboard.
+
+1. Serve Synaxis over HTTPS. Set `SYNAXIS_WEB_PUSH_CONTACT` to an operator-controlled public HTTPS contact page on all replicas. Browsers’ delivery services receive this URL. Leave the default exit webhook and Pushover credentials unset. Event-specific webhooks still take precedence.
+2. Sign in as the owner in a browser that supports Push API and service workers. Open **Settings → Web Push**, choose **Enable Web Push** and grant notification permission. In the Android app choose **Use browser sign-in** to use the browser for this feature.
+3. Enable an exit watch on a test session and close the dashboard. End the session and check the notification. Select it to open History. Delivery depends on browser and operating system settings.
+4. Use **Disable on this browser** before giving up a shared device. For a lost device choose **Remove all browsers** and enroll your remaining devices again. Signing out leaves registrations active.
+
+The server accepts up to 12 browser subscriptions using Google, Mozilla and Apple browser delivery endpoints. Web Push sends only the destination page. The service worker supplies fixed text and groups notices by destination. Push messages expire after 30 minutes. Quiet hours apply to connected dashboard alerts only. An accepted delivery means at least one browser service accepted the request. The server retries transient failures only when none accepted, and removes expired registrations.
+
+The signing key and registrations live in the private state directory or shared database. Protect backups accordingly. Restoring an older backup may restore registrations you previously removed. Clear registrations after a restore when needed.
 
 ## Project spending
 

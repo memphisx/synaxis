@@ -1177,6 +1177,10 @@ func serve(listen string) {
 	if err != nil {
 		log.Fatal(err)
 	}
+	sender, err = defaultPush(mustSetting("SYNAXIS_WEB_PUSH_CONTACT"), sender)
+	if err != nil {
+		log.Fatal(err)
+	}
 	if err := sender.configure(mustSetting("SYNAXIS_BUDGET_WEBHOOK"), mustSetting("SYNAXIS_PRESSURE_WEBHOOK"), mustSetting("SYNAXIS_ALERT_PRIORITIES")); err != nil {
 		log.Fatal(err)
 	}
@@ -1232,6 +1236,9 @@ func serve(listen string) {
 			return pool.run(ctx, "", true, false, func(u *unit) error { return fn(u.b) })
 		}
 		auth := newAccounts(r.db, "", legacy)
+		if sender != nil {
+			auth.push = sender.push
+		}
 		auth.sso = sso
 		if err := auth.prepare(context.Background()); err != nil {
 			log.Fatal(err)
@@ -1253,6 +1260,12 @@ func serve(listen string) {
 		auth.sso = sso
 		if err := auth.prepare(context.Background()); err != nil {
 			log.Fatal(err)
+		}
+		if sender != nil && sender.push != nil {
+			auth.push = sender.push
+			if err := auth.push.bind(context.Background(), nil, dir); err != nil {
+				log.Fatal("Unable to initialize browser push storage")
+			}
 		}
 		pairs, err := newPairs(nil, dir, keys)
 		if err != nil {

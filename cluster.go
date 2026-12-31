@@ -151,6 +151,9 @@ func walkState(dir string, visit func(string, string, []byte) error) error {
 		} else if name == ".pairings" {
 			key = "pairings"
 			value = &[]pair{}
+		} else if name == ".webpush" {
+			key = "webpush"
+			value = &pushState{}
 		} else if name == ".operator" {
 			key = "operator"
 			value = &operatorAccount{}
@@ -176,6 +179,10 @@ func walkState(dir string, visit func(string, string, []byte) error) error {
 			return fmt.Errorf("unexpected data in %s", entry.Name())
 		}
 		switch v := value.(type) {
+		case *pushState:
+			if !v.valid() {
+				return errPushState
+			}
 		case *operatorAccount:
 			if !v.validRecord() {
 				return fmt.Errorf("invalid operator account")

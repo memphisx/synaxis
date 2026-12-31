@@ -22,6 +22,8 @@ mkdir -p "$tmp/.codex/app-server-control"
 ln -s "$tmp/mock.sock" "$tmp/.codex/app-server-control/app-server-control.sock"
 "$tmp/daemon" "$tmp/mock.sock" &
 daemon=$!
+unset SYNAXIS_WEB_PUSH_CONTACT_FILE
+export SYNAXIS_WEB_PUSH_CONTACT=https://example.invalid/contact
 unset SYNAXIS_ADMIN SYNAXIS_CLUSTER_KEY_FILE SYNAXIS_EXIT_WEBHOOK SYNAXIS_EXIT_WEBHOOK_FILE
 export SYNAXIS_CLUSTER_KEY=test-only-cache-key-12345678 SYNAXIS_CLIENTS=Atlas=test-only-client-123456789 SYNAXIS_HISTORY_DIR="$tmp/data"
 export SYNAXIS_MCP_KEYS=Atlas=test-only-mcp-1234567890123

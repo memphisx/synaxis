@@ -46,3 +46,42 @@ test('notification clicks select only the expected dashboard page', async () => 
     }
   }
 })
+
+test('closed dashboard pushes only use fixed messages and internal destinations', async () => {
+  const events = {}
+  let notice
+  const self = {
+    registration: {
+      showNotification: async (title, opts) => {
+        notice = { title, ...opts }
+      },
+    },
+    addEventListener: (key, fn) => {
+      events[key] = fn
+    },
+  }
+  runInNewContext(source, { self, URL, __VERSION__: 'test', __SHELL__: [] })
+  for (const input of [
+    'clients',
+    'projects',
+    'history',
+    'private-output',
+    'constructor',
+  ]) {
+    let done
+    events.push({
+      data: { text: () => input },
+      waitUntil: (task) => {
+        done = task
+      },
+    })
+    await done
+    assert.equal(notice.title, 'Synaxis')
+    assert.equal(
+      notice.tag,
+      'synaxis-' +
+        (['clients', 'projects', 'history'].includes(input) ? input : 'inbox'),
+    )
+    assert.doesNotMatch(notice.body, /private-output|constructor/)
+  }
+})

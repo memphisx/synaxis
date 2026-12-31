@@ -56,3 +56,21 @@ self.addEventListener('notificationclick', (event) => {
     })(),
   )
 })
+
+self.addEventListener('push', (event) => {
+  const destination = event.data?.text()
+  const messages = {
+    clients: 'A machine needs attention. Open Clients to review usage.',
+    projects:
+      'A budget threshold was reached. Open Projects to review spending.',
+    history: 'A watched session ended. Open History to review it.',
+  }
+  const page = Object.hasOwn(messages, destination) ? destination : 'inbox'
+  event.waitUntil(
+    self.registration.showNotification('Synaxis', {
+      body: messages[page] || 'Open Synaxis to review new activity.',
+      icon: '/icon-192.png',
+      tag: 'synaxis-' + page,
+    }),
+  )
+})

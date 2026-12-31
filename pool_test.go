@@ -40,6 +40,28 @@ func TestSharedReplicas(t *testing.T) {
 		defer server.Close()
 		servers = append(servers, server)
 	}
+	t.Run("shared browser push", func(t *testing.T) {
+		var writes sync.WaitGroup
+		for i, p := range replicas {
+			writes.Go(func() {
+				b := &browserPush{}
+				if err := b.bind(ctx, p.db, ""); err != nil {
+					t.Error(err)
+					return
+				}
+				sub := fixtureSubscription(t, string(rune('a'+i)))
+				_, err := b.state(ctx, func(s *pushState) error { s.Devices = append(s.Devices, sub); return nil })
+				if err != nil {
+					t.Error(err)
+				}
+			})
+		}
+		writes.Wait()
+		s, err := (&browserPush{db: replicas[0].db}).state(ctx, nil)
+		if err != nil || len(s.Devices) != 3 {
+			t.Fatal("registrations lost", err)
+		}
+	})
 	t.Run("concurrent project uploads", func(t *testing.T) {
 		db := replicas[0].db
 		if _, err := db.ExecContext(ctx, `INSERT INTO synaxis_projects VALUES('fixture',0,'{"ID":"fixture"}')`); err != nil {

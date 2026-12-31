@@ -1,4 +1,5 @@
 <script setup>
+import BrowserPush from './BrowserPush.vue'
 import OwnerPassword from './OwnerPassword.vue'
 import SystemHealth from './SystemHealth.vue'
 import OperatorMembers from './OperatorMembers.vue'
@@ -180,7 +181,7 @@ async function background(enabled) {
           {{
             pushover
               ? 'Review the exit alert toggle before starting a session. Existing watches stay unchanged.'
-              : 'Configure Pushover or an exit webhook on the control plane to enable exit alerts.'
+              : 'Configure Web Push, Pushover or an exit webhook on the control plane to enable exit alerts.'
           }}
         </p>
       </div>
@@ -194,6 +195,7 @@ async function background(enabled) {
         />
       </div>
     </section>
+    <BrowserPush v-if="ownerToken" :token="ownerToken" />
     <SystemHealth
       v-if="ownerToken"
       :token="ownerToken"

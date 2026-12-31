@@ -179,7 +179,8 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [x] Group dashboard events by category within each update, prioritize tool permission requests and link to review pages.
 - [x] HTTPS exit webhooks with bounded retries and persisted delivery outcomes.
 - [x] Configure delivery priorities by event and separate webhook destinations for project budgets and host pressure.
-- [ ] Grouping, actions and delivery history across additional channels. Web Push and optional messaging integrations.
+- [x] Owner Web Push subscriptions, grouped notices and internal links for watched exits, host pressure and budget warnings.
+- [ ] Additional messaging integrations and per-device delivery history.
 - [x] Scheduled reporting agents with fresh workflow snapshots, decision summaries, change indicators, blockers and daily digests.
 - [x] Retained usage reports by harness, model, client, profile, workspace, workflow and calendar period with JSON export.
 - [x] Project and Factory spending cards with estimated amounts, pricing coverage and budget warnings at 80% and 100%.
@@ -202,7 +203,8 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [x] Browser-local saved control-plane addresses with a fresh sign-in at the destination.
 - [x] Optional browser dictation with editable preview for structured prompts and chat. Speech recognition tested with a browser fixture.
 - [x] Share a control-plane address via a locally generated QR code with separate phone sign-in.
-- [ ] Background push when the app is closed and automatic server discovery.
+- [x] Background delivery with the dashboard closed via Web Push in supported browsers and installed PWAs.
+- [ ] Automatic server discovery and native closed-app delivery.
 - [x] Android WebView client with a native server picker and signed universal APK packaging in GitHub Releases.
 - [x] Opt-in Android app lock with biometric or screen lock confirmation.
 - [ ] Physical-device testing, native notifications and secure pairing.

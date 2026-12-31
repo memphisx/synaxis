@@ -352,6 +352,7 @@ async function capture(theme, width, height, mode = 'busy') {
       })
     }
     const data = {
+      '/auth/push': { count: 0, enabled: false, key: 'fixture' },
       '/auth/status': { setup: false, oidc: mode === 'busy' },
       '/auth/oidc/finish': { token: 'mock', role: 'owner' },
       '/auth/diagnostics': {

@@ -37,6 +37,7 @@ func migrate(ctx context.Context, db *sql.DB) error {
 	if _, err = tx.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS synaxis_host_minutes(client text, stamp timestamptz, cpu double precision, ram double precision, gpu integer, PRIMARY KEY(client,stamp));
  CREATE INDEX IF NOT EXISTS synaxis_host_expiry ON synaxis_host_minutes(stamp);
  CREATE TABLE IF NOT EXISTS synaxis_files(project text PRIMARY KEY,payload bytea NOT NULL);
+ CREATE TABLE IF NOT EXISTS synaxis_webpush(singleton boolean PRIMARY KEY CHECK(singleton),payload bytea NOT NULL);
  CREATE TABLE IF NOT EXISTS synaxis_pairings(singleton boolean PRIMARY KEY CHECK(singleton),payload bytea NOT NULL);
  INSERT INTO synaxis_pairings VALUES(true,'[]') ON CONFLICT DO NOTHING;
  CREATE TABLE IF NOT EXISTS synaxis_operator(singleton boolean PRIMARY KEY CHECK(singleton), account bytea, protected boolean NOT NULL);
@@ -98,6 +99,12 @@ func migrate(ctx context.Context, db *sql.DB) error {
 					if err = h.recordHost(client, sample, sample.Stamp); err != nil {
 						return err
 					}
+				}
+				continue
+			}
+			if key == "webpush" {
+				if _, err = tx.ExecContext(ctx, "INSERT INTO synaxis_webpush VALUES(true,$1)", []byte(raw)); err != nil {
+					return err
 				}
 				continue
 			}

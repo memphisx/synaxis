@@ -21,6 +21,7 @@ type alertAttempt struct {
 }
 
 type alertSender struct {
+	push                  *browserPush
 	routes                map[string]string
 	priority              map[string]string
 	token, user, endpoint string
@@ -114,6 +115,9 @@ func (p *alertSender) post(ctx context.Context, msg string, event map[string]str
 		hook = true
 	}
 	level := p.priority[kind]
+	if p.push != nil && p.routes[kind] == "" {
+		return p.push.send(ctx, kind, level)
+	}
 	form := url.Values{"token": {p.token}, "user": {p.user}, "title": {"Synaxis"}, "message": {msg}}
 	if level != "" {
 		if hook {

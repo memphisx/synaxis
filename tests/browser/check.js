@@ -10,6 +10,48 @@ try {
   page.setDefaultTimeout(10000)
   // Exercise dictation without recording audio or contacting a speech service.
   await page.addInitScript(() => {
+    // Exercise browser registration without contacting a delivery service.
+    let current = null
+    Object.defineProperty(Notification, 'requestPermission', {
+      value: async () => 'granted',
+    })
+    Object.defineProperty(PushManager.prototype, 'getSubscription', {
+      value: async () => current,
+    })
+    Object.defineProperty(PushManager.prototype, 'subscribe', {
+      value: async ({ applicationServerKey }) => {
+        const pair = await crypto.subtle.generateKey(
+          { name: 'ECDH', namedCurve: 'P-256' },
+          true,
+          ['deriveBits'],
+        )
+        const encode = (bytes) =>
+          btoa(String.fromCharCode(...bytes))
+            .replaceAll('+', '-')
+            .replaceAll('/', '_')
+            .replaceAll('=', '')
+        const keys = {
+          auth: encode(crypto.getRandomValues(new Uint8Array(16))),
+          p256dh: encode(
+            new Uint8Array(
+              await crypto.subtle.exportKey('raw', pair.publicKey),
+            ),
+          ),
+        }
+        current = {
+          options: { applicationServerKey },
+          unsubscribe: async () => {
+            current = null
+            return true
+          },
+          toJSON: () => ({
+            endpoint: 'https://fcm.googleapis.com/fcm/send/synthetic-browser',
+            keys,
+          }),
+        }
+        return current
+      },
+    })
     window.SpeechRecognition = class {
       start() {
         window.recognizer = this
@@ -1478,6 +1520,14 @@ try {
     .fill('rotated fixture password')
   await click('Sign in')
   await page.locator('.settings-page').waitFor()
+  await click('Enable Web Push')
+  await page.getByText('1 registered browser · On here').waitFor()
+  await click('Disable on this browser')
+  await page.getByText('0 registered browsers · Off here').waitFor()
+  await click('Enable Web Push')
+  await click('Remove all browsers')
+  await click('Confirm removal')
+  await page.getByText('0 registered browsers · Off here').waitFor()
   await page.context().setOffline(true)
   await page.reload()
   await page.getByRole('heading', { name: 'Connection unavailable' }).waitFor()

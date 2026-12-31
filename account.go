@@ -36,6 +36,7 @@ func (u operatorAccount) derive(password string) ([]byte, error) {
 }
 
 type accounts struct {
+	push        *browserPush
 	factorClock func() time.Time
 	sso         *ownerSSO
 	editMu      sync.Mutex
@@ -222,6 +223,7 @@ func (a *accounts) routes(next http.Handler, internal string) http.Handler {
 		mux.HandleFunc("GET /auth/oidc/callback", a.oidcLogin)
 		mux.HandleFunc("POST /auth/oidc/finish", a.oidcLogin)
 	}
+	mux.HandleFunc("POST /auth/push", a.pushRegistration)
 	mux.HandleFunc("POST /auth/enrollment", a.enrollment)
 	mux.HandleFunc("POST /auth/password", a.changePassword)
 	mux.HandleFunc("/auth/members", a.manage(internal))

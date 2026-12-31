@@ -334,7 +334,7 @@ async function submit() {
           <p v-if="draft.NotifyBudget">
             {{
               !budgetChannel
-                ? 'Delivery paused. Configure Pushover or a webhook on the server.'
+                ? 'Delivery paused. Configure Web Push, Pushover or a webhook on the server.'
                 : Number(draft.BudgetUSD) > 0
                   ? 'The server sends alerts even when the dashboard is closed. Estimates count toward the target.'
                   : 'Enter a positive target or turn off alerts.'
