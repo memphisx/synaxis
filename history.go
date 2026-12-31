@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -36,6 +37,7 @@ type record struct {
 }
 
 type history struct {
+	metrics  map[string]metricHours
 	pairs    *pairings
 	outboxes map[string]outbox
 	store    *clusterStore
@@ -54,6 +56,9 @@ func openHistory(dir string, keys map[string]string) (*history, error) {
 		return nil, err
 	}
 	for name := range keys {
+		if err := h.loadMetrics(name); err != nil {
+			log.Printf("metrics for %s: %v", name, err)
+		}
 		if err := h.loadFileOutbox(name); err != nil {
 			return nil, err
 		}

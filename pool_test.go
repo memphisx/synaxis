@@ -141,10 +141,21 @@ func TestSharedReplicas(t *testing.T) {
 	agent := socket(0, "/stream/desk")
 	defer agent.Close()
 	report := Report{Instance: "test-instance", CodexCaptions: map[string]codexCaption{"example": {Title: "private-caption"}}, Node: Node{CanJoinCodex: true, Tools: []string{"Codex"}, TaskTools: []string{"Codex"}, Sessions: []*Session{{ID: "demo", Status: "running", Output: []byte("private-terminal-text")}}}}
+	report.Host = &hostUsage{Sampled: time.Now(), GPUs: []gpuUsage{{Busy: 98}}}
 	if err := agent.WriteJSON(report); err != nil {
 		t.Fatal(err)
 	}
 	waitFor("private-terminal-text")
+	t.Run("daily metrics across replicas", func(t *testing.T) {
+		r := httptest.NewRequest("GET", "/history?metrics=desk", nil)
+		r.Header.Set("Authorization", "Bearer "+admin)
+		w := httptest.NewRecorder()
+		servers[2].Config.Handler.ServeHTTP(w, r)
+		var rows []hostSample
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &rows) != nil || len(rows) != 1 || rows[0].GPU == nil || *rows[0].GPU != 98 || strings.Contains(w.Body.String(), "private-") {
+			t.Fatal(w.Code, w.Body.String())
+		}
+	})
 	if !bytes.Contains(post(2, "/api", `{"Action":"codex-captions","Node":"desk"}`), []byte("private-caption")) {
 		t.Fatal("owner could not retrieve caption across replicas")
 	}

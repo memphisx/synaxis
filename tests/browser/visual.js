@@ -137,6 +137,12 @@ function fixtures(mode, i) {
                   ]
                 : [],
             Sampled: time(30 - i),
+            Recent: Array.from({ length: 60 }, (_, k) => ({
+              Stamp: time(30 - i + (59 - k) * 10),
+              CPU: k === 48 ? 97 : 32 + 12 * Math.sin(k + j),
+              RAM: 50 + 10 * Math.cos(k / 4),
+              GPU: j === 1 ? (k === 48 ? 99 : 74) : undefined,
+            })),
             Trend: Array.from({ length: 45 }, (_, k) => ({
               Stamp: time((45 - k) * 60),
               CPU: 32 - j * 6 + 12 * Math.sin(k + j) + (k % 7) * 3,
@@ -271,6 +277,22 @@ async function capture(theme, width, height, mode = 'busy') {
             { Title, Folder: k === 1 ? 'Beacon' : 'Harbour' },
           ]),
         ),
+      })
+    }
+    if (path === '/history' && url.searchParams.has('metrics')) {
+      const name = url.searchParams.get('metrics')
+      return route.fulfill({
+        json:
+          name === '*'
+            ? mode === 'busy'
+              ? { Retired: time(4000) }
+              : {}
+            : Array.from({ length: 1440 }, (_, i) => ({
+                Stamp: time((1440 - i) * 60),
+                CPU: i === 20 ? 99 : 23 + 17 * Math.sin(i / 36),
+                RAM: 44 + 9 * Math.sin(i / 24),
+                GPU: 60 + 21 * Math.sin(i / 60),
+              })),
       })
     }
     const data = {
@@ -591,6 +613,27 @@ async function capture(theme, width, height, mode = 'busy') {
           if ((await meter.getAttribute('value')) !== '74')
             throw Error('GPU utilization')
           await shot('GPU resources')
+          await p.getByText('Recent host usage · 60 samples').click()
+          await p.getByText('Peak 99.0%').waitFor()
+          await shot('Background metrics')
+          await p.getByLabel('Show hourly history from client').check()
+          await p.getByText('Recent host usage · 45 samples').waitFor()
+          await p
+            .locator('.machine-list button')
+            .filter({ hasText: 'Vega' })
+            .click()
+          await p.getByText(/Last sample ·/).waitFor()
+          await p.getByText('Recent host usage · 60 samples').click()
+          await p.getByText('Peak 97.0%').waitFor()
+          await shot('Offline metrics')
+          await p
+            .locator('.machine-list button')
+            .filter({ hasText: 'Retired' })
+            .click()
+          await p.locator('.day .CPU').waitFor()
+          await p.locator('.day .CPU').click()
+          await p.locator('.day table:visible').waitFor()
+          await shot('Daily peaks')
           await p
             .locator('.machine-list button')
             .filter({ hasText: 'Atlas' })

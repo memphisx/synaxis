@@ -33,7 +33,9 @@ func migrate(ctx context.Context, db *sql.DB) error {
 	if _, err = tx.ExecContext(ctx, "SELECT pg_advisory_xact_lock(1937337953,1)"); err != nil {
 		return err
 	}
-	if _, err = tx.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS synaxis_pairings(singleton boolean PRIMARY KEY CHECK(singleton),payload bytea NOT NULL);
+	if _, err = tx.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS synaxis_host_minutes(client text, stamp timestamptz, cpu double precision, ram double precision, gpu integer, PRIMARY KEY(client,stamp));
+ CREATE INDEX IF NOT EXISTS synaxis_host_expiry ON synaxis_host_minutes(stamp);
+ CREATE TABLE IF NOT EXISTS synaxis_pairings(singleton boolean PRIMARY KEY CHECK(singleton),payload bytea NOT NULL);
  INSERT INTO synaxis_pairings VALUES(true,'[]') ON CONFLICT DO NOTHING;
  CREATE TABLE IF NOT EXISTS synaxis_operator(singleton boolean PRIMARY KEY CHECK(singleton), account bytea, protected boolean NOT NULL);
  CREATE UNLOGGED TABLE IF NOT EXISTS synaxis_logins(digest bytea PRIMARY KEY, expires timestamptz NOT NULL)`); err != nil {

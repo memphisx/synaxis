@@ -683,6 +683,14 @@ const lifecycle = computed(() =>
     ]),
   ),
 )
+async function hostMetrics(name, signal) {
+  const res = await fetch('/history?metrics=' + encodeURIComponent(name), {
+    headers: { Authorization: 'Bearer ' + key.value },
+    signal,
+  })
+  if (!res.ok) throw Error()
+  return res.json()
+}
 const historyVersion = ref(0)
 watch(
   [expanded, connected, lifecycle, historyVersion],
@@ -1373,6 +1381,7 @@ watch(
         @open="openClient"
       />
       <Clients
+        :metrics="hostMetrics"
         :pair="pairing"
         @profiles="
           (client) => {

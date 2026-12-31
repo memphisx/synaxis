@@ -162,8 +162,47 @@ type gpuUsage struct {
 type hostSample struct {
 	Stamp    time.Time
 	CPU, RAM *float64
+	GPU      *int `json:",omitempty"`
 }
+
+// All devices report utilization as percentages. Retain the busiest device
+// per sample so an idle second GPU cannot dilute a saturation spike.
+func hostPoint(h *hostUsage) hostSample {
+	sample := hostSample{Stamp: h.Sampled.UTC(), CPU: h.CPU}
+	if h.Memory > 0 && h.Available <= h.Memory {
+		ram := 100 * (1 - float64(h.Available)/float64(h.Memory))
+		sample.RAM = &ram
+	}
+	for _, g := range h.GPUs {
+		if g.Busy >= 0 && g.Busy <= 100 && (sample.GPU == nil || g.Busy > *sample.GPU) {
+			busy := g.Busy
+			sample.GPU = &busy
+		}
+	}
+	return sample
+}
+
+// Worker heartbeats and terminal writes repeat the same host snapshot.
+// Never mutate a slice already handed to a dashboard writer.
+func recentHost(rows []hostSample, h *hostUsage) []hostSample {
+	if h == nil || h.Sampled.IsZero() {
+		return rows
+	}
+	if len(rows) > 0 && rows[len(rows)-1].Stamp.Equal(h.Sampled) {
+		return rows
+	}
+	rows = rows[max(0, len(rows)-59):]
+	next := make([]hostSample, 0, len(rows)+1)
+	for _, r := range rows {
+		if r.Stamp.Before(h.Sampled) && h.Sampled.Sub(r.Stamp) < 10*time.Minute {
+			next = append(next, r)
+		}
+	}
+	return append(next, hostPoint(h))
+}
+
 type hostUsage struct {
+	Recent     []hostSample `json:",omitempty"`
 	Trend      []hostSample `json:",omitempty"`
 	TrendError bool         `json:",omitempty"`
 	GPUs       []gpuUsage   `json:",omitempty"`
@@ -425,6 +464,7 @@ type Report struct {
 	Instance string
 }
 type peer struct {
+	recent   []hostSample
 	captions map[string]codexCaption
 
 	login      *loginFrame
@@ -505,6 +545,11 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 				continue
 			}
 			n := p.Node
+			if n.Host != nil {
+				host := *n.Host
+				host.Recent = p.recent
+				n.Host = &host
+			}
 			n.ServerBuild = buildRevision
 			n.Labels = map[string]*sessionLabel{}
 			n.Pushover = h.enabled
@@ -534,6 +579,10 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 			w.WriteHeader(401)
 			return
 		}
+		if host := r.URL.Query().Get("metrics"); host != "" {
+			h.serveMetrics(w, keys, host)
+			return
+		}
 		mu.Lock()
 		data, err := json.Marshal(h.rows)
 		mu.Unlock()
@@ -560,7 +609,11 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 		reconcile := p == nil || p.instance != report.Instance || !sameLifecycle(p.Sessions, report.Sessions) || len(p.queue) > 0 || p.taskRetry
 		fresh := p == nil || p.instance != report.Instance
 		if fresh {
+			prior := p
 			p = h.restore(name, report)
+			if prior != nil {
+				p.recent = prior.recent
+			}
 		}
 		if len(p.queue) > 0 {
 			for _, cmd := range p.queue {
@@ -603,6 +656,13 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 			}
 		}
 		p.captions = report.CodexCaptions
+		if host := report.Host; host != nil && !host.Sampled.IsZero() && (len(p.recent) == 0 || !p.recent[len(p.recent)-1].Stamp.Equal(host.Sampled)) {
+			p.recent = recentHost(p.recent, host)
+			if err := h.recordHost(name, p.recent[len(p.recent)-1], time.Now()); err != nil {
+				host.TrendError = true
+				log.Printf("record host metrics for %s: %v", name, err)
+			}
+		}
 		p.Node = report.Node
 		p.Name = name
 		p.Seen = time.Now()

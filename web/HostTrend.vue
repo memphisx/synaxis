@@ -1,7 +1,31 @@
 <script setup>
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 const props = defineProps({ host: Object, compact: Boolean })
-const samples = ref([])
+const fallback = ref([])
+const hourly = ref(false)
+const saved = computed(
+  () =>
+    props.host.Trend?.length && (hourly.value || !props.host.Recent?.length),
+)
+const samples = computed(() => {
+  const rows = saved.value ? props.host.Trend : props.host.Recent
+  if (!rows?.length) return fallback.value
+  return rows.map((s) => ({
+    stamp: s.Stamp,
+    cpu: s.CPU,
+    ram: s.RAM,
+    gpu: s.GPU,
+  }))
+})
+const metrics = computed(() =>
+  samples.value.some((s) => Number.isFinite(s.gpu))
+    ? ['cpu', 'ram', 'gpu']
+    : ['cpu', 'ram'],
+)
+function peak(key) {
+  const values = samples.value.map((s) => s[key]).filter(Number.isFinite)
+  return values.length ? Math.max(...values).toFixed(1) + '%' : '—'
+}
 const rate = (v) =>
   v >= 1048576
     ? (v / 1048576).toFixed(1) + ' MiB/s'
@@ -11,21 +35,14 @@ watch(
   () => props.host.Sampled,
   (stamp) => {
     const h = props.host
-    if (h.Trend?.length) {
-      samples.value = h.Trend.map((s) => ({
-        stamp: s.Stamp,
-        cpu: s.CPU,
-        ram: s.RAM,
-      }))
-      return
-    }
+    if (h.Recent?.length || h.Trend?.length) return
     if (!stamp || !Number.isFinite(Date.parse(stamp))) return
     const cpu = Number.isFinite(h.CPU) ? h.CPU : null
     const ram =
       h.Memory && Number.isFinite(h.Available)
         ? 100 * (1 - h.Available / h.Memory)
         : null
-    samples.value = [...samples.value.slice(-59), { stamp, cpu, ram }]
+    fallback.value = [...fallback.value.slice(-59), { stamp, cpu, ram }]
   },
   { immediate: true },
 )
@@ -38,6 +55,12 @@ function series(key) {
         pen = 'M'
         return ''
       }
+      if (
+        i &&
+        Date.parse(s.stamp) - Date.parse(values[i - 1].stamp) >
+          (saved.value ? 90000 : 15000)
+      )
+        pen = 'M'
       const point =
         pen +
         (i * 78) / (values.length - 1) +
@@ -100,22 +123,31 @@ function percent(key) {
       >
     </div>
     <p v-if="host.TrendError" role="alert">
-      Client could not persist host usage history.
+      Could not persist host usage history.
     </p>
     <details v-if="samples.length">
       <summary>Recent host usage · {{ samples.length }} samples</summary>
+      <label v-if="host.Recent?.length && host.Trend?.length">
+        <input type="checkbox" v-model="hourly" /> Show hourly history from
+        client
+      </label>
       <p>
         {{
-          host.Trend?.length
-            ? 'One sample per minute retained by this client for up to one hour.'
-            : 'Up to 60 samples while this page is open.'
+          saved
+            ? 'One reading per minute · up to 1 hour'
+            : host.Recent?.length
+              ? 'Background readings · up to 10 minutes'
+              : 'Readings since opening this page'
         }}
-        Times use this browser’s clock zone.
+        <br />{{ time(samples[0].stamp) }} – {{ time(samples.at(-1).stamp) }}
       </p>
-      <div v-for="metric in ['cpu', 'ram']" :key="metric">
-        <b>{{ metric.toUpperCase() }}</b>
-        <div class="bars" aria-hidden="true">
-          <i
+      <div v-for="metric in metrics" :key="metric">
+        <div class="row justify-between">
+          <b>{{ metric === 'gpu' ? 'Busiest GPU' : metric.toUpperCase() }}</b>
+          <span>Peak {{ peak(metric) }}</span>
+        </div>
+        <div class="host-bars" aria-hidden="true">
+          <span
             v-for="s in samples"
             :key="s.stamp"
             :style="{
@@ -136,6 +168,7 @@ function percent(key) {
                 <th>Time</th>
                 <th>CPU %</th>
                 <th>RAM %</th>
+                <th v-if="metrics.includes('gpu')">GPU %</th>
               </tr>
             </thead>
             <tbody>
@@ -143,6 +176,7 @@ function percent(key) {
                 <td>{{ time(s.stamp) }}</td>
                 <td>{{ s.cpu?.toFixed(1) ?? '—' }}</td>
                 <td>{{ s.ram?.toFixed(1) ?? '—' }}</td>
+                <td v-if="metrics.includes('gpu')">{{ s.gpu ?? '—' }}</td>
               </tr>
             </tbody>
           </table>
@@ -189,9 +223,9 @@ summary {
   color: var(--hd-c-link);
   margin: 8px 0;
 }
-.bars {
+.host-bars {
   display: grid;
-  grid-template-columns: repeat(60, 1fr);
+  grid-template-columns: repeat(60, minmax(0, 1fr));
   gap: 1px;
   align-items: end;
   height: 50px;
@@ -199,7 +233,7 @@ summary {
   border-bottom: 1px solid var(--hd-c-divider);
   margin-bottom: 8px;
 }
-.bars i {
+.host-bars span {
   background: var(--hd-c-link);
 }
 .values {

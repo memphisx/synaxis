@@ -125,6 +125,7 @@ type sample struct {
 	Partial     activitySummary
 }
 type frame struct {
+	Recent []hostSample `json:",omitempty"`
 	// Owner-only response data belongs in the encrypted, transient frame,
 	// never in Node (which is broadcast to all dashboard roles).
 	Captions             map[string]codexCaption `json:",omitempty"`
@@ -161,7 +162,7 @@ func (p *pool) readFrames(tx *sql.Tx, name string, keys map[string]string) (map[
 		if err = json.Unmarshal(raw, &f); err != nil {
 			return nil, err
 		}
-		a := &peer{Node: f.Node, captions: f.Captions, instance: f.Instance, connection: f.Connection, seq: f.Seq, queue: f.Queue, observations: map[string]*observation{}}
+		a := &peer{recent: f.Recent, Node: f.Node, captions: f.Captions, instance: f.Instance, connection: f.Connection, seq: f.Seq, queue: f.Queue, observations: map[string]*observation{}}
 		if f.Login != nil && time.Now().Before(f.LoginUntil) {
 			a.login, a.loginUntil = f.Login, f.LoginUntil
 		}
@@ -174,7 +175,7 @@ func (p *pool) readFrames(tx *sql.Tx, name string, keys map[string]string) (map[
 }
 
 func (p *pool) writeFrame(tx *sql.Tx, a *peer) error {
-	f := frame{Node: a.Node, Captions: a.captions, Connection: a.connection, Instance: a.instance, Seq: a.seq, Queue: a.queue, Observations: map[string]sample{}}
+	f := frame{Recent: a.recent, Node: a.Node, Captions: a.captions, Connection: a.connection, Instance: a.instance, Seq: a.seq, Queue: a.queue, Observations: map[string]sample{}}
 	if a.login != nil && time.Now().Before(a.loginUntil) {
 		f.Login, f.LoginUntil = a.login, a.loginUntil
 	}
@@ -402,7 +403,9 @@ func (p *pool) stream(w http.ResponseWriter, r *http.Request) {
 			if first {
 				// Restore only replay-safe work. Preserve the sequence high
 				// water mark even if a volatile command was dropped.
-				delete(u.peers, name)
+				if a != nil {
+					u.peers[name] = &peer{recent: a.recent}
+				}
 			}
 			if !p.view(u).accept(name, copy, !first) {
 				return errResponse
@@ -456,6 +459,9 @@ func (p *pool) maintain(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case now := <-t.C:
+			if now.Second() == 0 {
+				_, _ = p.db.ExecContext(ctx, "DELETE FROM synaxis_host_minutes WHERE stamp < now()-interval '25 hours'")
+			}
 			if now.Second()%10 == 0 {
 				_, _ = p.db.ExecContext(ctx, "DELETE FROM synaxis_clients WHERE seen<now()-interval '30 seconds'")
 			}

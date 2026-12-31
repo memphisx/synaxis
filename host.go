@@ -197,12 +197,7 @@ func hostTrend(rows []hostSample, h *hostUsage) ([]hostSample, bool) {
 		return rows, false
 	}
 	out := slices.DeleteFunc(slices.Clone(rows), func(s hostSample) bool { return s.Stamp.After(now) || now.Sub(s.Stamp) >= time.Hour })
-	sample := hostSample{Stamp: now, CPU: h.CPU}
-	if h.Memory > 0 && h.Available <= h.Memory {
-		ram := 100 * (1 - float64(h.Available)/float64(h.Memory))
-		sample.RAM = &ram
-	}
-	out = append(out, sample)
+	out = append(out, hostPoint(h))
 	return out[max(0, len(out)-60):], true
 }
 

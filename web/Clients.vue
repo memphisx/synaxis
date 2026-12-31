@@ -3,6 +3,7 @@ import EmptyState from './EmptyState.vue'
 import ProviderAvatar from './ProviderAvatar.vue'
 import WorkspaceIcon from './WorkspaceIcon.vue'
 import PairClients from './PairClients.vue'
+import HostDay from './HostDay.vue'
 import HostTrend from './HostTrend.vue'
 import ClientCapacity from './ClientCapacity.vue'
 import { computed, ref, onUnmounted } from 'vue'
@@ -17,6 +18,7 @@ const props = defineProps({
   pair: Boolean,
   ownerToken: String,
   api: Function,
+  metrics: Function,
   nodes: Object,
   connected: Boolean,
 })
@@ -49,8 +51,23 @@ function maintaining(m) {
   return m && Date.parse(m.Start) <= now.value && now.value < Date.parse(m.End)
 }
 
-const clients = computed(() =>
-  fleetSnapshot(props.nodes, props.connected).clients.map((client) => {
+const archive = ref({})
+const stop = new AbortController()
+async function refreshArchive() {
+  try {
+    archive.value = await props.metrics('*', stop.signal)
+  } catch {
+    /* Live clients remain available. */
+  }
+}
+refreshArchive()
+const archiveTimer = setInterval(refreshArchive, 60000)
+onUnmounted(() => {
+  stop.abort()
+  clearInterval(archiveTimer)
+})
+const clients = computed(() => [
+  ...fleetSnapshot(props.nodes, props.connected).clients.map((client) => {
     const node = props.nodes[client.name]
     return {
       ...client,
@@ -62,7 +79,10 @@ const clients = computed(() =>
       mode: node.LimitMode,
     }
   }),
-)
+  ...Object.keys(archive.value)
+    .filter((name) => !props.nodes[name])
+    .map((name) => ({ name, archived: true, online: false })),
+])
 const selected = ref('')
 const machines = computed(() =>
   clients.value.filter(
@@ -99,7 +119,7 @@ const current = computed(
     />
     <section v-if="clients.length" class="machine-list surface">
       <div class="panel-title">
-        <h2>Connected machines</h2>
+        <h2>Machines</h2>
         <span>{{ machines.filter((c) => c.online).length }} online</span>
       </div>
       <q-select
@@ -124,7 +144,8 @@ const current = computed(
         />
         <span class="machine-name"
           ><strong>{{ c.name }}</strong
-          ><span
+          ><span v-if="c.archived">Resource history</span
+          ><span v-else
             >{{ platform(c.machine?.OS) || 'Client' }} ·
             {{ c.machine?.Arch || 'Unknown' }}</span
           ></span
@@ -138,8 +159,21 @@ const current = computed(
         >
       </button>
     </section>
+    <section v-if="current?.archived" class="machine-detail">
+      <h2>{{ current.name }}</h2>
+      <p>
+        Offline · Last recorded minute
+        {{ new Date(archive[current.name]).toLocaleString() }}
+      </p>
+      <HostDay
+        :key="current.name"
+        :load="metrics"
+        :name="current.name"
+        archived
+      />
+    </section>
     <section
-      v-for="client in current ? [current] : []"
+      v-for="client in current && !current.archived ? [current] : []"
       :key="client.name"
       class="machine-detail"
     >
@@ -169,8 +203,14 @@ const current = computed(
         {{ client.machine.CPUs }} logical CPUs
       </p>
       <p v-else>Machine details unavailable</p>
-      <div class="host" v-if="client.online && client.host">
-        <small>HOST RESOURCES</small>
+      <div class="host" v-if="client.host">
+        <small>{{
+          client.online ? 'HOST RESOURCES' : 'LAST REPORTED RESOURCES'
+        }}</small>
+        <div v-if="client.host.Sampled" class="text-caption">
+          {{ client.online ? 'Sampled' : 'Last sample' }} ·
+          {{ new Date(client.host.Sampled).toLocaleString() }}
+        </div>
         <div
           v-for="[label, value, total] in [
             ['CPU', client.host.CPU, 100],
@@ -221,6 +261,7 @@ const current = computed(
         </div>
         <HostTrend :host="client.host" />
       </div>
+      <HostDay :load="metrics" :name="client.name" />
       <h3>
         {{ client.online ? 'Available harnesses' : 'Last reported harnesses' }}
       </h3>

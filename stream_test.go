@@ -133,3 +133,75 @@ func TestWorkerProtocol(t *testing.T) {
 		}
 	}
 }
+
+func TestBackgroundHostHistory(t *testing.T) {
+	start := time.Now()
+	h := &hostUsage{Memory: 100, Available: 20, Sampled: start, GPUs: []gpuUsage{{Busy: 10}, {Busy: 99}}}
+	rows := recentHost(nil, h)
+	if len(rows) != 1 || *rows[0].GPU != 99 || *rows[0].RAM != 80 {
+		t.Fatal(rows)
+	}
+	first := rows
+	h.GPUs = nil
+	for i := 1; i <= 65; i++ {
+		h.Sampled = start.Add(time.Duration(i) * 10 * time.Second)
+		rows = recentHost(rows, h)
+		rows = recentHost(rows, h)
+	}
+	if len(rows) != 60 || !rows[0].Stamp.Equal(start.Add(time.Minute)) || rows[59].GPU != nil || *first[0].GPU != 99 {
+		t.Fatal(rows)
+	}
+	h.Sampled = h.Sampled.Add(time.Hour)
+	if len(recentHost(rows, h)) != 1 {
+		t.Fatal("retained stale readings")
+	}
+	h.Sampled = start.Add(-time.Hour)
+	if len(recentHost(rows, h)) != 1 {
+		t.Fatal("retained future readings")
+	}
+}
+
+// Report before any dashboard exists and disconnect before the first viewer.
+func TestOfflineHostReplay(t *testing.T) {
+	admin, key := strings.Repeat("a", 24), strings.Repeat("b", 24)
+	srv := httptest.NewServer(hub(admin, map[string]string{"lab": key}))
+	defer srv.Close()
+	base := "ws" + strings.TrimPrefix(srv.URL, "http")
+	worker, _, err := websocket.DefaultDialer.Dial(base+"/stream/lab", http.Header{"Authorization": {"Bearer " + key}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer worker.Close()
+	stamp := time.Now().UTC().Add(-10 * time.Second)
+	for i, cpu := range []float64{97, 20} {
+		h := &hostUsage{Sampled: stamp.Add(time.Duration(i) * 10 * time.Second), CPU: &cpu, GPUs: []gpuUsage{{Busy: 90 - i}}}
+		if err := worker.WriteJSON(Report{Instance: "worker", Node: Node{Host: h}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	worker.Close()
+	view, _, err := websocket.DefaultDialer.Dial(base+"/events", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer view.Close()
+	view.SetReadDeadline(time.Now().Add(10 * time.Second))
+	if err := view.WriteJSON(admin); err != nil {
+		t.Fatal(err)
+	}
+	for {
+		var nodes map[string]Node
+		if err := view.ReadJSON(&nodes); err != nil {
+			t.Fatal(err)
+		}
+		n := nodes["lab"]
+		if n.Online || n.Host == nil {
+			continue
+		}
+		r := n.Host.Recent
+		if len(r) != 2 || *r[0].CPU != 97 || *r[0].GPU != 90 || *r[1].CPU != 20 {
+			t.Fatalf("offline history: %+v", r)
+		}
+		break
+	}
+}
