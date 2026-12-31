@@ -12,6 +12,8 @@ Open http://127.0.0.1:8080 and create your account or sign in. Use the sidebar o
 
 Open **Getting started** on Overview for client setup, profile checks and first-session guidance. It opens automatically when there are no known clients.
 
+Open **Search** and expand **Help with** the current page for task guidance. Typing a search hides the guide.
+
 Use **Search** or Ctrl+K (⌘K on macOS) to jump to a page, client, project, workflow or reported session. Combine a client name with a harness, title or tag. Arrow keys select a match, Enter opens it and Escape closes search. Ctrl+K stays with the terminal when it has focus. New sessions open on a dedicated conversation page. **Open conversation** and session tabs open the same view from Sessions. Switch between Chat and Terminal or use **← Sessions** to reach monitoring and controls. The address identifies the client and managed session. Reopening it never starts a new process.
 
 ## Review decisions

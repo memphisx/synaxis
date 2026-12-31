@@ -1,13 +1,48 @@
 <script setup>
 import { computed, ref, onMounted, onUnmounted, nextTick, watch } from 'vue'
 import { links } from './WorkspaceNav.vue'
-const props = defineProps({ nodes: Object, flows: Array, projects: Array })
+const props = defineProps({
+  page: String,
+  nodes: Object,
+  flows: Array,
+  projects: Array,
+})
 const emit = defineEmits(['select'])
 const dialog = ref(),
   input = ref(),
   query = ref(''),
   active = ref(0),
   visible = ref(false)
+const guidance = {
+  Overview:
+    'Open a machine to inspect its resource history. Select an Inbox item to see what needs a decision.',
+  Clients:
+    'Pair the machine first. Check that the code on its terminal matches the request before approving it. Select a connected machine for live usage and daily peaks.',
+  Sessions:
+    'Select a tab to switch conversations. Open conversation gives the selected session its own page. Use Terminal for interactive prompts and Chat for structured turns.',
+  'New session':
+    'Choose a machine, harness and profile. Structured chat accepts a message. Terminal launches the interactive CLI and accepts keyboard input.',
+  Inbox:
+    'Open a message to see the affected profile, session or task. Marking it read leaves the underlying work unchanged.',
+  Projects:
+    'Start with a repository on a paired client. Add its folder manually or use the client scanner. Assign a profile to a project role to reuse it when starting work.',
+  Approvals:
+    'Read the requested command and working directory before responding. A single-use permission applies only to that request. Check decision history for past responses.',
+  Delegations:
+    'Choose a receiving client, describe the expected result and send the task. Open the task again to answer questions or review its output.',
+  Factory:
+    'Create a workflow with a first stage. Add dependencies to control which tasks can run together and review the stage map before starting.',
+  Supervision:
+    'Choose the session to watch and a reviewer. Set the trigger and time limit. Open review history to see why a reviewer started and what it reported.',
+  Profiles:
+    'Choose the client and harness that will run the session. Sign in on that profile, then check its status. Profile defaults apply to future launches.',
+  Settings:
+    'Choose alerts for this device. Owners can review account activity, sign out other devices and check server health.',
+  Analytics:
+    'Narrow the time range and model before comparing usage. Missing provider prices count as unknown costs.',
+  History:
+    'Use the client and status filters to find a past run. Expand the session to inspect usage, recorded decisions and notification attempts.',
+}
 const help = {
   Overview: 'Check fleet status and customize the dashboard layout',
   Clients: 'Pair a machine, inspect CPU, GPU and memory, or set capacity',
@@ -154,10 +189,28 @@ onUnmounted(() => window.removeEventListener('keydown', shortcut, true))
       No matches. Try a client, project, session tag or a task like “pair a
       machine”.
     </p>
+    <details v-if="visible && !query && guidance[page]" :key="page" class="guide">
+      <summary>Help with {{ page }}</summary>
+      <p>{{ guidance[page] }}</p>
+    </details>
     <footer>↑ ↓ Navigate · Enter Open · Esc Close</footer>
   </dialog>
 </template>
 <style scoped>
+.guide {
+  padding: 8px 4px;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+}
+.guide summary {
+  cursor: pointer;
+  color: var(--link);
+}
+.guide p {
+  margin: 6px 0;
+  max-width: 60ch;
+}
+
 dialog {
   width: min(580px, 94vw);
   padding: 12px;

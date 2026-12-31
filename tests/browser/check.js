@@ -1187,6 +1187,8 @@ try {
   await spend.getByText('0 of 3 linked runs priced').waitFor()
   await page.keyboard.press('Control+k')
   const search = page.getByRole('combobox', { name: 'Search workspace' })
+  await page.getByText('Help with Projects').click()
+  await page.getByText(/Start with a repository on a paired client/).waitFor()
   await search.fill('pair a machine')
   await page.getByRole('option', { name: /Clients.*Pair a machine/ }).waitFor()
   await search.fill('sign in')

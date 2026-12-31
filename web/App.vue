@@ -902,7 +902,7 @@ watch(id, (newID) => {
   }
 })
 const touchKeys = [
-  ['Esc', 'Escape', '\x1b'],
+  ['Esc', 'Esc (Escape)', '\x1b'],
   ['Tab', 'Tab', '\t'],
   ['←', 'Left arrow', 'D'],
   ['↑', 'Up arrow', 'A'],
@@ -1477,6 +1477,7 @@ watch(
           @click="navigate('Approvals')"
         />
         <CommandPalette
+          :page="page"
           :nodes="nodes"
           :flows="delegations?.workflows"
           :projects="delegations?.projects"
