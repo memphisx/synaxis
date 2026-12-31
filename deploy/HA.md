@@ -1,4 +1,8 @@
+[Manual](../docs/README.md#installation) / Installation
+
 # Running multiple Synaxis control planes
+
+See the [Kubernetes guide](KUBERNETES.md) for deployment steps.
 
 Every replica serves the dashboard, API, MCP task requests and client sockets. Send requests directly to any healthy replica. A worker can connect to one server and an operator to another. Use a stable service address with WebSocket support. Neither session affinity nor a dedicated proxy is required.
 
@@ -22,32 +26,11 @@ The first new server migrates history, queued work, projects and tasks in one tr
 
 For a fresh installation, set the same random `SYNAXIS_CLUSTER_KEY` or `SYNAXIS_CLUSTER_KEY_FILE` on all replicas. The examples use a mounted secret for live cache encryption. It cannot sign in to the dashboard. Restrict access until you create your account through any replica. PostgreSQL stores the operator record and coordinates first sign-in. Login sessions use an unlogged table and may require a new sign-in after database recovery.
 
-Existing installs should retain their original `SYNAXIS_ADMIN_FILE` or `SYNAXIS_ADMIN` throughout the upgrade. The old secret remains the cache key when no explicit cluster key is set. Authorize setup with the old operator key and verify password sign-in. Then replace the admin setting with the corresponding cluster key setting pointing to the same secret in one configuration change. This preserves live cache compatibility and removes key-based dashboard access once all replicas have switched. Do not configure the same value for both settings at once. The example manifests below assume fresh setup.
-
-## Swarm example
-
-1. Provide capacity for three control planes and one overlapping replacement. The [stack](../docker-stack.yml) publishes the control plane directly. Spread workers across failure domains with the optional `zone` label. Check actual placement.
-2. Prepare two private files outside this repository. The cluster-key file contains a random cache encryption key and the database file contains a PostgreSQL connection URL. Use unique random keys of 24 or more characters. Keep the same identities across replicas.
-3. Run the following from the repository root on a manager. Choose an image tag or digest that includes the shared schema. Swarm stack deploy reads the exported shell environment.
-
-```sh
-docker secret create synaxis_cluster_key /secure/cluster-key
-docker secret create synaxis_database /secure/database-url
-export SYNAXIS_IMAGE="ghcr.io/memphisx/synaxis:${VERSION:?Set VERSION to the published tag}"
-export SYNAXIS_PORT=8080
-docker stack config -c docker-stack.yml >/dev/null
-docker stack deploy --with-registry-auth -c docker-stack.yml synaxis
-docker stack services synaxis
-docker service ps synaxis_control-plane
-```
-
-The sample publishes HTTP on the Swarm ingress network. Restrict it to a trusted LAN or put TLS termination in front of both HTTP and WebSockets. Keep the service address stable for clients, browsers and MCP. Use a load balancer or failover address in front of multiple Swarm nodes if individual node loss must be tolerated.
-
-Optional MCP and Pushover settings use environment values in this example, visible to Swarm managers. To mount them as secrets instead, replace each variable with its corresponding `_FILE` path and grant the control plane access to that secret. Never configure both sources.
+Existing installs should retain their original `SYNAXIS_ADMIN_FILE` or `SYNAXIS_ADMIN` throughout the upgrade. The old secret remains the cache key when no explicit cluster key is set. Authorize setup with the old operator key and verify password sign-in. Then replace the admin setting with the corresponding cluster key setting pointing to the same secret in one configuration change. This preserves live cache compatibility and removes key-based dashboard access once all replicas have switched. Do not configure the same value for both settings at once. The deployment manifests assume fresh setup.
 
 ## Move existing state
 
-For file-backed installations, stop the old writer, wait for commands to settle and back up its history volume. Import once **before starting the stack**. Omitting this step starts an empty database. The URL in the file must be reachable from the migration container. Replace the volume name if you changed the Compose project name.
+For file-backed installations, stop the old writer, wait for commands to settle and back up its history volume. Import once **before starting any replica**. Omitting this step starts an empty database. The URL in the file must be reachable from the migration container. Replace the volume name if you changed the Compose project name.
 
 ```sh
 docker volume inspect synaxis_history
@@ -58,9 +41,7 @@ docker run --rm --mount type=volume,src=synaxis_history,dst=/import,readonly \
 
 The image runs as UID 65532 and needs read access to mounted files. Import validates the files and refuses an initialized destination. Start a compatible server to complete migration.
 
-## Updates, recovery and checks
-
-For compatible updates, change the pinned image and deploy the stack again. The orchestrator replaces one task at a time. Existing sockets on a stopped server reconnect. The harness processes stay on worker machines. Verify all replicas are ready and check a session before proceeding.
+## Backups and recovery checks
 
 Use a dedicated empty target database for restore. The following examples use PostgreSQL service definitions outside the repository.
 
@@ -93,8 +74,3 @@ SYNAXIS_LOAD_DURATION=60s scripts/test-failover.sh IMAGE
 Promotion starts a streaming standby from a physical base backup and waits for it to replay a known WAL position after the task and pending command have been written. The script removes its disposable primary, promotes the standby and moves the test DNS alias. It measures whole seconds until all three APIs report the worker and original session again. The subsequent command, acknowledgement and restore checks run on the promoted database. Cached live frames must refill and operators may need to sign in again. A lagging standby can lose later writes. Test the intended provider's promotion and fencing separately.
 
 The load check runs the local Go code with three independent control planes in one test process. It sends 4 KiB per session across eight sessions per batch and waits for both WebSocket viewers on separate replicas before sending another batch. It checks every offset and byte and reports throughput and batch latency. Choose a duration from 1s to 30m. This measures a closed-loop workload without browser rendering or real network delays.
-
-
-### Register machines
-
-Once all replicas support pairing, run the [client command](../README.md#pair-a-client) and approve the matching code in **Clients**. Any replica can handle approval. Existing installations using static registrations must retain their `SYNAXIS_CLIENTS_FILE` setting and mount when updating these examples. Use a new name for a new machine.

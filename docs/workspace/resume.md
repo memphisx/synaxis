@@ -1,0 +1,71 @@
+[Manual](../README.md#everyday-use) / Everyday use
+
+# Resume a conversation
+
+Find existing provider threads, share a local terminal or recover a saved conversation.
+
+[Find open Codex threads](#find-open-codex-threads) · [Open provider conversations](#open-provider-conversations) · [Share a local terminal](#share-a-local-terminal) · [Save a local snapshot](#save-a-local-snapshot) · [Optional conversation recovery](#optional-conversation-recovery)
+
+## Find open Codex threads
+
+Open **Sessions**, select the client, then expand **Codex on this machine**. The client checks the shared Codex daemons of its managed and locally linked profiles every five seconds. To include the usual `~/.codex` directory, use **Profiles → Link an existing profile → Use system default** or run `synaxis -client desk -server http://control-plane.local:8080 -link codex personal` on the client. Use the same server URL as the running client. Linking also allows operators to launch sessions with that account.
+
+The list shows up to 100 threads loaded in memory, including idle ones. It can include subagents. It does not count terminal windows, discover private app servers or search unrelated home directories. The list shows the profile, state and time. Owners also see a thread title and the last folder name when reported. The inventory omits prompt previews, full paths and turns. Opening the conversation makes its terminal output visible under the same dashboard permissions as other sessions.
+
+Select **Open** for a working thread or **Resume** for an idle one. A matching running terminal is reused. Otherwise the client opens the exact thread with `codex --remote unix:// resume <thread-id>` in the selected profile. This needs an updated worker and a Codex CLI supporting the shared Unix endpoint. There is no second picker or automatic prompt. Coordinate input with the original terminal. Closing the browser view leaves the managed terminal running. Limits and monitoring apply to that terminal process, not the shared Codex daemon. A client enforcing a workspace root rejects missing or out-of-scope working directories.
+
+This requires a shared local [Codex app server](https://learn.chatgpt.com/docs/app-server) with the default Unix socket and `thread/loaded/list` support. Tested with Codex CLI 0.180.0. The panel disappears when no threads are loaded. Incomplete results display a warning.
+
+## Open provider conversations
+
+In **New session**, choose Codex or Claude Code, the original profile and the original project directory. Under **Conversation**, choose one of these options.
+
+- **Resume conversation** opens the provider's interactive picker. Supply a conversation UUID to resume directly. With **Structured chat**, supply both the UUID and your next prompt. Prior messages remain with the provider.
+- **Browse provider sessions** launches `codex agents` or `claude agents` in the terminal. Available sessions and actions depend on the installed CLI.
+- **Attach background session** runs `claude attach ID` on versions supporting Claude background sessions. Use the background ID, which can differ from a conversation UUID.
+
+Close other writers before resuming. The worker blocks simultaneous explicit opens of the same ID for the same tool and profile. It cannot detect all sessions opened independently, through a picker or through another alias. Synaxis monitors and limits the launched process group. A separately running background agent can continue after that terminal exits. An ordinary foreground terminal started outside Synaxis has no general attachment interface.
+
+## Share a local terminal
+
+Enable **Clients → Pair a client → Enable local run and attach**, or add `-local` when starting the client or installing its service. Only run one instance of that client. Programs running under the same OS account can access its private Unix socket. Anyone with dashboard session access can see terminal activity. Use **Profiles** for provider sign-in.
+
+```sh
+synaxis -client desk -server http://control-plane.local:8080 -local
+```
+
+In another terminal, open a project directory and run the following.
+
+```sh
+export SYNAXIS_CLIENT=desk
+export SYNAXIS_SERVER=http://control-plane.local:8080
+synaxis run -profile ext-work claude
+```
+
+Use **Ctrl+]** to detach. Run `synaxis attach SESSION_ID` with the Synaxis ID printed at startup to reconnect. The dashboard also shows the command under **Open in local terminal**. The worker retains up to 32 KiB of recent terminal output. Input goes to the same process from both interfaces. Stopping the worker terminates managed sessions.
+
+`synaxis run codex` and `synaxis run hermes` use the managed `default` profile unless you specify `-profile` or `SYNAXIS_PROFILE`. Provider modes are available through `-open resume`, `-open agents` and `-open attach` with `-conversation ID` where required. Local starts observe client capacity, maintenance and workspace restrictions. When spending thresholds require server admission, launch on the dashboard and attach locally. Interactive sessions use the existing history, watch and supervision controls. Structured runs and machine shells cannot be attached through this socket.
+
+## Save a local snapshot
+
+**Save snapshot** copies the visible chat export into an editable preview. Review it and remove sensitive content manually. The browser encrypts up to 256 KiB with a separate passphrase and stores the snapshot locally for 1, 7 or 30 days. This requires HTTPS or localhost. Open **History → Local snapshots** on the same browser and origin to unlock, search lines, export visible text or delete a snapshot. Exported files are plaintext and outside retention controls.
+
+If the original client is unavailable, choose another client and a structured session in **New session**. Use **Recover from snapshot** to unlock a copy, filter lines and append the visible text to the draft. Review the destination, prompt and workspace before sending. The combined prompt must fit in 4096 UTF-8 bytes. Local files, provider state and task approvals stay with the original workspace.
+
+These copies stay on the device across operator sign-outs. People sharing the same browser profile can see expiry dates and delete copies. The dashboard checks expiry at startup, periodically while running and on access. A closed dashboard cannot clean up storage until reopened. Clearing site data deletes all snapshots. There is no passphrase recovery or automatic transcript recording.
+
+## Optional conversation recovery
+
+For a dedicated client, set `SYNAXIS_RESUME_KEY_FILE` to the absolute path of a private file containing a separate 32-byte random key as 64 hexadecimal characters. Create it once in an existing private directory and keep a backup separate from the state. Keep the same path when installing the user service.
+
+```sh
+mkdir -p "$HOME/.synaxis"
+export SYNAXIS_RESUME_KEY_FILE="$HOME/.synaxis/resume.key"
+(umask 077; set -C; openssl rand -hex 32 > "$SYNAXIS_RESUME_KEY_FILE")
+```
+
+The client encrypts continuation metadata for up to 12 retained, successful, resumable structured turns using AES-256-GCM. The file at `~/.synaxis/resume-NAME.json` is bound to the client name and server URL. It contains provider session identifiers, launch settings and numeric usage. Prompts, terminal output and authentication files are excluded. By default a client restart restores eligible links saved within seven days, subject to installed tools, resource mode and provider retention. Pick a recovered session and send a follow-up. The client never replays a prompt automatically. Running processes cannot be recovered this way.
+
+Set `SYNAXIS_RESUME_LIMIT` to keep the newest 1–12 links and `SYNAXIS_RESUME_MAX_AGE` to a duration from `1m` to `720h` (default `168h`). Set these before starting the client or installing its service. Recovery filters the file during restore and checkpoint writes. Lowering either setting can permanently drop older links from the file. These settings do not end active sessions.
+
+Keep the client name, server address and key stable. A mismatch stops startup to protect the existing file. Stop the client before moving or discarding its recovery file. Unsetting the environment variable disables future saves but leaves that file in place. This option covers only the client continuation file. Control-plane history, the task board and providers have separate storage policies.

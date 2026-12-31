@@ -1,0 +1,31 @@
+[Manual](../README.md#installation) / Installation
+
+# Android and the web app
+
+Connect a phone to your server using the release APK or an installed web app.
+
+[Android](#android) · [Install the web app](#install-the-web-app) · [Connect to a server](#connect-to-a-server)
+
+## Android
+
+Download `synaxis-android.apk` and `SHA256SUMS` from the same GitHub release. Verify the checksum and install the APK on Android 11 or newer. Enter the control plane's LAN address, including the scheme and port. The app displays the server's Quasar dashboard in Android WebView. **Servers** changes the address and **Browser** opens the same server in your browser for features such as file transfers. Use HTTP only on a trusted network. The app needs a running server.
+
+Switching from a preview certificate requires uninstalling the old app once, which clears app-local data.
+
+## Install the web app
+
+[Configure HTTPS](docker.md#install-the-web-app-over-https) for access from other devices.
+
+Open the URL in a browser and use Install or Add to Home Screen. The service worker caches only static UI files. Reloading offline shows the connection screen.
+
+**Overview → Save offline summary** optionally saves the time and counts of known clients, online clients, running sessions and quiet sessions in this browser. Anyone using the browser can see these counts before signing in. The summary stays unchanged until manually replaced or deleted. Delete it from Overview or the connection screen, including while offline. Live operations need the server.
+
+**Settings** can enable generic background notifications for new inbox activity while the app is running and connected. A suspended or closed app cannot receive these WebSocket events. Server-side Pushover exit watches continue independently.
+
+## Connect to a server
+
+In **Settings → Open on phone**, confirm the server address your phone can reach, then choose **Show QR code**. If you opened Synaxis on localhost, enter the control plane’s LAN address instead. The browser generates the code locally using only the displayed origin. Scan it with your phone, verify the destination and sign in separately. The code does not grant access, change network settings or check reachability.
+
+On the connection screen, open **Saved connections** to keep up to 12 control-plane addresses. Use a bare HTTP or HTTPS origin such as `http://server.local:8080`. Credentials, paths, queries and fragments are rejected. Selecting an address opens that server for a fresh sign-in. The list is stored in this browser for the current origin and visible before sign-in. Login credentials are never included. Remove entries from the same screen, even while offline.
+
+See [notification settings](../operations/notifications.md) for delivery while the dashboard is in the background.

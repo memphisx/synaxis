@@ -1,0 +1,62 @@
+[Manual](../README.md#installation) / Installation
+
+# Install and pair clients
+
+Connect macOS and Linux machines to the dashboard and optionally start the client at login.
+
+[Install from a release](#install-from-a-release) · [Install from a checkout](#install-from-a-checkout) · [Pair a client](#pair-a-client) · [Start the client at login](#start-the-client-at-login) · [Static registration](#static-registration) · [Check available tools](#check-available-tools)
+
+## Install from a release
+
+[Download and verify the binary](../start.md#2-install-the-client) without cloning the repository. The commands below assume `synaxis` is on your PATH. Use `./synaxis` from the extracted directory otherwise.
+
+## Install from a checkout
+
+Download the matching archive and `SHA256SUMS` from the same Synaxis release. The automatic main-branch release job packages macOS (`darwin`) and Linux clients for Intel/AMD 64-bit (`amd64`) and ARM64 (`arm64`). Linux builds use Ubuntu 26.04 and require a compatible system C library. Run the installer from the repository root.
+
+```sh
+scripts/install-client.sh ~/Downloads
+```
+
+If `~/.local/bin` is outside your PATH, use `~/.local/bin/synaxis` for the pairing command. The installer verifies the archive against the supplied checksum file and replaces the current user's binary. Obtain both files from a trusted release. Restart clients after active sessions finish. To package the current host from source, run `scripts/package-client.sh`. Release checksums are generated in CI.
+
+## Pair a client
+
+Use matching builds of the server and client with pairing support. On the machine running your harnesses, run the command from **Clients → Pair a client**. Replace the example address with the one you use to reach Synaxis. Use a unique name for each machine.
+
+```sh
+synaxis -client desk -server http://control-plane.local:8080
+```
+
+1. Sign in as the owner. Open **Clients** and compare the eight characters displayed next to the request with the terminal. Approve only a matching request you started. The request expires after five minutes.
+2. Leave the client running. It connects automatically. Restart with the same command to reconnect. An interrupted approval can be resumed by repeating the command.
+3. To remove access, open **Clients → Paired clients**, choose **Revoke** and confirm. Running local processes may continue. A revoked name stays reserved to protect its history and commands. Register a replacement under a new name.
+
+The client creates its own random credential and stores it under `~/.synaxis` with mode `0600`, scoped to the server URL and name. Keep that directory private. The server stores the digest in PostgreSQL or the history directory. Pairing requires no stack update. HTTP exposes traffic to the network, including the client credential on connection. Use a trusted LAN or HTTPS. Paired clients can receive workflow assignments, scheduled runs and supervisor reviews. Pairing grants no MCP access and leaves the host shell disabled. Explicit `SYNAXIS_KEY` or `SYNAXIS_KEY_FILE` values continue to use static registration.
+
+## Start the client at login
+
+Use the installed binary as your normal user. This creates one launchd LaunchAgent on macOS or one systemd user unit on Linux. Select **Start at login** under **Clients → Pair a client** to get the service command. A first install waits for dashboard approval when there is no existing key. If you already paired in the foreground, stop that process first. Installing with the same name and server reuses its credential. For a static registration, put the client key alone in `~/.synaxis/client.key` with permissions `0600`. Keep the directory private. A foreground client can also read this file via `SYNAXIS_KEY_FILE` instead of `SYNAXIS_KEY`.
+
+```sh
+# Preview the generated unit before installation
+~/.local/bin/synaxis -service print -client desk -server http://control-plane.local:8080
+~/.local/bin/synaxis -service install -client desk -server http://control-plane.local:8080
+~/.local/bin/synaxis -service status
+```
+
+The service uses the installing user's home as its working directory. Installation captures absolute PATH entries and the optional SYNAXIS_WORKSPACE_ROOT and SYNAXIS_RESUME_KEY_FILE paths. Run from a shell where your harness commands are available. Pass `-shell` explicitly at install time only if you want remote shell access. The generated service references the key file and never embeds its contents.
+
+Stop the foreground client first. Installation starts the service and refuses to replace an existing file. If activation fails, inspect the user service manager and remove the generated service before reinstalling. Wait for running sessions to finish before using `~/.local/bin/synaxis -service uninstall`. This stops the service and removes its definition. It preserves the binary, profiles and key. Reinstall to change launch options. Service lifetime outside a login session depends on the host's user service configuration.
+
+## Static registration
+
+For optional static registration, set SYNAXIS_CLIENTS to comma-separated name=key pairs and bind the server with `-listen 192.168.1.10:8080` using your actual LAN address. Give each machine only its own SYNAXIS_KEY and run e.g. `./synaxis -client desk -server http://192.168.1.10:8080`. Use distinct randomly generated keys of at least 24 characters and unique client names. Names and profiles accept 1–48 ASCII letters, digits, hyphens or underscores.
+
+**HTTP exposes passwords, keys, keystrokes and terminal output to anyone able to intercept traffic.** Use loopback or an isolated trusted network. Keep the server and its web assets under a separate account from editable workspaces. Use dedicated low-privilege client accounts. Anyone with the operator key can control all clients.
+
+## Check available tools
+
+The client discovers `codex`, `claude` and `hermes` via PATH. Add `-shell` to offer /bin/sh. Harnesses can themselves run commands even with this flag off.
+
+**Clients → Client capabilities** compares the worker build with the replica serving your dashboard connection. Release packages show the source revision. Run `synaxis -version` to see the full revision on either binary. Local builds default to `development`. A difference is a rollout hint. Each tool’s reported features determine which controls are available. The harness table shows detection, task support, structured chat and local sign-in checks. Detection alone cannot confirm an active provider login. Set a **Machine group** in **Session capacity** to filter Clients by a shared label. This label does not change permissions.

@@ -17,5 +17,5 @@ CGO_ENABLED=1 go build -trimpath -ldflags="-s -w -X main.buildRevision=$revision
 if [ "$arch" = "$(go env GOHOSTARCH)" ] && [ "$os" = "$(go env GOHOSTOS)" ];then
     test "$("$tmp/synaxis" -version)" = "Synaxis $revision"
 fi
-cp README.md "$tmp/"
+cp docs/install/archive.md "$tmp/README.md"
 tar -czf "$out/synaxis-$os-$arch.tar.gz" -C "$tmp" synaxis README.md

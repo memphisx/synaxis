@@ -1,0 +1,49 @@
+[Manual](../README.md#everyday-use) / Everyday use
+
+# Structured chat
+
+Run prompts with typed tool events and follow-up turns on supported CLI versions.
+
+[Structured chat and one-shot prompts](#structured-chat-and-one-shot-prompts) · [Read messages and tool output](#read-messages-and-tool-output) · [Retry or continue a turn](#retry-or-continue-a-turn) · [Forking chat](#forking-chat) · [Claude Code permission cards](#claude-code-permission-cards)
+
+## Structured chat and one-shot prompts
+
+At startup the client checks CLI help in a temporary home. New session shows quoted model examples from the model option and recent successful model selections on the same client, harness and profile. You can type a model ID or leave it blank. These hints cannot verify account access. Restart the client after upgrading a CLI. Synaxis uses standard effort levels when a CLI advertises the flag without enumerating levels, and keeps legacy options when help is unavailable. Extended effort levels require an explicit client report.
+
+On an updated client, choose **Structured chat** in New session. Older Hermes versions offer **Run one prompt and exit**. Enter one prompt of at most 4096 UTF-8 bytes and optionally select a model. The model and reasoning effort must be supported by the installed CLI and provider. The client passes the prompt as a process argument, so keep secrets out of it. Existing interactive launches keep their terminal behavior.
+
+- [Codex](https://developers.openai.com/codex/noninteractive/) uses JSON events for messages, command output, file changes and available token totals.
+- [Claude Code](https://code.claude.com/docs/en/headless) uses streaming JSON for assistant messages, tools and available token and cost reports.
+- [Hermes](https://hermesagent.com/docs/reference/cli-commands) is probed with `chat --help` at client startup. Where available, Synaxis uses `--format stream-json` for live replies, tool events and final token counts, `--resume` for follow-ups, and `--usage-file` for estimated USD cost. The temporary report is removed after the run. Restart the client after upgrading Hermes.
+
+## Read messages and tool output
+
+Use **Find in chat** to filter retained messages and tool output. **Export chat** downloads plain text, including tool details and prompts that may be sensitive. With a filter applied, **Export matches** includes only the matching messages. **Reuse prompt** fills an empty draft. **Edit as new** prepares a separate launch for review without sending it.
+
+Chat renders supported records from the retained terminal window. Unsupported events, partial records and records larger than that window may be absent. Switch to Terminal to inspect raw output. Reported usage is per run and is not a billing ledger. Dashboard-launched delegated tasks can also opt into these output options.
+
+When Claude Code advertises partial messages, Chat displays text as it arrives and replaces the preview with the complete response. Claude edit and write requests are proposals. Check the tool result and Git diff before assuming a change applied. Codex file events show each reported path and any supplied patch. Switch to Terminal for the raw stream.
+
+## Retry or continue a turn
+
+**Retry last prompt** starts a separate session after confirmation. It reuses only the latest prompt, including inserted text, and the original client, profile, workspace, model, review settings and resource limits. Earlier turns and exit watches stay with the original session. Retrying can repeat changes and incur costs. This option requires a recent prompt retained in the current tab and an available profile.
+
+After a successful structured turn, send a follow-up from Chat if the client recognized a provider conversation ID. Each follow-up launches a new process with the original client, profile, workspace, model, effort and current resource limits. The client passes an explicit conversation ID to `codex exec resume` or the `--resume` flag of Claude Code or Hermes. Provider-side retention and CLI support are required. A failed continuation may require a fresh session. Delegated tasks and text-only Hermes runs stay single-turn.
+
+In a new structured prompt or a resumable follow-up, choose **Attach text file** to preview a local UTF-8 file. **Insert into prompt** includes its filename and text in the editable draft. Review the contents for secrets before sending. Tabs expand to four spaces. The entire message including formatting must fit within 4096 UTF-8 bytes. Files are sent inline as part of the CLI prompt. This feature does not copy files into a remote workspace.
+
+Chat shows retained turns together. Terminal and History show each turn separately. Only the latest resumable turn accepts a follow-up. The browser keeps the last 30 submitted structured prompts in tab memory. Refreshing clears them. Eviction removes a continuation link. By default restarting the client removes all links. Provider CLIs may store conversations in their own profile directories.
+
+## Forking chat
+
+In a finished structured Chat, clear search and choose **Fork here** under a reply. Review the retained prompts and answers, remove private information and add the next request. **Prepare new session** opens the launch form without sending anything. The fork uses a new conversation and initially points to the same workspace. Change the directory for filesystem isolation. Tool events and later turns are excluded. The draft must fit in 4096 UTF-8 bytes.
+
+## Claude Code permission cards
+
+Enable **Review Claude permission requests** for a structured Claude Code launch. Synaxis supplies a per-run [PermissionRequest hook](https://code.claude.com/docs/en/hooks#permissionrequest) via the CLI settings flag. When Claude invokes it, open **Sessions** or **Approvals**, review the tool name, working directory and full argument JSON, then choose **Allow once** or **Deny**. The choice is scoped to the request and session. The hook denies invalid or overlapping requests and unanswered requests time out after four minutes. No persistent permission rules are created.
+
+Use this only on trusted connections. Arguments can include sensitive file contents and commands. Connected operators receive the live request. The history record retains up to 32 observed decisions per session with tool, outcome and timestamp, excluding the request arguments. A connection outage can prevent a decision reaching the client. Check the session before repeating an action.
+
+Provider configuration and CLI version determine which requests generate hooks. Already permitted tools may run without review, and other prompts may still require Terminal. The cards are an optional interaction channel, not a sandbox. Synaxis does not change the provider's permission mode.
+
+For snapshots and restart recovery, see [resume a conversation](resume.md).

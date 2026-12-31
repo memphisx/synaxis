@@ -1,0 +1,64 @@
+[Manual](../README.md#everyday-use) / Everyday use
+
+# Profiles and provider sign-in
+
+Choose an isolated profile or link one you already use. Sign in again from the dashboard when a provider session expires.
+
+[Sign in from the control plane](#sign-in-from-the-control-plane) · [Link existing accounts](#link-existing-accounts) · [Manage profiles](#manage-profiles) · [Optional local setup](#optional-local-setup)
+
+## Sign in from the control plane
+
+Upgrade both the control plane and client. As the owner, open **Profiles**, choose the client and harness, then select a linked or managed profile or enter a new managed name. From a session, expand **Session information** to sign in again with its current profile.
+
+- **Sign in to Claude Code** runs `claude auth login`. Open the provider link in your browser and submit the authorization code if prompted. Enter passwords only on the provider site.
+- **Sign in to Codex** runs `codex login --device-auth`. Follow the device instructions in the panel. The provider account or workspace must allow device authorization.
+- **Configure provider** opens the interactive `hermes model` selector.
+
+The worker uses the same profile as a normal launch and automatically checks status after a successful Claude or Codex login. A running CLI may need to be restarted to pick up changes. Signing in to a linked profile changes the account used by other processes sharing it.
+
+One sign-in runs per client. The worker cancels it after ten minutes or when its control connection drops. If the control plane switches replicas, check the profile before retrying. The standalone server relays prompts and responses in memory. PostgreSQL replicas share active login state in the encrypted transient client frame in the unlogged live cache. Login output is cleared when the worker reports completion. They are excluded from dashboard snapshots, session history and persistent command queues. **HTTP carries this traffic in clear text.** Use HTTPS or an isolated trusted network.
+
+On macOS, [Claude Code manages its own credential storage](https://code.claude.com/docs/en/authentication). A Keychain write failure can still require attention on the Mac. Synaxis does not unlock Keychain or store the Mac login password.
+
+## Link existing accounts
+
+Use **Profiles → Link an existing profile**. Choose a client and harness, give the link an alias and enter the provider directory or choose **Use system default**. Run the generated command locally as the user running that client. The exact client name and server URL select which registration may use the link. For example, with a client called `desk` on the default loopback server, run these commands for a custom Claude directory and the default Codex directory.
+
+```sh
+synaxis -client desk -link claude work "$HOME/.claude-work"
+synaxis -client desk -link codex personal
+```
+
+The next inventory refresh shows **ext-work** for Claude Code and **ext-personal** for Codex. Use **Check sign-in** or **Prepare session**. New managed names cannot start with `ext-`. Existing managed directories with that prefix continue to work.
+
+A link grants operators and jobs using that profile access to run the provider with the local account. The provider can modify its settings, plugins and conversation files. Review the directory and trust the operators before linking. Use a managed profile for untrusted tasks. Synaxis validates the directory and records a private local reference. The profile inventory sends the alias and type. Paths or other sensitive information can still appear in terminal output. The CLI inherits the client user's real home and the selected provider variable (`CLAUDE_CONFIG_DIR`, `CODEX_HOME` or `HERMES_HOME`) in a minimal environment. Defaults are `~/.claude`, `~/.codex` and `~/.hermes`. Shell exports, keychain availability and login state can differ in a background service.
+
+To unlink, stop active sessions and cancel pending work using this alias, then run `synaxis -client desk -unlink claude work`. This removes the reference and leaves provider files alone. Avoid reusing an alias for another account while jobs or continuations reference it. Set `-server URL` on every command for a remote control plane.
+
+## Manage profiles
+
+Choose a profile under a tool to prepare a session, then review its limits and press Start. Enter a new profile name to create it on launch. Names accept 1–48 letters (ASCII), digits, underscores or hyphens. Clients report up to 64 profile directory names per available tool in alphabetical order, refreshed about every 15 seconds and on launch. Profile discovery skips symlinks and never reads credentials. A listed profile does not imply an active login.
+
+Managed sessions set provider configuration directories, XDG paths and normally `HOME` under `~/.synaxis/profiles/<tool>/<profile>` on the client. On macOS, Claude Code keeps the client account’s real `HOME`, `USER` and `LOGNAME` for Keychain access. `CLAUDE_CONFIG_DIR` still selects the profile. Other tools Claude runs may use the real home directory. This separates file locations only. OS keychains, project configuration and filesystem permissions can still be shared. Verify each provider's login behavior before using real accounts. No credentials are imported from existing profiles. Login prompts and any secrets printed by a CLI are visible to the control plane.
+
+In **Profiles → Profile defaults**, save an optional description, colour, preferred model, reasoning effort, CPU and memory limits. These values are shared with operators. Keep sensitive data out of the fields. Synaxis stores them in `.synaxis-profile.json` inside the isolated profile, so they follow renames and archive restores. **Prepare session** on the profile page loads the defaults. From **New session**, select **Apply profile defaults** to replace the corresponding form values before launch. Project assignments, automatic workflows and existing runs keep their own settings.
+
+To permanently delete an archived profile on a supporting client, choose **Remove archive**, type its exact name and confirm. This removes the entire archived directory including local authentication and configuration. Unmount any nested volumes first. Cancel scheduled jobs referring to that profile. History remains, and future launches can recreate an empty directory.
+
+In **Profiles**, create an empty directory, rename an existing profile or archive and restore it. The client refuses to replace existing destinations or move profiles used by running Synaxis sessions. Close any separate CLI instances first. Moving a profile invalidates existing chat continuations. Scheduled work and historical records keep their original names. Update scheduled jobs before renaming a profile to prevent a new empty profile being created under its old name.
+
+An archive stays on the same machine under `.archived-NAME` with its contents intact. Launches and local setup using that name fail until restored. Archiving does not revoke provider access or remove files. Review any provider-specific paths after a rename.
+
+## Optional local setup
+
+The full client binary also supports local setup and status checks.
+
+```sh
+./synaxis -profile setup Codex work
+./synaxis -profile status Codex work
+./synaxis -profile setup 'Claude Code' review
+./synaxis -profile status 'Claude Code' review
+./synaxis -profile setup Hermes personal
+```
+
+Local setup uses the same profile environment. **Check sign-in** reports only the status and timestamp. An unconfirmed result can also indicate a CLI error. **Prepare session** fills in the launch controls for review.
