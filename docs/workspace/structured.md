@@ -12,11 +12,19 @@ For Codex, choose **Profiles → Check sign-in**. After confirmation, Synaxis as
 
 At startup the client checks CLI help in a temporary home. New session shows quoted model examples from the model option and recent successful model selections on the same client, harness and profile. You can type a model ID or leave it blank. These hints cannot verify account access. Restart the client after upgrading a CLI. Synaxis uses standard effort levels when a CLI advertises the flag without enumerating levels, and keeps legacy options when help is unavailable. Extended effort levels require an explicit client report.
 
-On the web and Android, **New session** selects **Structured chat** for Codex, Claude Code and streaming Hermes on supported clients. Older Hermes versions offer **Run one prompt and exit**. Enter one prompt of at most 4096 UTF-8 bytes and optionally select a model. The model and reasoning effort must be supported by the installed CLI and provider. The client passes the prompt as a process argument, so keep secrets out of it. Existing interactive launches keep their terminal behavior.
+On the web and Android, **New session** selects **Structured chat** for Codex, Claude Code and streaming Hermes on supported clients. Older Hermes versions offer **Run one prompt and exit**. Enter one prompt of at most 4096 UTF-8 bytes and optionally select a model. The model and reasoning effort must be supported by the installed CLI and provider. Keep secrets out of prompts. Launches outside Codex App Server pass them as process arguments. Existing interactive launches keep their terminal behavior.
 
 - [Codex](https://developers.openai.com/codex/noninteractive/) uses JSON events for messages, command output, file changes and available token totals.
 - [Claude Code](https://code.claude.com/docs/en/headless) uses streaming JSON for assistant messages, tools and available token and cost reports.
 - [Hermes](https://hermesagent.com/docs/reference/cli-commands) is probed with `chat --help` at client startup. Where available, Synaxis uses `--format stream-json` for live replies, tool events and final token counts, `--resume` for follow-ups, and `--usage-file` for estimated USD cost. The temporary report is removed after the run. Restart the client after upgrading Hermes.
+
+### Streaming Codex replies
+
+When the client detects Codex App Server with standard input support, individual chats use it by default. Prompts travel over a private pipe. Replies appear as they arrive, followed by any reported context use and token counts. Synaxis displays summaries supplied by Codex and discards raw reasoning. Delegations continue to use the noninteractive CLI.
+
+Enable **Review Codex permission requests** to see commands and proposed patches in the conversation and Approvals. Connected operators can read the arguments. Each decision applies once. Unreviewed requests expire after four minutes. With review off, Synaxis declines requests needing approval. The provider’s existing permissions still apply.
+
+If the CLI cannot complete a streamed turn, inspect the workspace before retrying. Synaxis never resends the prompt automatically. Turn off **Stream replies with Codex App Server** on a new launch to use the JSON event stream from `codex exec`.
 
 ## Read messages and tool output
 

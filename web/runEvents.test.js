@@ -163,3 +163,23 @@ test('Codex live commands resolve into one expandable result', () => {
     { label: 'Command · completed', text: 'go test\nok', detail: true },
   ])
 })
+test('Codex streams one answer and replaces the draft with the final text', () => {
+  const draft = [
+    { type: 'agent.delta', id: 'a', text: 'Good ' },
+    { type: 'agent.delta', id: 'a', text: 'morning' },
+  ]
+  assert.equal(runEvents(raw(draft), 'Codex')[0].text, 'Good morning')
+  const events = [
+    ...draft,
+    { type: 'provider.summary', text: 'Reviewed tests' },
+    {
+      type: 'item.completed',
+      item: { type: 'agent_message', id: 'a', text: 'Good morning!' },
+    },
+    { type: 'context.updated', used: 20, limit: 80 },
+  ]
+  assert.deepEqual(
+    runEvents(raw(events), 'Codex').map((r) => r.text),
+    ['Reviewed tests', 'Good morning!', '25% context used'],
+  )
+})

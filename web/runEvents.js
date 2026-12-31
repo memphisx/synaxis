@@ -89,6 +89,28 @@ export function runEvents(raw, tool, finished = false) {
         }
       }
     } else if (tool === 'Codex') {
+      if (
+        e.type === 'agent.delta' &&
+        typeof e.id === 'string' &&
+        typeof e.text === 'string'
+      ) {
+        if (!partial.has(e.id)) {
+          const row = { label: tool, text: '', detail: false }
+          partial.set(e.id, row)
+          rows.push(row)
+        }
+        partial.get(e.id).text += e.text
+      }
+      if (e.type === 'provider.summary') add('Provider summary', e.text, true)
+      if (
+        e.type === 'context.updated' &&
+        Number.isFinite(e.used) &&
+        e.used >= 0 &&
+        Number.isFinite(e.limit) &&
+        e.limit > 0
+      )
+        usage.context = Math.round((100 * e.used) / e.limit)
+
       if (e.type === 'turn.completed' && e.usage) {
         usage.input = e.usage.input_tokens
         usage.output = e.usage.output_tokens
@@ -113,8 +135,10 @@ export function runEvents(raw, tool, finished = false) {
         }
       }
       if (e.type !== 'item.completed' || !item) continue
-      if (item.type === 'agent_message') add(tool, item.text)
-      else if (item.type === 'command_execution')
+      if (item.type === 'agent_message') {
+        if (item.text) dropPartial(item.id)
+        add(tool, item.text)
+      } else if (item.type === 'command_execution')
         add(
           'Command · ' + item.status,
           [item.command, item.aggregated_output].filter(Boolean).join('\n'),
@@ -195,6 +219,8 @@ export function runEvents(raw, tool, finished = false) {
   for (const k of ['input', 'output', 'cached', 'cache write'])
     if (Number.isFinite(usage[k]))
       totals.push(usage[k].toLocaleString() + ' ' + k + ' tokens')
+  if (Number.isFinite(usage.context))
+    totals.push(usage.context + '% context used')
   if (Number.isFinite(usage.cost)) totals.push('$' + usage.cost.toFixed(4))
   if (totals.length) add('Reported usage', totals.join(' · '))
   return rows

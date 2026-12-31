@@ -51,10 +51,12 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [x] Preview and insert small local UTF-8 files in structured prompts and follow-ups.
 - [x] Stream Claude text when supported, show Claude edit and write proposals and render Codex file events and provided diffs.
 - [x] Confirm and rerun the last available structured prompt as an independent session.
-- [ ] Codex partial answers where exposed, provider-supplied summaries, native provider attachments and context usage.
+- [x] Stream Codex partial answers, provider summaries and reported context usage through App Server.
+- [x] Route Codex command and patch approval requests to the operator.
+- [ ] Native provider attachments.
 - [x] Central review of MCP questions, multiple-choice answers, proposals, results and operator decisions.
 - [x] Opt-in Claude Code permission cards, single-use decisions, notification and limited decision history, verified with a fixture.
-- [ ] Validate live provider hooks, add Codex and Hermes permission integrations where supported, provider questions and scoped policies. Preserve interactive fallback.
+- [ ] Validate live provider hooks, add Hermes permission integration where supported, provider questions and scoped policies. Preserve interactive fallback.
 
 ### Profiles and workspaces
 - [x] Link existing or default provider directories with a client-local grant.

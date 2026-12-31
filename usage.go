@@ -78,16 +78,9 @@ func (r *usageReader) event(tool string) {
 	if failed {
 		r.failures++
 		value := strings.ToLower(string(event.Error) + " " + string(event.Message) + " " + string(event.Result))
-		switch {
-		case containsIssue(value, "insufficient_quota", "quota exceeded", "insufficient credits", "credit balance is too low", "usage limit", "billing_error"):
-			r.issue = "quota"
-		case containsIssue(value, "rate_limit", "rate limit", "too many requests", "http 429"):
-			r.issue = "rate"
-		case containsIssue(value, "authentication_error", "authentication failed", "unauthorized", "invalid api key", "invalid_api_key", "not logged in", "login required", "token expired"):
-			r.issue = "auth"
-		case containsIssue(value, "context_length_exceeded", "context window", "context limit", "prompt is too long", "input too long"):
-			r.issue = "context"
-		case r.failures >= 3 && r.issue == "":
+		if issue := classifyIssue(value); issue != "" {
+			r.issue = issue
+		} else if r.failures >= 3 && r.issue == "" {
 			r.issue = "repeated"
 		}
 	} else if event.Type == "turn.completed" || event.Type == "result" {
@@ -156,4 +149,18 @@ func containsIssue(value string, words ...string) bool {
 		}
 	}
 	return false
+}
+
+func classifyIssue(value string) string {
+	switch {
+	case containsIssue(value, "insufficient_quota", "quota exceeded", "insufficient credits", "credit balance is too low", "usage limit", "usagelimitexceeded", "billing_error"):
+		return "quota"
+	case containsIssue(value, "rate_limit", "rate limit", "too many requests", "http 429"):
+		return "rate"
+	case containsIssue(value, "authentication_error", "authentication failed", "unauthorized", "token_expired", "invalid api key", "invalid_api_key", "not logged in", "login required", "token expired"):
+		return "auth"
+	case containsIssue(value, "context_length_exceeded", "context window", "contextwindowexceeded", "context limit", "prompt is too long", "input too long"):
+		return "context"
+	}
+	return ""
 }

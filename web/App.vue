@@ -304,6 +304,13 @@ async function inspectTask(task, launch) {
   }
 }
 const reviewTools = ref(false)
+const nativeCodex = ref(true)
+const canStreamCodex = computed(
+  () =>
+    !runTask.value &&
+    tool.value === 'Codex' &&
+    !!node.value?.Host?.Options?.Codex?.AppServer,
+)
 const modeChoice = ref(null),
   prompt = ref(''),
   model = ref(''),
@@ -421,6 +428,7 @@ function recoverText(text) {
   prompt.value = draft
 }
 function resetRun() {
+  nativeCodex.value = true
   reviewTools.value = false
   modeChoice.value = null
   prompt.value = ''
@@ -556,6 +564,7 @@ async function preparePrompt(text) {
   await nextTick()
   oneShot.value = true
   timeoutMinutes.value = String(s.TimeoutMinutes || '')
+  nativeCodex.value = !!s.OneShot.Native
   reviewTools.value = !!s.OneShot.Review
   model.value = s.OneShot.Model || ''
   effort.value = s.OneShot.Effort || 'Default'
@@ -954,9 +963,11 @@ function send(Action, Input = '', Adjustment) {
       Action === 'start' && oneShot.value
         ? {
             Model: model.value,
+            Native: (canStreamCodex.value && nativeCodex.value) || undefined,
             Review:
               reviewTools.value &&
-              tool.value === 'Claude Code' &&
+              (tool.value === 'Claude Code' ||
+                (canStreamCodex.value && nativeCodex.value)) &&
               !!node.value.CanReview,
             Effort:
               effort.value === 'Default' || tool.value === 'Hermes'
@@ -1734,6 +1745,34 @@ watch(
                   </div>
                 </div>
               </details>
+              <details v-if="canStreamCodex" class="model-options">
+                <summary>
+                  Streaming and approvals
+                  <span>{{
+                    nativeCodex
+                      ? reviewTools
+                        ? 'Review requests'
+                        : 'Streaming'
+                      : 'CLI'
+                  }}</span>
+                </summary>
+                <q-toggle
+                  v-model="nativeCodex"
+                  label="Stream replies with Codex App Server"
+                />
+                <q-toggle
+                  v-if="nativeCodex && node.CanReview"
+                  v-model="reviewTools"
+                  label="Review Codex permission requests"
+                />
+                <p v-if="nativeCodex" class="text-caption">
+                  {{
+                    reviewTools
+                      ? 'Review requests within four minutes. Tool arguments are visible to connected operators.'
+                      : 'Synaxis declines requests that require approval. Enable review to decide each request.'
+                  }}
+                </p>
+              </details>
               <template v-if="tool === 'Claude Code' && node.CanReview">
                 <q-toggle
                   v-model="reviewTools"
@@ -1745,14 +1784,11 @@ watch(
                   permissions still apply.
                 </p>
               </template>
-              <div class="text-caption">
-                The client passes this prompt as a command argument. Provider
-                charges may apply.
-                {{
-                  tool === 'Hermes' && !node.HermesStream
-                    ? 'Hermes returns terminal text.'
-                    : 'Send follow-ups when the CLI supports resuming a completed turn.'
-                }}
+              <div v-if="!canStreamCodex || !nativeCodex" class="text-caption">
+                Prompt passed as a command argument. Provider charges may apply.
+                <span v-if="tool === 'Hermes' && !node.HermesStream"
+                  >Hermes returns terminal text.</span
+                >
               </div>
               <p v-if="!options.efforts.includes(effort)" class="text-negative">
                 Choose a reasoning effort supported by this client.
@@ -2175,9 +2211,27 @@ watch(
               :online="online(node)"
               :api="api"
             />
-            <p role="status" v-if="providerIssue(job?.ProviderIssue)">
-              Possible provider issue · {{ providerIssue(job.ProviderIssue) }}
-            </p>
+            <div
+              role="status"
+              v-if="providerIssue(job?.ProviderIssue)"
+              class="row items-center justify-between q-gutter-sm"
+            >
+              <span>{{ providerIssue(job.ProviderIssue) }}</span>
+              <ProfileLogin
+                v-if="
+                  job.ProviderIssue === 'auth' &&
+                  accessRole === 'owner' &&
+                  node.CanProfileLogin
+                "
+                :key="JSON.stringify([name, job.Tool, job.Profile])"
+                :api="api"
+                :client="name"
+                :tool="job.Tool"
+                :profile="job.Profile"
+                :linked="node.Machine?.Links?.[job.Tool]?.[job.Profile]"
+                :disabled="!online(node) || node.Check?.State === 'checking'"
+              />
+            </div>
             <div v-if="job && !runtime && !(chat && job.OneShot)" role="status">
               <template v-if="terminalError">
                 Could not load the terminal.

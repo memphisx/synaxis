@@ -51,6 +51,7 @@ func workspaceAllowed(base, path string) bool {
 
 // A nil OneShot keeps the existing interactive terminal contract.
 type runOptions struct {
+	Native        bool `json:",omitempty"`
 	Model, Effort string
 	Review        bool `json:",omitempty"`
 }
@@ -61,7 +62,7 @@ func (r *runOptions) valid(tool string) bool {
 	if r == nil {
 		return true
 	}
-	if r.Review && tool != "Claude Code" {
+	if r.Native && tool != "Codex" || r.Review && tool != "Claude Code" && !r.Native {
 		return false
 	}
 	if r.Model != "" && !modelID.MatchString(r.Model) {
@@ -148,6 +149,7 @@ type machineInfo struct {
 }
 
 type toolOptions struct {
+	AppServer       bool     `json:",omitempty"`
 	PartialMessages bool     `json:",omitempty"`
 	Models          []string `json:",omitempty"`
 	Efforts         []string `json:",omitempty"`
@@ -896,7 +898,7 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 					return
 				}
 			}
-			if c.OneShot != nil && (!p.CanRunOnce || (c.OneShot.Review && !p.CanReview) || !c.OneShot.valid(c.Tool) || !p.supportsTask(c.Tool) || (c.TaskID == "" && !validInstruction(c.Input))) {
+			if c.OneShot != nil && (c.OneShot.Native && (c.TaskID != "" || p.Host == nil || !p.Host.Options[c.Tool].AppServer) || !p.CanRunOnce || (c.OneShot.Review && !p.CanReview) || !c.OneShot.valid(c.Tool) || !p.supportsTask(c.Tool) || (c.TaskID == "" && !validInstruction(c.Input))) {
 				http.Error(w, "Invalid or unsupported one-shot run", 400)
 				return
 			}

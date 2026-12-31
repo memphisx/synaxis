@@ -159,7 +159,9 @@ function fixtures(mode, i) {
               'Claude Code': '2.1.358',
               Hermes: '1.6.0',
             },
-            Options: { Codex: { Efforts: ['low', 'medium', 'high'] } },
+            Options: {
+              Codex: { AppServer: true, Efforts: ['low', 'medium', 'high'] },
+            },
           },
           Machine: {
             OS: j ? 'linux' : 'darwin',

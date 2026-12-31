@@ -1,0 +1,297 @@
+//go:build !controlplane
+
+package main
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"os"
+	"os/exec"
+	"strings"
+	"syscall"
+	"time"
+)
+
+type rpcMap = map[string]any
+type codexTokens struct{ TotalTokens, InputTokens, OutputTokens, CachedInputTokens int64 }
+type codexTurn struct {
+	ThreadID string
+	TurnID   string
+	ItemID   string
+	Delta    string
+	Turn     struct {
+		ID, Status string
+		Error      json.RawMessage
+	}
+	TokenUsage struct {
+		Last, Total        codexTokens
+		ModelContextWindow int64
+	}
+	Item struct {
+		ID, Type, Text, Command, Status, AggregatedOutput, Tool string
+		Summary                                                 []string
+		Changes                                                 []struct{ Path, Diff string }
+	}
+}
+
+type approvalFunc func(hookRequest) bool
+
+// The adapter only emits recognized events. App Server responses contain
+// profile details and historical turns which do not belong in the live feed.
+func runCodexTurn(reader io.Reader, input, output io.Writer, c Command, resume string, approve approvalFunc, ready func()) bool {
+	send, emit := json.NewEncoder(input), json.NewEncoder(output)
+	report := func(raw json.RawMessage) {
+		// Only forward a fixed diagnostic, never the provider response.
+		message := map[string]string{"auth": "Authentication failed. Sign in to this profile again.", "rate": "Rate limit reached. Retry later.", "quota": "Usage limit reached. Check your provider account.", "context": "Context window exceeded. Start a new conversation."}[classifyIssue(strings.ToLower(string(raw)))]
+		if message != "" {
+			emit.Encode(rpcMap{"type": "error", "message": message})
+		}
+	}
+	request := func(id int, method string, params rpcMap) bool {
+		return send.Encode(rpcMap{"id": id, "method": method, "params": params}) == nil
+	}
+	if !request(1, "initialize", rpcMap{"clientInfo": rpcMap{"name": "synaxis", "version": "1.0.0"}}) {
+		return false
+	}
+	scan := bufio.NewScanner(reader)
+	scan.Buffer(nil, 8<<20)
+	var thread, turn string
+	expected := 1
+	var changedFiles []byte
+	var usage codexTokens
+	var previous int64
+	for scan.Scan() {
+		var msg struct {
+			ID, Params, Result, Error json.RawMessage
+			Method                    string
+		}
+		if json.Unmarshal(scan.Bytes(), &msg) != nil {
+			return false
+		}
+		if msg.Method == "" {
+			var id int
+			if json.Unmarshal(msg.ID, &id) != nil || id != expected {
+				return false
+			}
+			if len(msg.Error) > 0 && string(msg.Error) != "null" {
+				report(msg.Error)
+				return false
+			}
+			expected++
+			switch id {
+			case 1:
+				if send.Encode(rpcMap{"method": "initialized"}) != nil {
+					return false
+				}
+				method := "thread/start"
+				params := rpcMap{}
+				if resume != "" {
+					method = "thread/resume"
+					params["threadId"] = resume
+					params["excludeTurns"] = true
+				}
+				if c.WorkDir != "" {
+					// Resolve relative to the directory pinned by the launcher.
+					params["cwd"] = "."
+				}
+				if c.OneShot.Model != "" {
+					params["model"] = c.OneShot.Model
+				}
+				if !request(2, method, params) {
+					return false
+				}
+			case 2:
+				var r struct{ Thread struct{ ID string } }
+				if json.Unmarshal(msg.Result, &r) != nil || !threadID.MatchString(r.Thread.ID) || resume != "" && resume != r.Thread.ID {
+					return false
+				}
+				thread = r.Thread.ID
+				emit.Encode(rpcMap{"type": "thread.started", "thread_id": thread})
+				params := rpcMap{"threadId": thread, "input": []rpcMap{{"type": "text", "text": c.Input}}}
+				if c.OneShot.Effort != "" {
+					params["effort"] = c.OneShot.Effort
+				}
+				if !request(3, "turn/start", params) {
+					return false
+				}
+			case 3:
+				var r codexTurn
+				if json.Unmarshal(msg.Result, &r) != nil || r.Turn.ID == "" {
+					return false
+				}
+				turn = r.Turn.ID
+				if ready != nil {
+					ready()
+				}
+			default:
+				return false
+			}
+			continue
+		}
+		var v codexTurn
+		if json.Unmarshal(msg.Params, &v) != nil {
+			continue
+		}
+		belongs := thread != "" && thread == v.ThreadID && turn != "" && turn == v.TurnID
+		if len(msg.ID) > 0 {
+			reply := rpcMap{"id": msg.ID}
+			switch msg.Method {
+			case "item/commandExecution/requestApproval", "item/fileChange/requestApproval":
+				decision := "decline"
+				if belongs && v.ItemID != "" && c.OneShot.Review && approve != nil && len(msg.Params) <= permissionLimit {
+					name := "CodexCommand"
+					input := msg.Params
+					if msg.Method == "item/fileChange/requestApproval" {
+						name = "CodexPatch"
+						var files struct{ ID string }
+						if json.Unmarshal(changedFiles, &files) != nil || files.ID != v.ItemID {
+							input = nil
+						} else {
+							input, _ = json.Marshal(rpcMap{"request": msg.Params, "changes": json.RawMessage(changedFiles)})
+						}
+					}
+					if len(input) > 0 && len(input) <= permissionLimit && approve(hookRequest{Event: "PermissionRequest", Tool: name, Input: input, CWD: c.WorkDir}) {
+						decision = "accept"
+					}
+				}
+				reply["result"] = rpcMap{"decision": decision}
+			default:
+				reply["error"] = rpcMap{"code": -32601, "message": "Unsupported request"}
+			}
+			if send.Encode(reply) != nil {
+				return false
+			}
+			continue
+		}
+		if msg.Method == "turn/completed" && thread != "" && v.ThreadID == thread && turn != "" && v.Turn.ID == turn {
+			if v.Turn.Status != "completed" {
+				report(v.Turn.Error)
+				return false
+			}
+			event := rpcMap{"type": "turn.completed"}
+			if usage.TotalTokens > 0 {
+				event["usage"] = rpcMap{"input_tokens": usage.InputTokens, "output_tokens": usage.OutputTokens, "cached_input_tokens": usage.CachedInputTokens}
+			}
+			return emit.Encode(event) == nil
+		}
+		if !belongs {
+			continue
+		}
+		item := v.Item
+		switch msg.Method {
+		case "item/agentMessage/delta":
+			emit.Encode(rpcMap{"type": "agent.delta", "id": v.ItemID, "text": v.Delta})
+		case "thread/tokenUsage/updated":
+			// Total includes earlier turns on resume. Count each fresh model response once.
+			last, total := v.TokenUsage.Last, v.TokenUsage.Total
+			if total.TotalTokens > previous && last.TotalTokens > 0 {
+				previous = total.TotalTokens
+				usage.TotalTokens += last.TotalTokens
+				usage.InputTokens += last.InputTokens
+				usage.OutputTokens += last.OutputTokens
+				usage.CachedInputTokens += last.CachedInputTokens
+			}
+			if v.TokenUsage.ModelContextWindow > 0 {
+				emit.Encode(rpcMap{"type": "context.updated", "used": v.TokenUsage.Last.TotalTokens, "limit": v.TokenUsage.ModelContextWindow})
+			}
+		case "item/started", "item/completed":
+			data := rpcMap{"id": item.ID, "status": item.Status}
+			switch item.Type {
+			case "agentMessage":
+				data["type"] = "agent_message"
+				data["text"] = item.Text
+			case "commandExecution":
+				data["type"] = "command_execution"
+				data["command"] = item.Command
+				data["aggregated_output"] = item.AggregatedOutput
+			case "mcpToolCall":
+				data["type"] = "mcp_tool_call"
+				data["tool"] = item.Tool
+			case "reasoning":
+				if msg.Method == "item/completed" {
+					for _, s := range item.Summary {
+						emit.Encode(rpcMap{"type": "provider.summary", "text": s})
+					}
+				}
+				continue
+			case "fileChange":
+				if msg.Method == "item/started" {
+					changedFiles, _ = json.Marshal(rpcMap{"id": item.ID, "files": item.Changes})
+					continue
+				}
+				data["type"] = "file_change"
+				changes := []rpcMap{}
+				for _, f := range item.Changes {
+					changes = append(changes, rpcMap{"path": f.Path, "diff": f.Diff})
+				}
+				data["changes"] = changes
+			default:
+				continue
+			}
+			emit.Encode(rpcMap{"type": map[string]string{"item/started": "item.started", "item/completed": "item.completed"}[msg.Method], "item": data})
+		}
+	}
+	return false
+}
+
+// Start the provider directly so the same process-group limits and workspace
+// pinning apply. Only the JSON adapter writes to provider stdin.
+func (a *agent) startCodexTurn(cmd *exec.Cmd, p *proc, c Command, thread string) (*os.File, <-chan bool, error) {
+	in, err := cmd.StdinPipe()
+	if err != nil {
+		return nil, nil, err
+	}
+	out, stdout, err := os.Pipe()
+	if err != nil {
+		in.Close()
+		return nil, nil, err
+	}
+	defer stdout.Close()
+	cmd.Stdout = stdout
+	read, write, err := os.Pipe()
+	if err != nil {
+		in.Close()
+		out.Close()
+		return nil, nil, err
+	}
+	if cmd.SysProcAttr == nil {
+		cmd.SysProcAttr = &syscall.SysProcAttr{}
+	}
+	cmd.SysProcAttr.Setsid = true
+	if err = cmd.Start(); err != nil {
+		read.Close()
+		write.Close()
+		return nil, nil, err
+	}
+	result := make(chan bool, 1)
+	ctx, cancel := context.WithCancel(context.Background())
+	exited := make(chan error, 1)
+	go func() { err := cmd.Wait(); cancel(); exited <- err }()
+
+	go func() {
+		defer write.Close()
+		startup := time.AfterFunc(30*time.Second, func() { cmd.Process.Kill() })
+		ok := runCodexTurn(out, in, write, c, thread, func(r hookRequest) bool { return a.askPermission(p, r, ctx.Done()) == "allow" }, func() { startup.Stop() })
+		startup.Stop()
+		in.Close()
+		if !ok {
+			json.NewEncoder(write).Encode(rpcMap{"type": "error", "message": "Codex did not complete this turn. Check the profile, workspace and installed version before retrying."})
+		}
+		// No further turns are submitted to this process.
+		out.Close()
+		timer := time.AfterFunc(3*time.Second, func() { cmd.Process.Kill() })
+		err := <-exited
+		timer.Stop()
+		result <- ok && err == nil
+	}()
+	return read, result, nil
+}
+func finishCodex(result <-chan bool) error {
+	if !<-result {
+		return errors.New("incomplete")
+	}
+	return nil
+}

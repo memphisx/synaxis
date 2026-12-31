@@ -71,10 +71,18 @@ func probeOptions(ctx context.Context, tools []string) map[string]toolOptions {
 		cmd := exec.CommandContext(probe, binaries[tool], args...)
 		cmd.Dir, cmd.Env, cmd.WaitDelay = dir, profileEnv(dir), time.Second
 		out, err := cmd.Output()
+		native := false
+		if tool == "Codex" && err == nil {
+			probeServer := exec.CommandContext(probe, binaries[tool], "app-server", "--help")
+			probeServer.Dir, probeServer.Env, probeServer.WaitDelay = dir, cmd.Env, time.Second
+			help, e := probeServer.Output()
+			native = e == nil && strings.Contains(string(help), "--listen") && strings.Contains(string(help), "stdio://")
+		}
 		cancel()
 		os.RemoveAll(dir)
 		if err == nil && len(out) <= 128*1024 {
-			if opts, ok := parseOptions(tool, string(out)); ok {
+			if opts, ok := parseOptions(tool, string(out)); ok || native {
+				opts.AppServer = native
 				result[tool] = opts
 			}
 		}

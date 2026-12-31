@@ -102,16 +102,20 @@ func (a *agent) review(conn net.Conn, p *proc, done <-chan struct{}) {
 	if json.NewDecoder(io.LimitReader(conn, permissionLimit*2)).Decode(&req) != nil || !req.valid() {
 		return
 	}
+	json.NewEncoder(conn).Encode(a.askPermission(p, req, done))
+}
+
+func (a *agent) askPermission(p *proc, req hookRequest, done <-chan struct{}) string {
 	var body bytes.Buffer
-	if json.Compact(&body, req.Input) != nil || body.Len() > permissionLimit {
-		return
+	if !req.valid() || json.Compact(&body, req.Input) != nil || body.Len() > permissionLimit {
+		return "deny"
 	}
 	request := &permissionRequest{ID: rand.Text(), Tool: req.Tool, Input: body.String(), CWD: req.CWD, Expires: time.Now().Add(4 * time.Minute).UTC()}
 	reply := make(chan string, 1)
 	a.Lock()
-	if p.Status != "running" || p.Permission != nil {
+	if p.Status != "running" || p.Stopping || p.Permission != nil {
 		a.Unlock()
-		return
+		return "deny"
 	}
 	p.Permission = request
 	p.permissionReply = reply
@@ -127,7 +131,7 @@ func (a *agent) review(conn net.Conn, p *proc, done <-chan struct{}) {
 	case result = <-reply:
 	}
 	a.Lock()
-	if p.Status != "running" || p.Permission != request {
+	if p.Status != "running" || p.Stopping || p.Permission != request {
 		result = "closed"
 	}
 	if time.Now().After(request.Expires) {
@@ -138,7 +142,7 @@ func (a *agent) review(conn net.Conn, p *proc, done <-chan struct{}) {
 	p.LastPermission = &permissionDecision{Tool: req.Tool, Decision: result, At: time.Now().UTC()}
 	a.Unlock()
 	a.notify()
-	json.NewEncoder(conn).Encode(result)
+	return result
 }
 
 func (p *proc) decide(c Command) {

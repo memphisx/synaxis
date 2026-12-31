@@ -334,7 +334,7 @@ func (a *agent) applyLocked(c Command) {
 		}
 	}
 	var closeHook func()
-	if c.OneShot != nil && c.OneShot.Review {
+	if c.OneShot != nil && c.OneShot.Review && !c.OneShot.Native {
 		closeHook, err = a.attachPermissionHook(cmd, p)
 		if err != nil {
 			releaseGroup(group)
@@ -346,7 +346,10 @@ func (a *agent) applyLocked(c Command) {
 		err = pinLaunch(cmd, pinned)
 	}
 	var tty *os.File
-	if err == nil {
+	var rpc <-chan bool
+	if err == nil && c.OneShot != nil && c.OneShot.Native {
+		tty, rpc, err = a.startCodexTurn(cmd, p, c, thread)
+	} else if err == nil {
 		tty, err = terminal(cmd)
 	}
 	if err != nil {
@@ -418,7 +421,12 @@ func (a *agent) applyLocked(c Command) {
 			}
 		}
 		tty.Close()
-		err := cmd.Wait()
+		var err error
+		if rpc != nil {
+			err = finishCodex(rpc)
+		} else {
+			err = cmd.Wait()
+		}
 		if closeHook != nil {
 			closeHook()
 		}
@@ -892,6 +900,12 @@ func clientArgs(c Command, thread string, stream bool, costDir string) ([]string
 	}
 	if (c.TaskID != "" && !valid.MatchString(c.TaskID)) || !validInstruction(c.Input) || !c.OneShot.valid(c.Tool) {
 		return nil, fmt.Errorf("invalid run")
+	}
+	if c.OneShot != nil && c.OneShot.Native {
+		if c.TaskID != "" {
+			return nil, fmt.Errorf("native streaming is for individual conversations")
+		}
+		return []string{"app-server", "--listen", "stdio://"}, nil
 	}
 	prompt := "Task:\n" + c.Input
 	if c.TaskID != "" {
