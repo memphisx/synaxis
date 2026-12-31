@@ -292,7 +292,7 @@ func (p *pool) routes() *http.ServeMux {
 			return nodes, changed
 		})
 	})
-	for _, path := range []string{scanRoute, "/api", "GET /history", "POST /sync/{name}", "POST /tasks", "POST /tasks/{client}", "GET /tasks/{client}/agents"} {
+	for _, path := range []string{scanRoute, "/api", "GET /mobile-alerts", "GET /history", "POST /sync/{name}", "POST /tasks", "POST /tasks/{client}", "GET /tasks/{client}/agents"} {
 		mux.HandleFunc(path, p.request)
 	}
 	mux.Handle("/", http.FileServer(http.Dir("web/dist")))
@@ -351,7 +351,7 @@ func (p *pool) request(w http.ResponseWriter, r *http.Request) {
 	}
 	tasks := r.Method == "POST" && strings.HasPrefix(r.URL.Path, "/tasks")
 	var result *apiResult
-	err = p.run(r.Context(), name, tasks || write || r.PathValue("name") != "", !scan && !tasks && r.URL.Path != "/history", func(u *unit) error {
+	err = p.run(r.Context(), name, tasks || write || r.PathValue("name") != "", !scan && !tasks && r.URL.Path != "/history" && r.URL.Path != "/mobile-alerts", func(u *unit) error {
 		result = &apiResult{headers: make(http.Header), status: 200}
 		req := r.Clone(r.Context())
 		req.Body = io.NopCloser(bytes.NewReader(raw))

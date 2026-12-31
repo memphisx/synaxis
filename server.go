@@ -626,6 +626,17 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 		}
 		return nodes, changed
 	}
+	mux.HandleFunc("GET /mobile-alerts", func(w http.ResponseWriter, r *http.Request) {
+		if !authorized(r, admin) {
+			w.WriteHeader(401)
+			return
+		}
+		mu.Lock()
+		events := mobileEvents(h.rows)
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(events)
+	})
 	mux.HandleFunc("GET /history", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if !authorized(r, admin) {

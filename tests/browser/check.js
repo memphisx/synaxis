@@ -1553,6 +1553,15 @@ try {
   await page.evaluate(() => {
     const channel = new MessageChannel()
     window.androidAlerts = channel.port1
+    window.androidAlerts.onmessage = ({ data }) => {
+      if (data === 'poll:status' || data === 'poll:stop')
+        window.androidAlerts.postMessage('poll:off')
+      else if (
+        data.startsWith('poll:{') &&
+        JSON.parse(data.slice(5)).key.startsWith('mobile_')
+      )
+        window.androidAlerts.postMessage('poll:on')
+    }
     dispatchEvent(
       new MessageEvent('message', {
         data: 'synaxis-notifications',
@@ -1567,6 +1576,9 @@ try {
   await page.waitForTimeout(50)
   assert.equal(new URL(page.url()).hash, '#clients')
   await nav('Settings')
+  await click('Enable background checks')
+  await click('Stop background checks')
+  await page.getByRole('button', { name: 'Enable background checks' }).waitFor()
   await page.context().setOffline(true)
   await page.reload()
   await page.getByRole('heading', { name: 'Connection unavailable' }).waitFor()

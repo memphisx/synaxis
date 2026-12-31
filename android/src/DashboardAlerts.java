@@ -25,6 +25,7 @@ final class DashboardAlerts {
         MESSAGES.put("history", "A watched session ended. Check History.");
         MESSAGES.put("approvals", "A tool request is waiting in Approvals.");
         MESSAGES.put("projects", "Review a spending warning in Projects.");
+        MESSAGES.put("settings", "Background checks paused. Open Synaxis to sign in and enable them again.");
         MESSAGES.put("inbox", "New activity is waiting in Inbox.");
     }
     private final Activity activity;
@@ -62,24 +63,37 @@ final class DashboardAlerts {
             @Override public void onMessage(WebMessagePort port, WebMessage message) {
                 if (port != active || message.getData() == null) return;
                 String page = message.getData();
-                if (!MESSAGES.containsKey(page) || !manager.areNotificationsEnabled()) return;
-                Intent open = new Intent(activity, MainActivity.class)
-                        .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                        .putExtra("page", page);
-                PendingIntent action = PendingIntent.getActivity(activity, page.hashCode(), open,
-                        PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-                Notification notification = new Notification.Builder(activity, CHANNEL)
-                        .setSmallIcon(android.R.drawable.ic_dialog_info)
-                        .setContentTitle("Synaxis")
-                        .setContentText(MESSAGES.get(page))
-                        .setVisibility(Notification.VISIBILITY_PRIVATE)
-                        .setOnlyAlertOnce(true)
-                        .setAutoCancel(true).setContentIntent(action).build();
-                manager.notify(CHANNEL, page.hashCode(), notification);
+                if (origin.startsWith("https://") && page.startsWith("poll:")) {
+                    boolean ok = true;
+                    if (page.equals("poll:stop")) AlertJob.stop(activity);
+                    else if (!page.equals("poll:status")) ok = AlertJob.start(activity, origin, page.substring(5));
+                    port.postMessage(new WebMessage(!ok ? "poll:error" :
+                        AlertJob.enabled(activity, origin) ? "poll:on" : "poll:off"));
+                    return;
+                }
+                show(activity, page);
             }
         });
         web.postWebMessage(new WebMessage("synaxis-notifications", new WebMessagePort[]{ports[1]}),
                 Uri.parse(origin));
+    }
+
+    static void show(android.content.Context activity, String page) {
+        NotificationManager manager = activity.getSystemService(NotificationManager.class);
+        if (!MESSAGES.containsKey(page) || !manager.areNotificationsEnabled()) return;
+        Intent open = new Intent(activity, MainActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .putExtra("page", page);
+        PendingIntent action = PendingIntent.getActivity(activity, page.hashCode(), open,
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        Notification notification = new Notification.Builder(activity, CHANNEL)
+                .setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setContentTitle("Synaxis")
+                .setContentText(MESSAGES.get(page))
+                .setVisibility(Notification.VISIBILITY_PRIVATE)
+                .setOnlyAlertOnce(true)
+                .setAutoCancel(true).setContentIntent(action).build();
+        manager.notify(CHANNEL, page.hashCode(), notification);
     }
 
     void navigate(Intent intent, WebView dashboard) {

@@ -7,7 +7,7 @@
 - Continue successful Codex, Claude Code and Hermes conversations from structured chat.
 - Filter reported token and cost totals for completed structured Codex, Claude Code and Hermes runs.
 - Review history and notifications, supervise sessions, and coordinate staged work across clients with approvals.
-- Install the dashboard as a PWA. Configure Web Push for alerts while the dashboard is closed. Native Android alerts require a connected dashboard.
+- Install the dashboard as a PWA. Configure Web Push for alerts while the dashboard is closed. Android also supports scheduled checks for session problems over HTTPS.
 
 ## Release validation
 
@@ -210,7 +210,8 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [x] Share a control-plane address via a locally generated QR code with separate phone sign-in.
 - [x] Background delivery with the dashboard closed via Web Push in supported browsers and installed PWAs.
 - [x] Optional DNS-SD advertisement and Android nearby server selection with explicit address confirmation.
-- [ ] Native closed-app delivery and physical LAN discovery verification.
+- [x] Opt-in Android background checks for session problems and watched exits with a separate, revocable feed key.
+- [ ] Verify scheduled delivery and LAN discovery on physical Android devices.
 - [x] Android WebView client with a native server picker and signed universal APK packaging in GitHub Releases.
 - [x] Opt-in Android app lock with biometric or screen lock confirmation.
 - [x] Native Android notifications for connected dashboards, with opt-in event routing and an origin-scoped message channel.

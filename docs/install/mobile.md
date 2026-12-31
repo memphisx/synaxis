@@ -14,7 +14,7 @@ Switching from a preview certificate requires uninstalling the old app once, whi
 
 ### Android alerts
 
-On the server screen, enable **Allow Android alerts while connected** and allow notifications when prompted. Open the dashboard and choose **Settings → Background notifications → Enable on this device**. Select which events may interrupt you. The app displays a fixed message per category and groups repeated alerts. Tapping one returns to the relevant dashboard page while the session is connected. App lock still applies.
+On the server screen, enable **Allow Android notifications** and allow notifications when prompted. Open the dashboard and choose **Settings → Background notifications → Enable on this device**. Select which events may interrupt you. The app displays a fixed message per category and groups repeated alerts. Tapping one returns to the relevant dashboard page while the session is connected. App lock still applies.
 
 Android may suspend the connection or close the WebView. For alerts independent of the app process, use [Web Push](../operations/notifications.md#web-push) in a supported browser, Pushover or a webhook.
 
@@ -37,6 +37,12 @@ This setting protects the native app window. Browser tabs have their own access 
 Open the URL in a browser and use Install or Add to Home Screen. The service worker caches only static UI files. Reloading offline shows the connection screen.
 
 **Overview → Save offline summary** optionally saves the time and counts of known clients, online clients, running sessions and quiet sessions in this browser. Anyone using the browser can see these counts before signing in. The summary stays unchanged until manually replaced or deleted. Delete it from Overview or the connection screen, including while offline. Live operations need the server.
+
+### Checks while the Android app is closed
+
+Connect to an HTTPS server in the app, allow Android notifications and sign in as the owner. Choose **Settings → Android background checks → Enable background checks**. Android schedules checks roughly every 15 minutes and may delay them to save power. Each category shows at most one notification per check. The feed contains timestamps for watched exits and session problems. It carries no session text.
+
+Checks use a separate read-only key tied to the current sign-in. They stop on sign-out, session expiry, a server switch or phone restart. If prompted, sign in again and re-enable checks. Choose **Stop background checks** to remove the scheduled job and local key. These checks run independently of connected notification preferences and quiet hours.
 
 **Settings** can enable generic background notifications for new inbox activity while the app is running and connected. A suspended or closed app cannot receive these WebSocket events. For notifications with the dashboard closed, use [Web Push](../operations/notifications.md#web-push) in a supported browser or a server-side delivery service.
 

@@ -40,6 +40,9 @@ func TestSharedReplicas(t *testing.T) {
 		defer server.Close()
 		servers = append(servers, server)
 	}
+	t.Run("mobile subscriptions across replicas", func(t *testing.T) {
+		testBackgroundScope(t, newAccounts(replicas[0].db, "", ""), newAccounts(replicas[1].db, "", ""), replicas[2].routes(), false)
+	})
 	t.Run("access events across replicas", func(t *testing.T) {
 		var writes sync.WaitGroup
 		for _, p := range replicas {

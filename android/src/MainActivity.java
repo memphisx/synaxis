@@ -140,12 +140,13 @@ public final class MainActivity extends Activity {
         open.setTextColor(NAVY);
         form.addView(open);
         CheckBox notify = new CheckBox(this);
-        notify.setText("Allow Android alerts while connected");
+        notify.setText("Allow Android notifications");
         notify.setTextColor(Color.WHITE);
         notify.setChecked(getPreferences(MODE_PRIVATE).getBoolean("alerts", false));
         notify.setOnCheckedChangeListener((button, enabled) -> {
             getPreferences(MODE_PRIVATE).edit().putBoolean("alerts", enabled).apply();
             if (enabled) alerts.request();
+            else AlertJob.stop(this);
         });
         form.addView(notify);
         form.addView(label("Choose events in Settings → Background notifications after opening the dashboard.", 14));
@@ -161,6 +162,7 @@ public final class MainActivity extends Activity {
     }
 
     private void remember(String origin, boolean browser) {
+        if (browser || !origin.equals(getPreferences(MODE_PRIVATE).getString("server", ""))) AlertJob.stop(this);
         getPreferences(MODE_PRIVATE).edit().putString("server", origin)
                 .putBoolean("browser", browser).apply();
     }

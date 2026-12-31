@@ -36,6 +36,7 @@ func (u operatorAccount) derive(password string) ([]byte, error) {
 }
 
 type accounts struct {
+	mobile      map[[32]byte][32]byte
 	auditMu     sync.Mutex
 	push        *browserPush
 	factorClock func() time.Time
@@ -226,6 +227,18 @@ func (a *accounts) routes(next http.Handler, internal string) http.Handler {
 	}
 	mux.HandleFunc("GET /auth/access", a.accessLog)
 	mux.HandleFunc("POST /auth/access", a.accessLog)
+	mux.HandleFunc("POST /auth/mobile-alerts", a.mobileSubscription)
+	mux.HandleFunc("GET /mobile-alerts", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		key, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		if !ok || !a.mobileAllowed(r.Context(), key) {
+			w.WriteHeader(401)
+			return
+		}
+		req := r.Clone(r.Context())
+		req.Header.Set("Authorization", "Bearer "+internal)
+		next.ServeHTTP(w, req)
+	})
 	mux.HandleFunc("POST /auth/push", a.pushRegistration)
 	mux.HandleFunc("POST /auth/enrollment", a.enrollment)
 	mux.HandleFunc("POST /auth/password", a.changePassword)

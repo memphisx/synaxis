@@ -1,5 +1,6 @@
 <script setup>
 import AccessHistory from './AccessHistory.vue'
+import AndroidChecks from './AndroidChecks.vue'
 import BrowserPush from './BrowserPush.vue'
 import OwnerPassword from './OwnerPassword.vue'
 import SystemHealth from './SystemHealth.vue'
@@ -196,6 +197,7 @@ async function background(enabled) {
         />
       </div>
     </section>
+    <AndroidChecks v-if="ownerToken" :token="ownerToken" />
     <BrowserPush v-if="ownerToken" :token="ownerToken" />
     <SystemHealth
       v-if="ownerToken"

@@ -42,6 +42,11 @@ export function syncAppearance() {
     { immediate: true },
   )
 }
+export const phoneChecks = shallowRef('')
+export function sendPhoneCheck(action) {
+  if (!nativeAlerts.value) throw Error()
+  nativeAlerts.value.postMessage('poll:' + action)
+}
 const nativeAlerts = shallowRef(null)
 window.addEventListener('message', (event) => {
   if (
@@ -52,9 +57,13 @@ window.addEventListener('message', (event) => {
     return
   nativeAlerts.value?.close()
   nativeAlerts.value = event.ports[0]
+  phoneChecks.value = ''
   nativeAlerts.value.onmessage = ({ data }) => {
+    if (['poll:on', 'poll:off', 'poll:error'].includes(data))
+      phoneChecks.value = data.slice(5)
     if (Object.hasOwn(bodies, data)) location.hash = data
   }
+  sendPhoneCheck('status')
 })
 export const notificationsAvailable = computed(
   () =>

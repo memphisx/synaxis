@@ -43,7 +43,8 @@ func migrate(ctx context.Context, db *sql.DB) error {
  CREATE TABLE IF NOT EXISTS synaxis_pairings(singleton boolean PRIMARY KEY CHECK(singleton),payload bytea NOT NULL);
  INSERT INTO synaxis_pairings VALUES(true,'[]') ON CONFLICT DO NOTHING;
  CREATE TABLE IF NOT EXISTS synaxis_operator(singleton boolean PRIMARY KEY CHECK(singleton), account bytea, protected boolean NOT NULL);
- CREATE UNLOGGED TABLE IF NOT EXISTS synaxis_logins(digest bytea PRIMARY KEY, expires timestamptz NOT NULL)`); err != nil {
+ CREATE UNLOGGED TABLE IF NOT EXISTS synaxis_logins(digest bytea PRIMARY KEY, expires timestamptz NOT NULL);
+ ALTER TABLE synaxis_logins ADD COLUMN IF NOT EXISTS mobile bytea`); err != nil {
 		return err
 	}
 	var current, legacy bool
