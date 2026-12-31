@@ -96,7 +96,15 @@ window.addEventListener('hashchange', () => {
   page.value = readPage()
   followRoute()
 })
+const profileIssue = ref(null)
+function checkAffectedProfile(client, tool, profile) {
+  if (!nodes.value?.[client]) return
+  choose(nodes.value[client])
+  profileIssue.value = { tool, profile }
+  navigate('Profiles')
+}
 watch(page, (p) => {
+  if (p !== 'Profiles') profileIssue.value = null
   if (p !== 'Clients') pairing.value = false
   window.scrollTo(0, 0)
 })
@@ -1469,6 +1477,7 @@ watch(
         :pushover="Object.values(nodes).some((n) => n.Pushover)"
       />
       <Profiles
+        :initial-issue="profileIssue"
         @pair="navigate('Pair')"
         :owner="accessRole === 'owner'"
         :initial-client="name"
@@ -2608,6 +2617,7 @@ watch(
         :operator-key="key"
         :connected="connected"
         :nodes="nodes"
+        @profile-issue="checkAffectedProfile"
         @inspect="inspectTask"
         @open-session="showConversation"
         @launch-role="prepareRole"

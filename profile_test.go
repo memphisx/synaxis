@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 )
 
 func TestLocalProfiles(t *testing.T) {
@@ -187,5 +188,32 @@ func TestRemoveArchivedOnly(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(a.root, c.Tool, archivedPrefix+c.Profile)); !os.IsNotExist(err) {
 		t.Fatal("archive remains")
+	}
+}
+
+func TestProfileConfirmationRetiresOnlyMatchingSignInAlerts(t *testing.T) {
+	root, bin := t.TempDir(), t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "Claude Code", "work"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(bin, "claude"), []byte("#!/bin/sh\n[ \"$*\" = 'auth status' ]\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	stamp := time.Now().Add(-time.Minute)
+	job := func(profile, code string) *proc {
+		return &proc{Session: &Session{Tool: "Claude Code", Profile: profile, ProviderIssue: code, ProviderIssueAt: &stamp}}
+	}
+	a := agent{root: root, tools: []string{"Claude Code"}, dirty: make(chan struct{}, 1), jobs: []*proc{job("work", "auth"), job("other", "auth"), job("work", "quota")}}
+	a.Lock()
+	a.checkProfile(Command{Tool: "Claude Code", Profile: "work"})
+	a.Unlock()
+	select {
+	case <-a.dirty:
+	case <-time.After(5 * time.Second):
+		t.Fatal("probe timed out")
+	}
+	if a.check.State != "confirmed" || a.jobs[0].ProviderIssueAt != nil || a.jobs[0].ProviderIssue != "auth" || a.jobs[1].ProviderIssueAt == nil || a.jobs[2].ProviderIssueAt == nil {
+		t.Fatal("incorrect confirmation scope", a.check)
 	}
 }

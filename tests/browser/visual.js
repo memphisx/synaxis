@@ -84,6 +84,9 @@ function fixtures(mode, i) {
       const list = [[3, 5, 0], [1, 4], [2], []][j]
       const Sessions = list.map((k) => ({
         ID: ids[k],
+        ...(k === 1
+          ? { ProviderIssue: 'auth', ProviderIssueAt: time(36000) }
+          : {}),
         Profile: ['work', 'release', 'ci', 'docs', 'work', 'work'][k],
         Tool: k === 5 ? 'Codex' : providers[k % 3],
         WorkDir: k === 0 ? '/workspace/harbour' : '~/Git/harbour',
@@ -722,6 +725,23 @@ async function capture(theme, width, height, mode = 'busy') {
             .getByRole('button', { name: 'Local' })
             .click()
           await shot(name + ' detail')
+          if (name === 'Inbox') {
+            const back = p.getByRole('button', { name: 'Back to inbox' })
+            if (await back.isVisible()) await back.click()
+            const issue = p.locator('.task-row').filter({ hasText: 'Sign-in' })
+            await issue.waitFor()
+            await issue.click()
+            await p
+              .getByRole('button', { name: 'Check profile', exact: true })
+              .click()
+            await p.locator('.profiles-page').waitFor()
+            if (
+              (await p
+                .getByLabel('Profile name', { exact: true })
+                .inputValue()) !== 'release'
+            )
+              throw Error('Wrong sign-in profile')
+          }
         }
         if (name === 'Delegations') {
           const back = async () => {

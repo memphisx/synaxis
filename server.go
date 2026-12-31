@@ -98,6 +98,7 @@ const maxRunMinutes = 7 * 24 * 60
 type Session struct {
 	CodexThread string `json:",omitempty"`
 
+	ProviderIssueAt           *time.Time          `json:",omitempty"`
 	ProviderIssue             string              `json:",omitempty"`
 	TimeoutMinutes            int                 `json:",omitempty"`
 	Deadline                  *time.Time          `json:",omitempty"`

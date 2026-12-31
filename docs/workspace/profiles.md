@@ -66,3 +66,9 @@ The full client binary also supports local setup and status checks.
 ```
 
 Local setup uses the same profile environment. **Check sign-in** reports only the status and timestamp. An unconfirmed result can also indicate a CLI error. **Prepare session** fills in the launch controls for review.
+
+## Recover from a sign-in failure
+
+When a structured session reports an authentication failure, open **Inbox → Sign-in → Check profile**. Synaxis selects the affected client, harness and profile. Sign in again if needed and choose **Check sign-in**. A successful check clears earlier sign-in alerts for that profile on that client. The original session keeps its failure details. Review the session before retrying.
+
+These alerts depend on provider errors. They do not predict token expiry. Other provider limits appear under **Provider** with a suggested next step.

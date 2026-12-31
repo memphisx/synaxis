@@ -58,3 +58,24 @@ test('claimed task notes surface progress until an operator replies', () => {
   task.To = 'lab'
   assert.equal(inboxItems([task], {}, true)[0].kind, 'Result')
 })
+test('provider alerts link to the failed profile with stable read state and no raw errors', () => {
+  const session = {
+    ID: '1',
+    Tool: 'Claude Code',
+    Profile: 'demo',
+    ProviderIssue: 'auth',
+    ProviderIssueAt: '2026-12-01T12:00:00Z',
+    Status: 'exited',
+  }
+  const nodes = { desk: { Name: 'desk', Online: true, Sessions: [session] } }
+  const [alert] = inboxItems([], nodes, true)
+  assert.equal(alert.kind, 'Sign-in')
+  assert.equal(alert.session.Profile, 'demo')
+  assert.equal(alert.key, inboxItems([], nodes, true)[0].key)
+  assert.deepEqual(inboxItems([], nodes, false), [])
+  session.ProviderIssueAt = null
+  assert.deepEqual(inboxItems([], nodes, true), [])
+  session.ProviderIssueAt = '2026-12-02T12:00:00Z'
+  session.ProviderIssue = 'unknown'
+  assert.deepEqual(inboxItems([], nodes, true), [])
+})

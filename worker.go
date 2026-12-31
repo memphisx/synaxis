@@ -408,7 +408,14 @@ func (a *agent) applyLocked(c Command) {
 				usage.read(c.Tool, buf[:n], err != nil)
 			}
 			a.Lock()
-			p.ProviderIssue = usage.issue
+			if p.ProviderIssue != usage.issue {
+				p.ProviderIssue = usage.issue
+				p.ProviderIssueAt = nil
+				if usage.issue != "" {
+					now := time.Now().UTC()
+					p.ProviderIssueAt = &now
+				}
+			}
 			if p.archive != nil {
 				p.archive.write(buf[:n])
 			}

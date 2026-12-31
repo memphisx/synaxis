@@ -1,3 +1,4 @@
+import { providerIssue } from './providerIssue.js'
 const kinds = {
   question: 'Question',
   pending: 'Approval',
@@ -28,6 +29,23 @@ export function inboxItems(tasks, nodes, connected) {
     for (const node of Object.values(nodes)) {
       if (!node.Online) continue
       for (const session of node.Sessions || []) {
+        const issue = providerIssue(session.ProviderIssue)
+        if (issue && session.ProviderIssueAt) {
+          const updated = session.ProviderIssueAt
+          items.push({
+            kind: session.ProviderIssue === 'auth' ? 'Sign-in' : 'Provider',
+            issue,
+            updated,
+            client: node.Name,
+            session,
+            key: JSON.stringify([
+              node.Name,
+              session.ID,
+              session.ProviderIssue,
+              updated,
+            ]),
+          })
+        }
         const state = node.Activity?.[session.ID]
         if (session.Status !== 'running' || !state?.Attention) continue
         items.push({

@@ -132,6 +132,15 @@ func (a *agent) checkProfile(c Command) {
 			}
 		}
 		a.Lock()
+		// Retain the original failure for history and supervision. A fresh
+		// confirmation retires only the prompt in the live inbox.
+		if state == "confirmed" {
+			for _, job := range a.jobs {
+				if job.Tool == c.Tool && job.Profile == c.Profile && job.ProviderIssue == "auth" && job.ProviderIssueAt != nil && job.ProviderIssueAt.Before(result.At) {
+					job.ProviderIssueAt = nil
+				}
+			}
+		}
 		a.check = result
 		a.Unlock()
 		a.notify()

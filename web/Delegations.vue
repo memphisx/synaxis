@@ -29,7 +29,13 @@ const props = defineProps({
   connected: Boolean,
   nodes: Object,
 })
-const emit = defineEmits(['inspect', 'navigate', 'launch-role', 'open-session'])
+const emit = defineEmits([
+  'profile-issue',
+  'inspect',
+  'navigate',
+  'launch-role',
+  'open-session',
+])
 const projects = ref([])
 const budgetChannel = ref(false)
 async function saveNote(body) {
@@ -1405,7 +1411,8 @@ const hasDecisions = computed(() =>
                 >{{ item.client }} · {{ item.session.Tool }} /
                 {{ item.session.Profile }}</b
               >
-              <p>
+              <p v-if="item.issue">{{ item.issue }}</p>
+              <p v-else>
                 <strong v-if="item.possibleInput"
                   >Check Terminal for a confirmation prompt.</strong
                 >
@@ -1424,6 +1431,25 @@ const hasDecisions = computed(() =>
                 "
               />
               <q-btn
+                v-if="
+                  item.issue &&
+                  item.session.ProviderIssue === 'auth' &&
+                  role === 'owner'
+                "
+                no-caps
+                label="Check profile"
+                color="primary"
+                @click="
+                  emit(
+                    'profile-issue',
+                    item.client,
+                    item.session.Tool,
+                    item.session.Profile,
+                  )
+                "
+              />
+              <q-btn
+                v-if="!item.issue"
                 color="primary"
                 no-caps
                 label="Acknowledge"

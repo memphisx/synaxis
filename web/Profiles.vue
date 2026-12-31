@@ -9,6 +9,7 @@ import ProfileActions from './ProfileActions.vue'
 import { Notify } from 'quasar'
 const props = defineProps({
   initialClient: String,
+  initialIssue: Object,
   owner: Boolean,
   api: Function,
   nodes: Object,
@@ -28,7 +29,10 @@ const tools = computed(() =>
     node.value?.Tools?.includes(tool),
   ),
 )
-const tool = ref(tools.value[0])
+const affected = tools.value.includes(props.initialIssue?.tool)
+  ? props.initialIssue
+  : null
+const tool = ref(affected?.tool || tools.value[0])
 const preparing = ref(false)
 const emptyProfiles = computed(() =>
   clients.value.every((name) => {
@@ -42,7 +46,7 @@ const emptyProfiles = computed(() =>
     )
   }),
 )
-const profile = ref('default')
+const profile = ref(affected?.profile || 'default')
 const defaults = computed(() =>
   profileDefaults(node.value, tool.value, profile.value),
 )
