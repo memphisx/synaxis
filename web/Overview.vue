@@ -672,7 +672,7 @@ b {
   overflow: hidden;
 }
 .inbox-row:first-of-type small {
-  color: #bd690c;
+  color: var(--warning-ink, #935005);
 }
 .machines {
   grid-template-columns: repeat(2, minmax(0, 1fr));

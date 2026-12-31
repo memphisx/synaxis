@@ -1,6 +1,7 @@
 // Run from the repository root after building web/dist. All HTTP and WebSocket
 // traffic is intercepted. Only assets from the local production build are served.
 import { checkIcons } from './icons.js'
+import { createRequire } from 'node:module'
 import { chromium } from 'playwright-core'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join, resolve, sep } from 'node:path'
@@ -8,6 +9,10 @@ const out = process.argv[2] || '.cache/visual'
 const root = resolve(process.argv[3] || 'web/dist')
 await mkdir(out, { recursive: true })
 const browser = await chromium.launch({ executablePath: process.env.CHROME })
+const axePath =
+  process.env.SYNAXIS_TEST_ACCESSIBILITY === '1'
+    ? createRequire(import.meta.url).resolve('axe-core/axe.min.js')
+    : null
 const now = Date.now()
 const time = (seconds) => new Date(now - seconds * 1000).toISOString()
 const names = ['Atlas', 'Orion', 'Lyra', 'Vega']
@@ -517,6 +522,33 @@ async function capture(theme, width, height, mode = 'busy') {
     })
     report.avatars = await p.evaluate(checkIcons)
     const name = tag + label
+    if (axePath) {
+      if (!(await p.evaluate(() => !!window.axe)))
+        await p.addScriptTag({ path: axePath })
+      report.accessibility = await p.evaluate(async () => {
+        const { violations } = await window.axe.run(document, {
+          runOnly: {
+            type: 'tag',
+            values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'],
+          },
+        })
+        return violations.map(({ id, nodes }) => ({
+          id,
+          nodes: nodes.map(({ target, failureSummary }) => ({
+            target,
+            failureSummary,
+          })),
+        }))
+      })
+      if (report.accessibility.length) {
+        failed = true
+        console.log(
+          'accessibility',
+          name,
+          report.accessibility.map((v) => v.id),
+        )
+      }
+    }
     checks.push({ name, ...report, errors: errors.splice(0) })
     if (
       report.overflow > 1 ||

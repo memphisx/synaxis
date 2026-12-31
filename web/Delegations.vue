@@ -1333,12 +1333,12 @@ const hasDecisions = computed(() =>
               type="button"
               v-for="name in clients"
               :key="name"
-              :aria-label="'Assign to ' + name"
+              :aria-label="['Assign to',name,nodes[name]?(nodes[name].Online?'Online':'Offline'):''].join(' ').trim()"
               :aria-pressed="name === to"
               @click="to = name"
             >
               {{ name }}
-              <small v-if="nodes[name]">{{
+              <small aria-hidden="true" v-if="nodes[name]">{{
                 nodes[name].Online ? 'Online' : 'Offline'
               }}</small>
             </button>

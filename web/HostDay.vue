@@ -140,7 +140,13 @@ function inspect(event) {
           <button v-if="selected !== null" @click="selected = null">
             All readings
           </button>
-          <div class="scroll" v-if="showValues && readings.length">
+          <div
+            class="scroll"
+            v-if="showValues && readings.length"
+            tabindex="0"
+            role="region"
+            aria-label="Minute peaks"
+          >
             <table>
               <thead>
                 <tr>

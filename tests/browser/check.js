@@ -641,6 +641,21 @@ try {
     await page.getByLabel('Prompt', { exact: true }).inputValue(),
     'Continue',
   )
+  await nav('Sessions')
+  await page
+    .locator('.session-tabs button')
+    .filter({ hasText: 'Hermes / default' })
+    .last()
+    .click()
+  await page.getByRole('button', { name: 'Resume in Terminal' }).waitFor()
+  const reviewRequest = page.waitForRequest(
+    (r) => r.url().endsWith('/api') && r.postDataJSON()?.Open === 'interactive',
+  )
+  await click('Resume in Terminal')
+  const terminalReview = await reviewRequest
+  assert.equal(terminalReview.postDataJSON().Input, undefined)
+  assert.equal((await terminalReview.response()).status(), 200)
+  await page.getByRole('button', { name: 'Chat', exact: true }).first().click()
   await nav('Factory')
   await click('New workflow')
   await page.getByLabel('Workflow name').fill('Review component')
@@ -732,7 +747,7 @@ try {
   await page.getByText(/Review component · Active/).waitFor({ state: 'hidden' })
   await nav('Delegations')
   await click('New task')
-  await click('Assign to Atlas')
+  await click('Assign to Atlas Online')
   await page.getByLabel('Task description').fill('Scheduled fixture')
   await page.getByText('Schedule runs').click()
   if (process.env.SYNAXIS_TEST_REPLICAS === '1') {

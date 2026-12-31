@@ -866,7 +866,7 @@ summary {
 .session-title {
   flex: 1 1 180px;
   min-width: 0;
-  color: var(--q-primary);
+  color: var(--link);
   overflow-wrap: anywhere;
 }
 .session-title > span {

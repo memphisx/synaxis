@@ -38,6 +38,8 @@ npm ci --prefix tests/browser --ignore-scripts
 node tests/browser/visual.js
 ```
 
+Set `SYNAXIS_TEST_ACCESSIBILITY=1` for an additional axe-core scan at each capture. Inspect the affected selectors in `results.json`. Automated checks cover a subset of WCAG and still need keyboard and screen reader review.
+
 The audit serves the production bundle in a fresh browser context and
 intercepts HTTP and the dashboard event stream. It uses fictional machines,
 profiles, conversations and measurements. No running server or account is

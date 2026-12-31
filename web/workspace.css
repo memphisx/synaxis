@@ -4,7 +4,7 @@
   --ink: #1c2935;
   --muted: #596c7b;
   --line: #dce3e9;
-  --link: #086eb8;
+  --link: #075fa2;
   --tint: #edf6fd;
   --hd-c-divider: var(--line);
   --hd-c-link: var(--link);
@@ -15,6 +15,7 @@
 }
 .body--dark .workspace {
   --canvas: #111923;
+  --warning-ink: #ffc16e;
   --hd-c-surface: #1b2632;
   --ink: #edf4fb;
   --muted: #afc1ce;
@@ -272,7 +273,7 @@
 .session-empty h2 {
   margin: 0;
 }
-.workspace .session-work.noSession .session-tabs {
+.workspace .session-work.noSession .session-tabs:empty {
   display: none;
 }
 .session-body .conversation {
@@ -551,6 +552,7 @@
   color: var(--ink);
 }
 .workspace .local-profiles button:is(:hover, [aria-pressed='true']) {
+  color: var(--ink);
   background: var(--tint);
   box-shadow: inset 3px 0 var(--link);
 }
@@ -739,4 +741,22 @@
 .workspace :where(a, button, summary, [tabindex="0"]):focus-visible {
   outline: 2px solid var(--link);
   outline-offset: 2px;
+}
+
+/* Use the workspace link palette for text on surfaces and tinted controls. */
+.workspace .q-btn.text-primary:is(.q-btn--flat, .q-btn--outline, .q-btn--dense) {
+  color: var(--link) !important;
+}
+.body--dark .text-negative[role='alert'],
+.body--dark .q-btn.text-negative:not(.bg-negative) {
+  color: #ff918c !important;
+}
+
+.body--light .text-negative[role='alert'] {
+  color: #b71717 !important;
+}
+
+.workspace .terminalView .open-conversation,
+.workspace .terminalView .terminal-meta .q-btn--flat {
+  color: #77c5ff !important;
 }

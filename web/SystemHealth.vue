@@ -97,7 +97,7 @@ function save() {
         @click="save"
       />
       <p v-if="error" role="alert">{{ error }}</p>
-      <dl v-if="report" role="status">
+      <dl v-if="report" aria-live="polite">
         <dt>Checked</dt>
         <dd>{{ new Date(report.Checked).toLocaleTimeString() }}</dd>
         <dt>Replica</dt>
