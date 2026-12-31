@@ -27,6 +27,7 @@ import (
 )
 
 type proc struct {
+	limits                    map[string]claudeLimit
 	archive                   *turnArchive
 	timer                     *time.Timer
 	permissionReply           chan string
@@ -422,6 +423,13 @@ func (a *agent) applyLocked(c Command) {
 				usage.read(c.Tool, buf[:n], err != nil)
 			}
 			a.Lock()
+			if usage.limits != nil {
+				if p.limits == nil {
+					p.limits = map[string]claudeLimit{}
+				}
+				maps.Copy(p.limits, usage.limits)
+				usage.limits = nil
+			}
 			if p.ProviderIssue != usage.issue {
 				p.ProviderIssue = usage.issue
 				p.ProviderIssueAt = nil

@@ -140,6 +140,9 @@ func (a *agent) checkProfile(c Command) {
 			}
 		}
 		a.Lock()
+		if state == "confirmed" && c.Tool == "Claude Code" {
+			result.Quotas = a.claudeWindows(c.Profile, result.At)
+		}
 		// Retain the original failure for history and supervision. A fresh
 		// confirmation retires only the prompt in the live inbox.
 		if state == "confirmed" {

@@ -3,8 +3,10 @@
 package main
 
 import (
+	"fmt"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestUsageReader(t *testing.T) {
@@ -62,5 +64,22 @@ func TestClaudeTurnLimit(t *testing.T) {
 	r.read("Claude Code", []byte(`{"type":"result","subtype":"error_max_turns","is_error":true}`), true)
 	if r.issue != "budget" {
 		t.Fatal(r.issue)
+	}
+}
+
+func TestClaudeQuotaScopeAndExpiry(t *testing.T) {
+	now := time.Now().UTC()
+	var r usageReader
+	for _, f := range []string{"0.652", "2", "null"} {
+		line := fmt.Sprintf(`{"type":"rate_limit_event","rate_limit_info":{"rateLimitType":"five_hour","resetsAt":%d,"utilization":%s}}`, now.Add(time.Hour).Unix(), f)
+		r.read("Claude Code", []byte(line), true)
+	}
+	a := agent{jobs: []*proc{{Session: &Session{Tool: "Claude Code", Profile: "test"}, limits: r.limits}}}
+	windows := a.claudeWindows("test", now)
+	if len(windows) != 1 || windows[0].Used != 65 || windows[0].Observed.IsZero() || windows[0].Label != "5h" {
+		t.Fatal(windows)
+	}
+	if len(a.claudeWindows("other", now)) != 0 || len(a.claudeWindows("test", now.Add(time.Hour))) != 0 {
+		t.Fatal("wrong profile or expired quota")
 	}
 }

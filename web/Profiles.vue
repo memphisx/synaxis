@@ -312,6 +312,10 @@ watch(tool, () => {
                   }}
                   · {{ quota.Used }}% used</b
                 >
+                <small v-if="quota.Observed"
+                  >Last reported by Claude Code ·
+                  {{ new Date(quota.Observed).toLocaleString() }}</small
+                >
                 <span v-if="quota.Reset"
                   >Resets {{ new Date(quota.Reset).toLocaleString() }}</span
                 >

@@ -100,3 +100,7 @@ Remove the second entry unless you have installed that executable. Restart the c
 - Codex, Claude Code and Hermes accept `TZ`, `CI`, `NO_COLOR`, `OMP_NUM_THREADS`, `OPENBLAS_NUM_THREADS` and `MKL_NUM_THREADS` as strings.
 - Codex and Claude Code can launch a trusted stdio MCP executable as `synaxis_preset` and additional servers as `synaxis_extra_<name>`. Use an absolute path with no arguments. The executable runs with the client's privileges. Only offer tools you trust operators to select.
 - Linked profiles, sign-in, status checks and connections to existing live processes keep their original configuration.
+
+## Claude usage windows
+
+After a structured conversation, choose **Check sign-in** for the same Claude Code profile. If Claude reported a usage fraction and reset time, the profile shows the latest observation for each unexpired window. Checking sign-in does not run a paid prompt. Observations disappear when their sessions leave client memory. A missing window means usage is unknown.

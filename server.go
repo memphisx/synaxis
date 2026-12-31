@@ -245,7 +245,8 @@ type hostUsage struct {
 	Versions                      map[string]string `json:",omitempty"`
 }
 type quotaWindow struct {
-	Label         string `json:",omitempty"`
+	Observed      time.Time `json:",omitzero"`
+	Label         string    `json:",omitempty"`
 	Minutes, Used int
 	Reset         time.Time `json:",omitzero"`
 }

@@ -123,7 +123,8 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [ ] Validate readings on physical NVIDIA and mixed-GPU Linux hosts.
 - [x] Local client preflight with `synaxis doctor` for harness versions, presets, workspace configuration, broker connectivity and CLI defaults.
 - [x] Guide owners through local CLI installation and upgrades from Clients, with per-machine detection, provider instructions and version checks.
-- [ ] Verify upgrades against live provider installations, extend provider-specific health checks and add MCP management beyond launch presets.
+- [ ] Verify upgrades against live provider installations, extend provider-specific health checks.
+- [x] Select and remove multiple client-approved MCP servers independently of launch environment presets.
 - [x] Persistent per-client concurrency limits, capacity-aware supervisor dispatch and client drain and resume controls.
 - [x] Per-profile concurrency limits for manual, scheduled and supervised launches.
 - [x] Queue priorities and optional deadlines for scheduled dispatch.
@@ -191,7 +192,7 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [x] Server-side project spending alerts at 80% and 100% through Pushover or HTTPS webhooks with the dashboard closed.
 - [x] Display reported Codex quota windows and reset times on profile checks.
 - [x] Read Hermes usage windows and reset times where the configured provider offers a JSON quota report.
-- [ ] Additional provider quota reports when exposed.
+- [x] Show Claude Code usage windows from structured rate limit events alongside existing Codex and Hermes quota support.
 
 ### Dashboard
 - [x] Workspace command palette, keyboard navigation and dedicated conversation pages.

@@ -11,6 +11,7 @@ import (
 // Assemble bounded JSON lines independently of the rolling terminal replay.
 // A long line is discarded through its delimiter, including any JSON suffix.
 type usageReader struct {
+	limits        map[string]claudeLimit
 	issue         string
 	failures      int
 	hermesSuccess bool
@@ -48,7 +49,8 @@ func (r *usageReader) read(tool string, data []byte, eof bool) {
 
 func (r *usageReader) event(tool string) {
 	var event struct {
-		IsError bool `json:"is_error"`
+		Limit   json.RawMessage `json:"rate_limit_info"`
+		IsError bool            `json:"is_error"`
 		Error   json.RawMessage
 		Message json.RawMessage
 		Result  json.RawMessage
@@ -72,6 +74,10 @@ func (r *usageReader) event(tool string) {
 		Cost *float64 `json:"total_cost_usd"`
 	}
 	if json.Unmarshal(r.line, &event) != nil {
+		return
+	}
+	if tool == "Claude Code" && event.Type == "rate_limit_event" {
+		r.claudeLimit(event.Limit)
 		return
 	}
 	failed := event.Type == "error" || event.Type == "turn.failed" || event.Type == "result" && (event.IsError || strings.HasPrefix(event.Subtype, "error") || event.Exit != nil && *event.Exit != 0)
