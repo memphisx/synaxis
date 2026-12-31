@@ -244,6 +244,10 @@ async function capture(theme, width, height) {
           (x) => x.getBoundingClientRect().width,
         )
       return {
+        missingSquircle: visible(
+          '.sessionrow, .clients .tool, .local-profiles button, .feed .author, .send-message',
+        ).some((el) => !el.querySelector('.hd-squircle')),
+        avatars: visible('.hd-avatar').length,
         overflow: document.documentElement.scrollWidth - innerWidth,
         chart: Math.max(
           0,
@@ -278,6 +282,9 @@ async function capture(theme, width, height) {
       report.overflow > 1 ||
       report.chart > 64 ||
       report.clipped ||
+      report.missingSquircle ||
+      (['Overview', 'Clients', 'Profiles', 'Chat'].includes(label) &&
+        !report.avatars) ||
       (label === 'Chat' && width === 390 && report.composerCovered) ||
       (width >= 1280 &&
         ['Sessions', 'Chat'].includes(label) &&

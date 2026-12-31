@@ -1,4 +1,6 @@
 <script setup>
+import { HdSquircle } from '@etesian-design/vue'
+import ProviderAvatar from './ProviderAvatar.vue'
 import TranscriptDialog from './TranscriptDialog.vue'
 import ChangePreview from './ChangePreview.vue'
 import Dictation from './Dictation.vue'
@@ -212,8 +214,9 @@ function enter(event) {
         </details>
         <template v-else>
           <div class="author" v-if="!message.mine">
-            <span aria-hidden="true">{{ tool[0] }}</span
-            >{{ message.label || tool }}
+            <ProviderAvatar :tool="tool" :size="34" />{{
+              message.label || tool
+            }}
             <small>{{ client }} · {{ profile }}</small>
           </div>
           <MessageText v-if="message.label === tool" :text="message.text" />
@@ -312,26 +315,27 @@ function enter(event) {
         aria-label="Message the session"
         @keydown.enter.exact="enter"
       />
-      <q-btn
-        color="primary"
-        no-caps
-        round
+      <button
+        class="send-message"
+        type="button"
         aria-label="Send"
         title="Send"
-        :disable="disabled || !draft.trim()"
+        :disabled="disabled || !draft.trim()"
         @click="emit('send')"
       >
-        <svg
-          viewBox="0 0 24 24"
-          width="21"
-          height="21"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-        >
-          <path d="M12 20V4m-7 7 7-7 7 7" /></svg
-      ></q-btn>
+        <HdSquircle :size="38" color="#097bcc" lighting="lit">
+          <svg
+            viewBox="0 0 24 24"
+            width="21"
+            height="21"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+          >
+            <path d="M12 20V4m-7 7 7-7 7 7" /></svg
+        ></HdSquircle>
+      </button>
     </div>
     <div v-if="oneShot" class="text-caption">
       {{
@@ -350,6 +354,22 @@ function enter(event) {
 </template>
 
 <style scoped>
+.send-message {
+  padding: 0;
+  display: grid;
+  border: 0;
+  background: transparent;
+  color: white;
+  cursor: pointer;
+}
+.send-message:disabled {
+  opacity: 0.48;
+  cursor: default;
+}
+.send-message:focus-visible {
+  outline: 2px solid var(--hd-c-link);
+  outline-offset: 3px;
+}
 .chat-tools,
 .message-actions {
   display: flex;
@@ -472,15 +492,6 @@ textarea {
   font-weight: 600;
   margin-bottom: 12px;
   flex-wrap: wrap;
-}
-.author > span {
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  background: #086eb8;
-  color: white;
 }
 .workspace .author small {
   color: var(--muted);

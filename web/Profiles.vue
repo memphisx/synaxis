@@ -1,4 +1,5 @@
 <script setup>
+import ProviderAvatar from './ProviderAvatar.vue'
 import { computed, ref, watch } from 'vue'
 import { colors, profileDefaults } from './profileDefaults.js'
 import LinkProfile from './LinkProfile.vue'
@@ -123,10 +124,7 @@ watch(tool, () => {
               :aria-pressed="profile === name"
               @click="profile = name"
             >
-              <span aria-hidden="true" class="tool-mark" :data-tool="tool">{{
-                tool[0]
-              }}</span
-              ><b>
+              <ProviderAvatar :tool="tool" /><b>
                 <span
                   aria-hidden="true"
                   v-if="colors[profileDefaults(node, tool, name)?.Color]"

@@ -1,4 +1,5 @@
 <script setup>
+import ProviderAvatar from './ProviderAvatar.vue'
 import { HdAppIcon } from '@etesian-design/vue'
 import PairClients from './PairClients.vue'
 import HostTrend from './HostTrend.vue'
@@ -189,7 +190,7 @@ const current = computed(
       </h3>
       <p v-if="!client.tools.length">No harnesses reported.</p>
       <div v-for="tool in client.tools" :key="tool" class="tool">
-        <span class="tool-mark" :data-tool="tool">{{ tool[0] }}</span>
+        <ProviderAvatar :tool="tool" />
         <div>
           <b>{{ tool }} {{ client.host?.Versions?.[tool] }}</b>
           <span v-if="client.machine?.Profiles?.[tool]?.length"

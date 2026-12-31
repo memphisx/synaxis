@@ -1,4 +1,5 @@
 <script setup>
+import ProviderAvatar from './ProviderAvatar.vue'
 import { computed, ref } from 'vue'
 import { Notify } from 'quasar'
 import { defaultLayout, readLayouts } from './dashboard.js'
@@ -197,9 +198,7 @@ function spark(samples, key) {
             :key="client + session.ID"
             @click="$emit('open', client, session.ID)"
           >
-            <span class="tool-mark" :data-tool="session.Tool">{{
-              session.Tool[0]
-            }}</span>
+            <ProviderAvatar :tool="session.Tool" />
             <span class="rowtext"
               ><b>{{
                 nodes[client].Labels?.[session.ID]?.Title ||
@@ -244,8 +243,7 @@ function spark(samples, key) {
             :key="r.ID + r.client + r.Profile"
             @click="$emit('prepare-codex', r)"
           >
-            <span class="tool-mark">C</span
-            ><span class="rowtext"
+            <ProviderAvatar tool="Codex" /><span class="rowtext"
               ><b>{{ r.Profile }} · {{ r.ID.slice(-8) }}</b
               >{{ r.client }}</span
             ><em

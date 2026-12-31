@@ -106,30 +106,6 @@
 .workspace .panel-title h2 {
   margin: 0;
 }
-.workspace .tool-mark {
-  display: inline-grid;
-  place-items: center;
-  width: 36px;
-  height: 38px;
-  border-radius: 12px;
-  flex: none;
-  color: #076dae;
-  background: #e2f1fb;
-  font-size: 15px;
-  font-weight: 700;
-}
-.workspace .tool-mark[data-tool='Claude Code'] {
-  background: #ffebe2;
-  color: #ae4516;
-}
-.workspace .tool-mark[data-tool='Hermes'] {
-  background: #ece6ff;
-  color: #693fc3;
-}
-.workspace .tool-mark[data-tool='Shell'] {
-  background: #e4ecee;
-  color: #476276;
-}
 .workspace .state-pill {
   display: inline-flex;
   white-space: nowrap;
