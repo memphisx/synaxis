@@ -30,11 +30,14 @@ func parseOptions(tool, help string) (toolOptions, bool) {
 		} else if strings.HasPrefix(strings.TrimSpace(line), "-") || strings.TrimSpace(line) == "" {
 			key = ""
 		}
+		if tool == "Claude Code" && key == "input-format" && strings.Contains(line, "stream-json") {
+			result.ImageStream = true
+		}
 		if key == "model" || key == "effort" {
 			fields[key] += " " + strings.TrimSpace(line)
 		}
 	}
-	if len(fields) == 0 && !result.PartialMessages {
+	if len(fields) == 0 && !result.PartialMessages && !result.ImageStream {
 		return toolOptions{}, false
 	}
 	for _, match := range quotedModel.FindAllStringSubmatch(fields["model"], 16) {

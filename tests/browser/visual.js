@@ -763,9 +763,9 @@ async function capture(theme, width, height, mode = 'busy') {
             mimeType: 'image/png',
             buffer: png,
           })
-          await p.getByAltText('Image prepared for Codex').waitFor()
+          await p.getByAltText('Prepared image attachment').waitFor()
           await p.getByRole('button', { name: 'Remove image' }).click()
-          if (await p.getByAltText('Image prepared for Codex').count())
+          if (await p.getByAltText('Prepared image attachment').count())
             throw Error('Image not removed')
           const draft = p.getByLabel('Prompt', { exact: true })
           const initial = await draft.inputValue()

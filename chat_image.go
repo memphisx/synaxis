@@ -40,7 +40,7 @@ func (c Command) validImage() bool {
 	if c.Image == "" {
 		return true
 	}
-	if c.Action != "start" || c.TaskID != "" || (c.Parent == "" && (c.Tool != "Codex" || c.OneShot == nil || !c.OneShot.Native)) {
+	if c.Action != "start" || c.TaskID != "" || (c.Parent == "" && (c.OneShot == nil || !(c.Tool == "Claude Code" && !c.OneShot.Native || c.Tool == "Codex" && c.OneShot.Native))) {
 		return false
 	}
 	kind, data, ok := strings.Cut(c.Image, ",")

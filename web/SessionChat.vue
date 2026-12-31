@@ -23,7 +23,7 @@ const props = defineProps({
   profile: String,
   active: Boolean,
   oneShot: Boolean,
-  nativeCodex: Boolean,
+  imageEnabled: Boolean,
   hermesStream: Boolean,
   thread: Array,
   canContinue: Boolean,
@@ -343,7 +343,7 @@ function enter(event) {
     </q-dialog>
     <div class="composer-tools">
       <PromptImage
-        v-if="nativeCodex && canContinue"
+        v-if="imageEnabled && canContinue"
         v-model="picture"
         :disabled="disabled || reading"
         @reading="reading = $event"

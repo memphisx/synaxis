@@ -326,6 +326,13 @@ func (a *agent) applyLocked(c Command) {
 		args = append([]string{"--include-partial-messages"}, args...)
 	}
 	cmd := exec.Command(binaries[c.Tool], args...)
+	if c.Tool == "Claude Code" && c.Image != "" {
+		if a.host == nil || !a.host.Options[c.Tool].ImageStream || c.OneShot == nil {
+			p.Output = []byte("Claude image input unavailable.")
+			return
+		}
+		cmd.Stdin = strings.NewReader(claudeImageTurn(c))
+	}
 	cmd.Dir = c.WorkDir
 	cmd.Env = env
 	var group *os.File
@@ -973,6 +980,9 @@ func clientArgs(c Command, thread string, stream bool, costDir string) ([]string
 			args = append(args, "--effort", r.Effort)
 		}
 	}
+	if c.Tool == "Claude Code" && c.Image != "" {
+		return append(args, "--input-format", "stream-json"), nil
+	}
 	if c.Tool == "Hermes" {
 		return append(args, "--query", prompt), nil
 	}
@@ -1027,4 +1037,15 @@ func (a *agent) loadCapacity() error {
 		return fmt.Errorf("invalid launch settings in %s", a.capacityPath)
 	}
 	return nil
+}
+
+// Pipe the entire multimodal message on stdin. No path, prompt or image bytes
+// are placed in process arguments or written to a temporary image file.
+func claudeImageTurn(c Command) string {
+	media, data, _ := strings.Cut(c.Image, ";base64,")
+	raw, _ := json.Marshal(rpcMap{"type": "user", "message": rpcMap{"role": "user", "content": []rpcMap{
+		{"type": "image", "source": rpcMap{"type": "base64", "media_type": strings.TrimPrefix(media, "data:"), "data": data}},
+		{"type": "text", "text": "Task:\n" + c.Input},
+	}}})
+	return string(raw) + "\n"
 }

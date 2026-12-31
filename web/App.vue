@@ -419,7 +419,12 @@ const options = computed(() =>
 const picture = ref('')
 const readingImage = ref(false)
 const imageEnabled = computed(
-  () => oneShot.value && canStreamCodex.value && nativeCodex.value,
+  () =>
+    oneShot.value &&
+    !runTask.value &&
+    ((canStreamCodex.value && nativeCodex.value) ||
+      (tool.value === 'Claude Code' &&
+        node.value?.Host?.Options?.['Claude Code']?.ImageStream)),
 )
 watch([name, tool, profile, page, imageEnabled], () => {
   picture.value = ''
@@ -2384,7 +2389,11 @@ watch(
                   : job.Status !== 'running') ||
                 conversation.pending
               "
-              :native-codex="!!job.OneShot?.Native"
+              :image-enabled="
+                !!job.OneShot?.Native ||
+                (job.Tool === 'Claude Code' &&
+                  !!node?.Host?.Options?.['Claude Code']?.ImageStream)
+              "
               v-model:picture="conversation.picture"
               v-model="conversation.draft"
               @send="submitChat"

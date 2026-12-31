@@ -98,7 +98,7 @@ FAKE
 cat >"$tmp/claude" <<'FAKE'
 #!/bin/sh
 if [ "$1" = --version ];then echo "Claude Code 2.0.0";exit 0;fi
-if [ "$1" = --help ];then printf '%s\n' "--model <model> alias 'fixture-model'" "--effort <level> (low, medium, high, xhigh, max)" "--include-partial-messages";exit 0;fi
+if [ "$1" = --help ];then printf '%s\n' "--model <model> alias 'fixture-model'" "--effort <level> (low, medium, high, xhigh, max)" "--include-partial-messages" "--input-format <format> stream-json";exit 0;fi
 if [ "$*" = 'auth status' ];then test -f "$CLAUDE_CONFIG_DIR/fixture-ready";exit $?;fi
 if [ "$*" = 'auth login' ];then
  echo 'https://claude.ai/oauth/authorize?fixture=sample'
@@ -110,6 +110,11 @@ fi
 test "$1" = --settings || exit 1
 case "$2" in *PermissionRequest*) ;; *) exit 2;; esac
 test "$3" = --include-partial-messages || exit 5
+case "$*" in *"--input-format stream-json"*)
+ IFS= read -r turn || exit 6
+ case "$turn" in *'"media_type":"image/jpeg"'*'Run tests'*) ;; *) exit 7;; esac ;;
+ *) exit 8;;
+esac
 echo '{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Waiting for review"}}}'
 decision=$(echo '{"hook_event_name":"PermissionRequest","tool_name":"Bash","tool_input":{"command":"go test ./..."},"cwd":"/project"}' | native -permission-hook)
 case "$decision" in *'"behavior":"allow"'*) ;; *) exit 3;; esac

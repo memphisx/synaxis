@@ -15,7 +15,9 @@ func terminal(cmd *exec.Cmd) (*os.File, error) {
 		return nil, err
 	}
 	defer slave.Close()
-	cmd.Stdin = slave
+	if cmd.Stdin == nil {
+		cmd.Stdin = slave
+	}
 	cmd.Stdout = slave
 	cmd.Stderr = slave
 	if cmd.SysProcAttr == nil {
@@ -23,6 +25,7 @@ func terminal(cmd *exec.Cmd) (*os.File, error) {
 	}
 	cmd.SysProcAttr.Setsid = true
 	cmd.SysProcAttr.Setctty = true
+	cmd.SysProcAttr.Ctty = 1 // stdout remains the PTY when structured input uses a pipe
 	if err := cmd.Start(); err != nil {
 		master.Close()
 		return nil, err

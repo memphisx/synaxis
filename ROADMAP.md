@@ -14,7 +14,7 @@
 - [x] Single-host endurance drill on e24dbf2 with eight sessions and two viewers. Delivered 32,455 batches in ten minutes at 24.5 ms p95 latency. Rolled three replicas back to v0.12.0 and forward again. Standby promotion recovered the session in three seconds. Verified the backup through a separate control plane.
 
 - [x] Rehearsed a local three-replica upgrade from v0.11.0, rollback and re-upgrade with a pending command. Separate disposable PostgreSQL promotion restored the original session on every replica in two seconds. The one-minute terminal load test delivered 3,273 batches across eight sessions to two viewers with 25.5 ms p95 latency. These measurements describe a single local Docker host.
-- [x] Verified the v0.12.0, v0.13.0 and v0.14.0 release checksums for all four native archives and the APK, and checked the APK signature with the Android SDK.
+- [x] Verified the v0.12.0 through v0.15.0 release checksums for all four native archives and the APK, and checked the APK signature with the Android SDK.
 
 - [x] Local three-replica Docker test with a worker reconnect, concurrent dispatch and duplicate suppression. Restored a PostgreSQL dump to a separate database and verified tasks and history via the API.
 
@@ -59,7 +59,8 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [x] Stream Codex partial answers, provider summaries and reported context usage through App Server.
 - [x] Route Codex command and patch approval requests to the operator.
 - [x] Attach images to new and resumed Codex App Server turns on web and Android.
-- [ ] Native attachments for other providers where supported.
+- [x] Native images on new and resumed Claude Code runs when the CLI advertises structured input.
+- [ ] Confirm Hermes attachment support against an installed release.
 - [x] Central review of MCP questions, multiple-choice answers, proposals, results and operator decisions.
 - [x] Opt-in Claude Code permission cards, single-use decisions, notification and limited decision history, verified with a fixture.
 - [ ] Validate live provider hooks, add Hermes permission integration where supported, provider questions and scoped policies. Preserve interactive fallback.

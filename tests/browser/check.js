@@ -760,6 +760,17 @@ try {
   )
   await click('xhigh')
   await page.getByText('Review Claude permission requests').click()
+  const png = await page.evaluate(
+    () => document.createElement('canvas').toDataURL().split(',')[1],
+  )
+  await page
+    .getByLabel('Choose an image')
+    .setInputFiles({
+      name: 'demo.png',
+      mimeType: 'image/png',
+      buffer: Buffer.from(png, 'base64'),
+    })
+  await page.getByAltText('Prepared image attachment').waitFor()
   await page.getByLabel('Prompt', { exact: true }).fill('Run tests')
   await click('Start session')
   await page.locator('.focused .conversation-bar').waitFor()

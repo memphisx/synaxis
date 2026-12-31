@@ -81,7 +81,7 @@ async function select(event) {
         width="76"
         height="60"
         style="object-fit: contain"
-        alt="Image prepared for Codex"
+        alt="Prepared image attachment"
       />
       <small>Compressed preview · Sent with your prompt</small>
       <q-btn

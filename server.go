@@ -151,6 +151,7 @@ type machineInfo struct {
 
 type toolOptions struct {
 	AppServer       bool     `json:",omitempty"`
+	ImageStream     bool     `json:",omitempty"`
 	PartialMessages bool     `json:",omitempty"`
 	Models          []string `json:",omitempty"`
 	Efforts         []string `json:",omitempty"`
@@ -389,7 +390,7 @@ type Node struct {
 }
 
 func (s *Session) followUp(c Command) (Command, bool) {
-	if c.Image != "" && (s.OneShot == nil || !s.OneShot.Native || s.Tool != "Codex") {
+	if c.Image != "" && (s.OneShot == nil || (s.Tool != "Claude Code" && (!s.OneShot.Native || s.Tool != "Codex"))) {
 		return Command{}, false
 	}
 	if !s.CanContinue || (s.Status != "exited" && !(s.Recovered && s.Status == "interrupted")) || s.OneShot == nil || (s.Tool != "Codex" && s.Tool != "Claude Code" && !(s.Tool == "Hermes" && s.HermesStream)) || c.Parent != s.ID || c.TaskID != "" || !validInstruction(c.Input) {
@@ -904,6 +905,10 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 					http.Error(w, "Conversation unavailable or already continued", 409)
 					return
 				}
+			}
+			if c.Image != "" && c.Tool == "Claude Code" && (p.Host == nil || !p.Host.Options[c.Tool].ImageStream) {
+				http.Error(w, "Claude image input unavailable", 409)
+				return
 			}
 			if r := c.OneShot; c.Parent == "" && r != nil && r.Effort != "" {
 				var options toolOptions
