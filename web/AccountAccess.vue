@@ -6,13 +6,22 @@ const status = ref(null),
   mode = ref(''),
   busy = ref(false),
   problem = ref('')
+const challenged = ref(false),
+  code = ref('')
 const username = ref(''),
   password = ref(''),
   confirm = ref(''),
   operator = ref('')
 function choose(next) {
+  challenged.value = false
+  code.value = ''
   mode.value = next
-  problem.value = password.value = confirm.value = operator.value = ''
+  problem.value =
+    code.value =
+    password.value =
+    confirm.value =
+    operator.value =
+      ''
 }
 async function check() {
   if (busy.value) return
@@ -57,8 +66,13 @@ async function submit() {
       body: JSON.stringify({
         Username: username.value.trim(),
         Password: password.value,
+        Code: code.value,
       }),
     })
+    if (response.status === 428) {
+      challenged.value = true
+      return
+    }
     if (response.status === 409) {
       busy.value = false
       await check()
@@ -72,14 +86,16 @@ async function submit() {
           401:
             mode.value === 'setup'
               ? 'Check your existing operator key.'
-              : 'Check your username and password.',
+              : challenged.value
+                ? 'Check your credentials. Use a fresh authenticator code.'
+                : 'Check your username and password.',
           429: 'Too many attempts. Wait a moment and try again.',
         }[response.status] || 'Account service unavailable. Try again.'
       return
     }
     const result = await response.json()
     if (!result.token) throw Error()
-    password.value = confirm.value = operator.value = ''
+    code.value = password.value = confirm.value = operator.value = ''
     emit('connect', result.token, result.role)
   } catch {
     problem.value = 'Could not reach the control plane. Try again.'
@@ -135,6 +151,22 @@ onUnmounted(() => window.removeEventListener('online', retry))
         required
         :hint="mode === 'setup' ? 'Use at least 12 characters.' : undefined"
       />
+      <template v-if="challenged">
+        <q-input
+          autofocus
+          outlined
+          label="Authenticator or recovery code"
+          autocomplete="one-time-code"
+          type="password"
+          v-model="code"
+          required
+          maxlength="32"
+        />
+        <small
+          >Use a fresh six-digit code. A recovery code turns off two-step
+          verification and signs out other dashboards.</small
+        >
+      </template>
       <q-input
         v-if="mode === 'setup'"
         outlined

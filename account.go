@@ -23,7 +23,8 @@ import (
 )
 
 type operatorAccount struct {
-	Members    []member `json:",omitempty"`
+	Factor     *ownerFactor `json:",omitempty"`
+	Members    []member     `json:",omitempty"`
 	Username   string
 	Salt       string
 	Hash       []byte
@@ -97,7 +98,7 @@ func (a *accounts) prepare(ctx context.Context) error {
 }
 
 func (u operatorAccount) validRecord() bool {
-	return u.Username != "" && len(u.Hash) == 32 && u.Salt != "" && u.Iterations == 600000
+	return u.Username != "" && len(u.Hash) == 32 && u.Salt != "" && (u.Factor == nil && u.Iterations == 600000 || u.Factor != nil && u.Iterations == factorIterations && len(u.Factor.Secret) == 32 && len(u.Factor.RecoveryHash) == 32)
 }
 func (a *accounts) read(ctx context.Context) (*operatorAccount, error) {
 	var data []byte
@@ -214,6 +215,7 @@ type accountContext struct{}
 
 func (a *accounts) routes(next http.Handler, internal string) http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("POST /auth/enrollment", a.enrollment)
 	mux.HandleFunc("POST /auth/password", a.changePassword)
 	mux.HandleFunc("/auth/members", a.manage(internal))
 	mux.HandleFunc("/auth/files/{project}", a.projectFiles(internal))
@@ -226,7 +228,7 @@ func (a *accounts) routes(next http.Handler, internal string) http.Handler {
 			w.WriteHeader(503)
 			return
 		}
-		json.NewEncoder(w).Encode(map[string]bool{"setup": u == nil, "legacy": a.legacy != ""})
+		json.NewEncoder(w).Encode(map[string]bool{"setup": u == nil, "legacy": a.legacy != "", "factor": u != nil && u.Factor != nil})
 	})
 	mux.HandleFunc("POST /auth/setup", a.authenticate)
 	mux.HandleFunc("POST /auth/login", a.authenticate)
@@ -273,7 +275,7 @@ func (a *accounts) authenticate(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(403)
 		return
 	}
-	var input struct{ Username, Password string }
+	var input struct{ Username, Password, Code string }
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192))
 	if dec.Decode(&input) != nil || dec.Decode(new(any)) != io.EOF {
 		w.WriteHeader(400)
@@ -346,6 +348,16 @@ func (a *accounts) authenticate(w http.ResponseWriter, r *http.Request) {
 		hash, err := u.derive(input.Password)
 		if err != nil || subtle.ConstantTimeCompare(hash, u.Hash) != 1 || input.Username != u.Username {
 			w.WriteHeader(401)
+			return
+		}
+	}
+	if u.Factor != nil {
+		if input.Code == "" {
+			w.WriteHeader(428)
+			return
+		}
+		if status := a.consumeFactor(ctx, u, strings.TrimSpace(input.Code), input.Password); status != 200 {
+			w.WriteHeader(status)
 			return
 		}
 	}

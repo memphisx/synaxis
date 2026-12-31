@@ -54,3 +54,13 @@ The dashboard sends its session token or legacy key in the first WebSocket frame
 ## Change the owner password
 
 Sign in as the owner and open **Settings → Owner password → Change password**. Confirm the current password and enter the new password twice. Saving signs all dashboard users out across replicas. Paired clients, running sessions, service keys and deployment keys remain unchanged. After restoring an older backup, change the restored password again.
+
+## Owner two-step verification
+
+Upgrade every control plane before enabling this option. Older builds cannot read an enrolled owner record. Use HTTPS, keep replica clocks synchronized and remove the legacy operator key from every replica. Verify ordinary password sign-in first.
+
+In **Settings → Owner password**, choose **Set up authenticator**. Scan the QR code in an authenticator app. Store the recovery code separately from your password. Enter your current password and the six-digit code, then choose **Enable and sign out**. Use a fresh code on your next sign-in. The code used for enrollment cannot be used again.
+
+The recovery code works once with your password. Using it turns off two-step verification and signs out other dashboard sessions. Enroll again immediately. To turn off verification before switching devices or rolling back to an older release, use your password and a fresh code under **Disable two-step verification**.
+
+This protects owner password sign-in. Viewer and reviewer accounts, service keys and paired clients remain independent. The authenticator secret is part of the account record in storage and backups. Restrict access to both.

@@ -1410,6 +1410,13 @@ try {
   }
   await page.setViewportSize({ width: 1440, height: 1000 })
   await nav('Settings')
+  await click('Set up authenticator')
+  await page.getByAltText('Authenticator setup code').waitFor()
+  await page.getByText('I saved my recovery code').click()
+  await page
+    .getByRole('button', { name: 'Cancel', exact: true })
+    .first()
+    .click()
   await click('Change password')
   await page
     .getByLabel('Current password', { exact: true })

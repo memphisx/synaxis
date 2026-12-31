@@ -1,11 +1,13 @@
 package main
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/json"
 	"net/http"
 	"strings"
+	"time"
 )
 
 // Owners must be signed in and confirm the current password. A legacy
@@ -18,8 +20,8 @@ func (a *accounts) changePassword(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(403)
 		return
 	}
-	var input struct{ Current, Next string }
-	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192)).Decode(&input) != nil || len(input.Current) > 1024 || len(input.Next) > 1024 || len([]rune(strings.TrimSpace(input.Next))) < 12 || input.Next == input.Current {
+	var input struct{ Current, Next, Action, Secret, Recovery, Code string }
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192)).Decode(&input) != nil || len(input.Current) > 1024 || len(input.Next) > 1024 || input.Action == "" && (len([]rune(strings.TrimSpace(input.Next))) < 12 || input.Next == input.Current) {
 		w.WriteHeader(400)
 		return
 	}
@@ -47,41 +49,73 @@ func (a *accounts) changePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	before, _ := json.Marshal(u)
+	if u.Factor != nil && !u.Factor.accept(input.Code, time.Now()) {
+		w.WriteHeader(403)
+		return
+	}
+	switch input.Action {
+	case "":
+	case "enable":
+		if a.legacy != "" || u.Factor != nil {
+			w.WriteHeader(409)
+			return
+		}
+		u.Factor = newFactor(input.Secret, input.Recovery, input.Code)
+		if u.Factor == nil {
+			w.WriteHeader(403)
+			return
+		}
+		input.Next = input.Current
+		u.Iterations = factorIterations
+	case "disable":
+		if u.Factor == nil {
+			w.WriteHeader(409)
+			return
+		}
+		u.Factor = nil
+		u.Iterations = 600000
+		input.Next = input.Current
+	default:
+		w.WriteHeader(400)
+		return
+	}
 	u.Salt = rand.Text()
 	u.Hash, err = u.derive(input.Next)
 	if err != nil {
 		w.WriteHeader(503)
 		return
 	}
+	status := a.replaceOwner(ctx, before, u)
+	if status == 200 {
+		status = 204
+	}
+	w.WriteHeader(status)
+}
+func (a *accounts) replaceOwner(ctx context.Context, before []byte, u *operatorAccount) int {
 	if a.db != nil {
 		tx, e := a.db.BeginTx(ctx, nil)
 		if e != nil {
-			w.WriteHeader(503)
-			return
+			return 503
 		}
 		defer tx.Rollback()
 		after, _ := json.Marshal(u)
 		res, e := tx.ExecContext(ctx, "UPDATE synaxis_operator SET account=$1 WHERE singleton AND account=$2", after, before)
 		if e != nil {
-			w.WriteHeader(503)
-			return
+			return 503
 		}
 		if n, e := res.RowsAffected(); e != nil || n != 1 {
-			w.WriteHeader(409)
-			return
+			return 409
 		}
 		if _, e = tx.ExecContext(ctx, "DELETE FROM synaxis_logins"); e != nil || tx.Commit() != nil {
-			w.WriteHeader(503)
-			return
+			return 503
 		}
 	} else {
 		a.mu.Lock()
 		defer a.mu.Unlock()
 		if saveJSON(a.path, u) != nil {
-			w.WriteHeader(503)
-			return
+			return 503
 		}
 		clear(a.sessions)
 	}
-	w.WriteHeader(204)
+	return 200
 }
