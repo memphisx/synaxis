@@ -126,9 +126,13 @@ const current = computed(
             {{ c.machine?.Arch || 'Unknown' }}</span
           ></span
         >
-        <span class="state-pill" :class="{ idle: !c.online }">{{
-          !connected ? 'Unknown' : c.online ? 'Online' : 'Offline'
-        }}</span>
+        <HostTrend v-if="c.online && c.host" :host="c.host" compact />
+        <span
+          class="state-pill"
+          :title="!connected ? 'Unknown' : c.online ? 'Online' : 'Offline'"
+          :class="{ idle: !c.online }"
+          >{{ !connected ? 'Unknown' : c.online ? 'Online' : 'Offline' }}</span
+        >
       </button>
     </section>
     <section
@@ -514,6 +518,7 @@ b {
   margin: 0 0 4px;
 }
 .machine-list {
+  container-type: inline-size;
   padding: 0;
   overflow: hidden;
 }
@@ -547,6 +552,26 @@ b {
 .machine-list .machine-name {
   min-width: 0;
   flex: 1;
+}
+.machine-list .machine-name > * {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@container (max-width:435px) {
+  .machine-list button .state-pill:not(.idle) {
+    font-size: 0;
+    gap: 0;
+    padding: 3px;
+    color: transparent;
+  }
+  .machine-list button .machine-name > span {
+    font-size: 12px;
+  }
+  .machine-list button:has(.mini-trends) {
+    gap: 8px;
+  }
 }
 .machine-name strong {
   display: block;
