@@ -377,7 +377,7 @@ type Node struct {
 }
 
 func (s *Session) followUp(c Command) (Command, bool) {
-	if !s.CanContinue || s.Status != "exited" || s.OneShot == nil || (s.Tool != "Codex" && s.Tool != "Claude Code" && !(s.Tool == "Hermes" && s.HermesStream)) || c.Parent != s.ID || c.TaskID != "" || !validInstruction(c.Input) {
+	if !s.CanContinue || (s.Status != "exited" && !(s.Recovered && s.Status == "interrupted")) || s.OneShot == nil || (s.Tool != "Codex" && s.Tool != "Claude Code" && !(s.Tool == "Hermes" && s.HermesStream)) || c.Parent != s.ID || c.TaskID != "" || !validInstruction(c.Input) {
 		return Command{}, false
 	}
 	return Command{Action: "start", Node: c.Node, ID: c.ID, Parent: s.ID, Input: c.Input, Tool: s.Tool, Profile: s.Profile, WorkDir: s.WorkDir, Limits: s.Limits, TimeoutMinutes: s.TimeoutMinutes, OneShot: s.OneShot}, true

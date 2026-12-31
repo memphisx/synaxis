@@ -217,7 +217,8 @@ const thread = computed(() => {
       id: s.ID,
       prompt: prompts.value.get(JSON.stringify([name.value, s.ID])),
       raw: s.Output,
-      recovered: s.Recovered,
+      recovered: s.Recovered && s.CanContinue,
+      interrupted: s.Status === 'interrupted',
       finished: s.Status !== 'running',
       parent: s.Parent,
     })

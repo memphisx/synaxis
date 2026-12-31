@@ -112,3 +112,51 @@ func TestRecoveryPolicy(t *testing.T) {
 		t.Fatal("invalid age")
 	}
 }
+
+func TestInterruptedRecovery(t *testing.T) {
+	home := t.TempDir()
+	key := filepath.Join(home, "key")
+	if err := os.WriteFile(key, []byte(strings.Repeat("32", 32)), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("SYNAXIS_RESUME_RECORDING", "1")
+	store, err := openRecovery(home, key, "lab", "https://test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = ensureProfile(home, "Codex", "work"); err != nil {
+		t.Fatal(err)
+	}
+	makeAgent := func() *agent { return &agent{recovery: store, root: home, tools: []string{"Codex"}} }
+	a := makeAgent()
+	for _, id := range []string{"old", "new"} {
+		s := &Session{ID: id, Tool: "Codex", Profile: "work", OneShot: &runOptions{}, WorkDir: home, Status: "exited", Output: []byte("private event")}
+		if id == "new" {
+			s.Status = "running"
+			s.Parent = "old"
+		}
+		a.jobs = append(a.jobs, &proc{Session: s, saved: time.Now().UTC(), thread: "01912345-aaaa-4444-bbbb-123456789012"})
+	}
+	if err = a.persistRecovery(); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(store.path)
+	if err != nil || bytes.Contains(raw, []byte("private event")) {
+		t.Fatal("unexpected plaintext")
+	}
+	b := makeAgent()
+	if err = b.restore(); err != nil {
+		t.Fatal(err)
+	}
+	if len(b.jobs) != 2 || b.jobs[0].CanContinue || b.jobs[1].Status != "interrupted" || b.jobs[1].Parent != "old" || string(b.jobs[1].Output) != "private event" {
+		t.Fatal("invalid restoration")
+	}
+	if _, ok := b.jobs[1].followUp(Command{Parent: "new", Input: "inspect changes"}); !ok {
+		t.Fatal("cannot continue")
+	}
+	store.record = false
+	c := makeAgent()
+	if err = c.restore(); err != nil || len(c.jobs) != 1 || len(c.jobs[0].Output) != 0 || c.jobs[0].Status != "interrupted" {
+		t.Fatal("recording opt out", err)
+	}
+}

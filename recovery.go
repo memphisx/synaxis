@@ -20,7 +20,13 @@ import (
 
 // Explicit allowlist. Never include a Command, raw Session, or process environment.
 type checkpoint struct {
-	TimeoutMinutes                     int `json:",omitempty"`
+	Interrupted                        bool                `json:",omitempty"`
+	ReadOnly                           bool                `json:",omitempty"`
+	Parent                             string              `json:",omitempty"`
+	Output                             []byte              `json:",omitempty"`
+	Offset                             int64               `json:",omitempty"`
+	Decision                           *permissionDecision `json:",omitempty"`
+	TimeoutMinutes                     int                 `json:",omitempty"`
 	ID, Tool, Profile, WorkDir, Thread string
 	Options                            runOptions
 	Limits                             Limits
@@ -62,6 +68,7 @@ type recoveryStore struct {
 	path   string
 	scope  []byte
 	cipher cipher.AEAD
+	record bool
 }
 
 func openRecovery(dir, keyPath, client, server string) (*recoveryStore, error) {
@@ -98,7 +105,7 @@ func openRecovery(dir, keyPath, client, server string) (*recoveryStore, error) {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return nil, err
 	}
-	return &recoveryStore{policy, filepath.Join(dir, "resume-"+client+".json"), []byte("synaxis/resume/1\x00" + client + "\x00" + strings.TrimRight(server, "/")), aead}, nil
+	return &recoveryStore{policy, filepath.Join(dir, "resume-"+client+".json"), []byte("synaxis/resume/1\x00" + client + "\x00" + strings.TrimRight(server, "/")), aead, os.Getenv("SYNAXIS_RESUME_RECORDING") == "1"}, nil
 }
 
 func (a *agent) restore() error {
@@ -137,7 +144,17 @@ func (a *agent) restore() error {
 		if err != nil || !info.IsDir() {
 			continue
 		}
-		a.jobs = append(a.jobs, &proc{thread: r.Thread, saved: r.Saved, Session: &Session{TimeoutMinutes: r.TimeoutMinutes, ID: r.ID, Tool: r.Tool, Profile: r.Profile, WorkDir: r.WorkDir, Limits: r.Limits, OneShot: &r.Options, Status: "exited", CanContinue: true, HermesStream: r.Tool == "Hermes", Recovered: true, Usage: r.Usage}})
+		if r.ReadOnly && !store.record {
+			continue
+		}
+		session := &Session{TimeoutMinutes: r.TimeoutMinutes, ID: r.ID, Tool: r.Tool, Profile: r.Profile, WorkDir: r.WorkDir, Limits: r.Limits, OneShot: &r.Options, Status: "exited", CanContinue: !r.ReadOnly, HermesStream: r.Tool == "Hermes", Recovered: true, Usage: r.Usage}
+		if r.Interrupted {
+			session.Status = "interrupted"
+		}
+		if store.record && len(r.Output) <= 32768 && r.Offset >= 0 && r.Offset <= 1<<60 {
+			session.Output, session.Offset, session.Parent, session.LastPermission = r.Output, r.Offset, r.Parent, r.Decision
+		}
+		a.jobs = append(a.jobs, &proc{thread: r.Thread, saved: r.Saved, Session: session})
 	}
 	return a.persistRecovery()
 }
@@ -150,7 +167,8 @@ func (a *agent) persistRecovery() error {
 	}
 	rows := []checkpoint{}
 	for _, p := range a.jobs {
-		if !p.CanContinue || p.OneShot == nil {
+		inFlight := p.Status == "running" && !p.saved.IsZero()
+		if p.OneShot == nil || p.saved.IsZero() || !validThread(p.Tool, p.thread) || (!inFlight && !p.CanContinue && !store.record) {
 			continue
 		}
 		dir := p.WorkDir
@@ -161,7 +179,11 @@ func (a *agent) persistRecovery() error {
 				return err
 			}
 		}
-		rows = append(rows, checkpoint{p.TimeoutMinutes, p.ID, p.Tool, p.Profile, dir, p.thread, *p.OneShot, p.Limits, p.Usage, p.saved})
+		r := checkpoint{TimeoutMinutes: p.TimeoutMinutes, ID: p.ID, Tool: p.Tool, Profile: p.Profile, WorkDir: dir, Thread: p.thread, Options: *p.OneShot, Limits: p.Limits, Usage: p.Usage, Saved: p.saved, Interrupted: inFlight || p.Status == "interrupted", ReadOnly: !inFlight && !p.CanContinue}
+		if store.record {
+			r.Output, r.Offset, r.Parent, r.Decision = p.Output, p.Offset, p.Parent, p.LastPermission
+		}
+		rows = append(rows, r)
 	}
 	plain, err := json.Marshal(store.retain(rows))
 	if err != nil {

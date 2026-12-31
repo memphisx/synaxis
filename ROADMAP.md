@@ -79,13 +79,14 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 
 ### Durable conversations
 - [x] Opt-in encrypted chat snapshots in browser storage with manual redaction, expiry, export, deletion and line search.
-- [ ] Durable structured transcript storage including provider IDs, approvals and optional terminal recording.
+- [x] Optional encrypted structured output, provider ID, parent and last decision recovery on managed clients.
+- [ ] Longer structured archives with prompt and decision history, plus optional interactive terminal recording.
 - [x] Shared titles, tags, pins and archiving in session history.
 - [x] Optional encrypted client recovery for completed structured turns across restarts.
 - [x] Cross-client session groups with filtering and scoped usage totals.
 - [x] Duplicate prompts and fork retained structured chat through a selected reply into a reviewed new session.
 - [x] Recover selected conversation text into a new session from a saved browser snapshot, including on another client.
-- [ ] Recover interrupted provider turns without a manual snapshot where supported.
+- [x] Restore interrupted managed Codex and Claude Code continuation links after the provider supplies a thread ID. Never replay a prompt automatically.
 - [x] Client-enforced per-run timeouts and graceful stop with automatic escalation.
 - [x] Persistent one-time scheduled launches, availability checks, cancellation and operator review.
 - [x] Configurable age and count limits for encrypted recovery checkpoints.

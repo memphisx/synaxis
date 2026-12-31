@@ -56,8 +56,14 @@ const messages = computed(() => {
       const messages = []
       if (turn.recovered)
         messages.push({
-          label: 'Conversation recovered',
-          text: 'Send a follow-up to resume with the provider. Earlier messages were not saved by Synaxis.',
+          label: turn.interrupted
+            ? 'Turn interrupted'
+            : 'Conversation recovered',
+          text: turn.interrupted
+            ? 'Review the workspace before continuing. The previous request may have made changes. Nothing was resent.'
+            : turn.raw
+              ? 'Retained output restored. Send a follow-up to continue.'
+              : 'Send a follow-up to resume with the provider. Earlier output was not recorded.',
         })
       if (!index && turn.parent)
         messages.push({

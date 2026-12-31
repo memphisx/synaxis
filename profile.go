@@ -272,6 +272,7 @@ func (a *agent) editProfile(c Command) string {
 	for _, p := range a.jobs {
 		if affected(p) {
 			p.CanContinue = false
+			p.saved = time.Time{}
 		}
 	}
 	a.check = nil

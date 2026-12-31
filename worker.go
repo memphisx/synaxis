@@ -362,11 +362,14 @@ func (a *agent) applyLocked(c Command) {
 	p.Columns = 100
 	p.tty = tty
 	p.pid = cmd.Process.Pid
+	p.Status = "running"
 	if parent != nil {
 		parent.CanContinue = false
+		if a.recovery != nil {
+			p.saved = time.Now().UTC()
+		}
 		a.checkpoint()
 	}
-	p.Status = "running"
 	if c.TimeoutMinutes > 0 {
 		p.TimeoutMinutes = c.TimeoutMinutes
 		delay := time.Duration(c.TimeoutMinutes) * time.Minute
@@ -401,6 +404,13 @@ func (a *agent) applyLocked(c Command) {
 			if extra := len(p.Output) - 32768; extra > 0 {
 				p.Output = p.Output[extra:]
 				p.Offset += int64(extra)
+			}
+			// Save a handle as soon as a provider acknowledges the turn.
+			// Reopening it after a crash always requires a fresh user message.
+			if a.recovery != nil && c.TaskID == "" && usage.thread != "" && (thread == "" || thread == usage.thread) && (!p.HermesStream || a.hermes.resume) && (p.saved.IsZero() || a.recovery.record && time.Since(p.saved) >= 10*time.Second) {
+				p.saved = time.Now().UTC()
+				p.thread = usage.thread
+				a.checkpoint()
 			}
 			a.Unlock()
 			if err != nil {
@@ -440,6 +450,13 @@ func (a *agent) applyLocked(c Command) {
 			p.saved = time.Now().UTC()
 			p.thread = usage.thread
 			p.CanContinue = true
+			a.checkpoint()
+		} else if !p.saved.IsZero() {
+			if p.stopped == "interrupted" && (usage.thread == "" || usage.thread == p.thread) {
+				p.CanContinue = true
+			} else {
+				p.saved = time.Time{}
+			}
 			a.checkpoint()
 		}
 		p.CPU = 0
@@ -712,6 +729,9 @@ func worker(name, server, key string, shell, local bool) {
 	a.Lock()
 	for _, p := range a.jobs {
 		if p.Status == "running" {
+			if p.stopped == "" && a.recovery != nil && p.OneShot != nil && !p.saved.IsZero() {
+				p.stopped = "interrupted"
+			}
 			p.kill()
 			p.tty.Close()
 		}
