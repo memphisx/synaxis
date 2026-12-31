@@ -35,6 +35,7 @@ func migrate(ctx context.Context, db *sql.DB) error {
 	}
 	if _, err = tx.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS synaxis_host_minutes(client text, stamp timestamptz, cpu double precision, ram double precision, gpu integer, PRIMARY KEY(client,stamp));
  CREATE INDEX IF NOT EXISTS synaxis_host_expiry ON synaxis_host_minutes(stamp);
+ CREATE TABLE IF NOT EXISTS synaxis_files(project text PRIMARY KEY,payload bytea NOT NULL);
  CREATE TABLE IF NOT EXISTS synaxis_pairings(singleton boolean PRIMARY KEY CHECK(singleton),payload bytea NOT NULL);
  INSERT INTO synaxis_pairings VALUES(true,'[]') ON CONFLICT DO NOTHING;
  CREATE TABLE IF NOT EXISTS synaxis_operator(singleton boolean PRIMARY KEY CHECK(singleton), account bytea, protected boolean NOT NULL);
@@ -134,6 +135,8 @@ func (s *clusterStore) save(key string, value any) (err error) {
 	}
 	s.changed = true
 	switch {
+	case strings.HasPrefix(key, "files/"):
+		_, err = s.tx.Exec("INSERT INTO synaxis_files(project,payload) VALUES($1,$2)", strings.TrimPrefix(key, "files/"), raw)
 	case key == "projects" || key == "tasks":
 		if _, err = s.tx.Exec("UPDATE synaxis_schema SET board_revision=$1", rand.Text()); err != nil {
 			return err

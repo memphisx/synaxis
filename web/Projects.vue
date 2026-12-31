@@ -7,6 +7,7 @@ import ProviderAvatar from './ProviderAvatar.vue'
 import ProjectDescription from './ProjectDescription.vue'
 import EmptyState from './EmptyState.vue'
 import { ref, computed } from 'vue'
+import ProjectFiles from './ProjectFiles.vue'
 import ProjectNotes from './ProjectNotes.vue'
 import ProjectSpend from './ProjectSpend.vue'
 import { Notify } from 'quasar'
@@ -15,6 +16,7 @@ const props = defineProps({
   budgetChannel: Boolean,
   api: Function,
   owner: Boolean,
+  ownerToken: String,
   spend: Map,
   historyError: String,
   workflows: Array,
@@ -634,6 +636,13 @@ async function submit() {
                   : 'Watching for 80%'
             }}
           </div>
+          <ProjectFiles
+            v-if="ownerToken"
+            :key="p.ID"
+            :project="p"
+            :token="ownerToken"
+            :connected="connected"
+          />
           <ProjectNotes
             :project="p"
             :flows="workflows.filter((w) => w.ProjectID === p.ID)"

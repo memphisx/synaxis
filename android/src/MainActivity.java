@@ -28,7 +28,7 @@ public final class MainActivity extends Activity {
     private WebView dashboard;
     private ValueCallback<Uri[]> selection;
     private int pickerRequest = 1000;
-    private boolean selectingImage;
+    private boolean selectingImage, selectingProjectFile;
     private AlertDialog browserPrompt;
     private static final int NAVY = 0xff172634;
 
@@ -197,10 +197,13 @@ public final class MainActivity extends Activity {
                 if (!origin.equals(ServerAddress.origin(current.getScheme() + "://" + current.getEncodedAuthority())))
                     return false;
                 selectingImage = false;
-                for (String type : params.getAcceptTypes())
+                selectingProjectFile = false;
+                for (String type : params.getAcceptTypes()) {
                     if (type.startsWith("image/")) selectingImage = true;
+                    if ("*/*".equals(type)) selectingProjectFile = true;
+                }
                 Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                    .setType(selectingImage ? "image/*" : "text/*");
+                    .setType(selectingImage ? "image/*" : selectingProjectFile ? "*/*" : "text/*");
                 if (selectingImage)
                     intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"image/png", "image/jpeg"});
                 selection = callback;
@@ -249,7 +252,7 @@ public final class MainActivity extends Activity {
             try {
                 String type = getContentResolver().getType(uri);
                 if (selectingImage ? "image/jpeg".equals(type) || "image/png".equals(type)
-                                   : type != null && type.startsWith("text/")) {
+                                   : selectingProjectFile || type != null && type.startsWith("text/")) {
                     finishSelection(uri);
                     return;
                 }

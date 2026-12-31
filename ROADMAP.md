@@ -12,7 +12,7 @@
 ## Release validation
 
 - [x] Rehearsed a local three-replica upgrade from v0.11.0, rollback and re-upgrade with a pending command. Separate disposable PostgreSQL promotion restored the original session on every replica in two seconds. The one-minute terminal load test delivered 3,273 batches across eight sessions to two viewers with 25.5 ms p95 latency. These measurements describe a single local Docker host.
-- [x] Verified the v0.12.0 release checksums for all four native archives and the APK, and checked the APK signature with the Android SDK.
+- [x] Verified the v0.12.0 and v0.13.0 release checksums for all four native archives and the APK, and checked the APK signature with the Android SDK.
 
 - [x] Local three-replica Docker test with a worker reconnect, concurrent dispatch and duplicate suppression. Restored a PostgreSQL dump to a separate database and verified tasks and history via the API.
 
@@ -147,7 +147,7 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [x] Versioned project notes, explicit stage snapshots and a workflow decision timeline.
 - [x] Optional project spending gate at approval, claim and dashboard task launch based on retained costs.
 - [x] Import and download small versioned plain text artifacts and save published results to notes.
-- [ ] Larger file artifacts and binary storage.
+- [x] Owner-only binary project files with download, confirmed deletion and shared PostgreSQL storage.
 - [x] Pause and resume new assignments or cancel remaining work while preserving active runs.
 - [x] Visual workflow map with parallel stage groups, drag-and-drop task swaps and client assignment.
 - [x] Custom task dependencies, independent branch approvals, downstream rejection and YAML round trips.

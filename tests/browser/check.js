@@ -812,6 +812,24 @@ try {
     'Review deployment',
   )
   await click('Save project')
+  const attachments = page.locator('.project-files')
+  await attachments.locator('summary').click()
+  const content = Buffer.from([0, 127, 255, 42])
+  await attachments
+    .locator('input')
+    .setInputFiles({
+      name: 'fixture.bin',
+      mimeType: 'application/octet-stream',
+      buffer: content,
+    })
+  await click('Upload file')
+  const binary = page.waitForEvent('download')
+  await attachments.getByText('Download', { exact: true }).click()
+  assert.deepEqual(await readFile(await (await binary).path()), content)
+  await click('Remove file')
+  await click('Delete permanently')
+  await attachments.getByText(/No files yet/).waitFor()
+  await attachments.locator('summary').click()
   await page.getByText(/Project notes · 0/).click()
   await click('Add project note')
   await page.getByLabel('Note title').fill('Acceptance')

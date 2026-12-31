@@ -40,6 +40,34 @@ func TestSharedReplicas(t *testing.T) {
 		defer server.Close()
 		servers = append(servers, server)
 	}
+	t.Run("concurrent project uploads", func(t *testing.T) {
+		db := replicas[0].db
+		if _, err := db.ExecContext(ctx, `INSERT INTO synaxis_projects VALUES('fixture',0,'{"ID":"fixture"}')`); err != nil {
+			t.Fatal(err)
+		}
+		defer db.ExecContext(ctx, "DELETE FROM synaxis_projects WHERE id='fixture'")
+		defer db.ExecContext(ctx, "DELETE FROM synaxis_files WHERE project='fixture'")
+		var group sync.WaitGroup
+		for _, p := range replicas {
+			group.Go(func() {
+				handler := newAccounts(p.db, "", admin).routes(http.NotFoundHandler(), admin)
+				req := httptest.NewRequest("POST", "/auth/files/fixture", strings.NewReader("test"))
+				req.Header.Set("Authorization", "Bearer "+admin)
+				req.Header.Set("X-Synaxis-Filename", "input.dat")
+				w := httptest.NewRecorder()
+				handler.ServeHTTP(w, req)
+				if w.Code != 200 {
+					t.Errorf("upload status %d", w.Code)
+				}
+			})
+		}
+		group.Wait()
+		var raw []byte
+		var files []projectFile
+		if err := db.QueryRowContext(ctx, "SELECT payload FROM synaxis_files WHERE project='fixture'").Scan(&raw); err != nil || json.Unmarshal(raw, &files) != nil || len(files) != len(replicas) {
+			t.Fatalf("lost upload, got %d files, err %v", len(files), err)
+		}
+	})
 	t.Run("paired client across replicas", func(t *testing.T) {
 		key := strings.Repeat("3", 64)
 		rows, code := replicas[0].pairs.change(ctx, pairInput{Action: "request", Name: "paired", Digest: pairDigest(key)}, time.Now())

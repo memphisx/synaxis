@@ -64,3 +64,11 @@ For alerts with the dashboard closed, configure the same Pushover or HTTPS webho
 Projects shows delivery status and a searchable eight-character project reference. Webhooks receive a JSON object such as `{"event":"project.budget","project":"AbCd1234","threshold":"80"}`. No project name, path or amount is sent. Transient failures get up to three attempts. A replica can reclaim a delivery after 30 seconds. A crash after provider acceptance but before saving the result can cause a duplicate.
 
 [Configure notifications](../operations/notifications.md) · [Plan a workflow](../automation/workflows.md)
+
+## Project files
+
+Open a project and expand **Project files**. Choose **Add file**, check the filename and size, then select **Upload file**. Use **Refresh files** to see updates from another browser. Only owners can access these files. Agents receive neither the contents nor a link. Use a project note for context you want to share.
+
+Each project can hold 16 files of up to 4 MiB each, with a combined limit of 16 MiB. Reusing a name creates a separate file. Archived projects allow downloads only. Open the dashboard in a browser for downloads on Android.
+
+The server stores the files with its other state. Include hidden files when backing up a single server. PostgreSQL backups include the files. Removing a file leaves existing backups untouched.

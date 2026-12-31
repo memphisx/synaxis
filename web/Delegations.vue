@@ -834,6 +834,7 @@ const hasDecisions = computed(() =>
     :save="saveProject"
     :api="api"
     :owner="role === 'owner'"
+    :owner-token="role === 'owner' ? operatorKey : undefined"
     :save-note="saveNote"
     :nodes="nodes"
     :connected="connected"
