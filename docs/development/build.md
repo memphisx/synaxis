@@ -8,7 +8,7 @@ Run the Go server, client and Quasar dashboard from a source checkout.
 
 ## Local trial
 
-Use macOS or Linux with Go 1.27.4, cgo, a C compiler and Node 24 with npm. Run from the repository root. The web project maps the Etesian scope to GitHub Packages. Configure npm read access for npm.pkg.github.com in your user npm configuration if needed. Keep registry credentials outside this repository. See [web/package.json](../../web/package.json) for the pinned [Etesian Design](https://github.com/Etesian-design/design) dependencies.
+Use macOS or Linux with Go 1.27.4 and Node 24 with npm. macOS clients and race tests require cgo and a C compiler. Linux release clients use the kernel PTY interface and build with cgo disabled. Run from the repository root. The web project maps the Etesian scope to GitHub Packages. Configure npm read access for npm.pkg.github.com in your user npm configuration if needed. Keep registry credentials outside this repository. See [web/package.json](../../web/package.json) for the pinned [Etesian Design](https://github.com/Etesian-design/design) dependencies.
 
 ```sh
 (cd web && npm ci && npm run build)

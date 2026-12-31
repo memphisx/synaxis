@@ -1,5 +1,5 @@
 #!/bin/sh
-# Run on the target OS with a C compiler targeting GOARCH for the PTY bindings.
+# Only macOS needs a C compiler targeting GOARCH for openpty.
 set -eu
 os=$(go env GOOS)
 arch=$(go env GOARCH)
@@ -13,7 +13,9 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 revision=${GITHUB_SHA:-development}
 case "$revision" in development) ;; *[!a-fA-F0-9]*) echo 'Invalid build revision' >&2;exit 1;; esac
-CGO_ENABLED=1 go build -trimpath -ldflags="-s -w -X main.buildRevision=$revision" -o "$tmp/synaxis" .
+cgo=0
+if [ "$os" = darwin ]; then cgo=1; fi
+CGO_ENABLED="$cgo" go build -trimpath -ldflags="-s -w -X main.buildRevision=$revision" -o "$tmp/synaxis" .
 if [ "$arch" = "$(go env GOHOSTARCH)" ] && [ "$os" = "$(go env GOHOSTOS)" ];then
     test "$("$tmp/synaxis" -version)" = "Synaxis $revision"
 fi

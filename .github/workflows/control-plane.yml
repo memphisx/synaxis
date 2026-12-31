@@ -91,6 +91,13 @@ jobs:
           test "$(go env GOOS)-$(go env GOARCH)" = "$TARGET"
       - run: go test ./...
       - run: scripts/package-client.sh release
+      - name: Verify standalone Linux client and terminal
+        if: runner.os == 'Linux'
+        run: |
+          dir="$(mktemp -d)"
+          tar -xzf "release/synaxis-linux-$(go env GOARCH).tar.gz" -C "$dir" synaxis
+          file "$dir/synaxis" | grep -q 'statically linked'
+          CGO_ENABLED=0 go test -run '^TestTerminal$' .
       - name: Build Apple Silicon client and verify both Mac archives
         if: runner.os == 'macOS'
         run: |

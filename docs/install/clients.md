@@ -12,7 +12,7 @@ Connect macOS and Linux machines to the dashboard and optionally start the clien
 
 ## Install from a checkout
 
-Download the matching archive and `SHA256SUMS` from the same Synaxis release. The automatic main-branch release job packages macOS (`darwin`) and Linux clients for Intel/AMD 64-bit (`amd64`) and ARM64 (`arm64`). Linux builds use Ubuntu 26.04 and require a compatible system C library. Run the installer from the repository root.
+Download the matching archive and `SHA256SUMS` from the same Synaxis release. The automatic main-branch release job packages macOS (`darwin`) and Linux clients for Intel/AMD 64-bit (`amd64`) and ARM64 (`arm64`). The current Linux build is statically linked and uses the kernel’s devpts interface. Older archives through v0.12.0 require glibc. Run the installer from the repository root.
 
 ```sh
 scripts/install-client.sh ~/Downloads
