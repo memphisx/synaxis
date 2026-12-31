@@ -21,12 +21,14 @@ type alertAttempt struct {
 }
 
 type alertSender struct {
+	routes                map[string]string
+	priority              map[string]string
 	token, user, endpoint string
 	client                *http.Client
 }
 
 func newPushover(token, user string) *alertSender {
-	return &alertSender{token, user, "https://api.pushover.net/1/messages.json", &http.Client{
+	return &alertSender{token: token, user: user, endpoint: "https://api.pushover.net/1/messages.json", client: &http.Client{
 		Timeout:       10 * time.Second,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}}
@@ -46,6 +48,39 @@ func exitSender(token, user, hook string) (*alertSender, error) {
 	p := newPushover("", "")
 	p.endpoint = hook
 	return p, nil
+}
+
+// Keep exit delivery as the default for existing installations. Overrides
+// select one destination per event so retries cannot duplicate a second send.
+func (p *alertSender) configure(budget, pressure, priorities string) error {
+	if p == nil {
+		if budget != "" || pressure != "" || priorities != "" {
+			return fmt.Errorf("notification overrides require a default exit channel")
+		}
+		return nil
+	}
+	routes := map[string]string{}
+	for kind, endpoint := range map[string]string{"project.budget": budget, "host.pressure": pressure} {
+		if endpoint == "" {
+			continue
+		}
+		if _, err := exitSender("", "", endpoint); err != nil {
+			return fmt.Errorf("invalid HTTPS webhook for %s", kind)
+		}
+		routes[kind] = endpoint
+	}
+	levels := map[string]string{}
+	if priorities != "" {
+		for _, entry := range strings.Split(priorities, ",") {
+			kind, level, _ := strings.Cut(strings.TrimSpace(entry), "=")
+			if !slices.Contains([]string{"session.exit", "project.budget", "host.pressure"}, kind) || levels[kind] != "" || !slices.Contains([]string{"low", "normal", "high"}, level) {
+				return fmt.Errorf("expected unique event=low, event=normal or event=high entries in SYNAXIS_ALERT_PRIORITIES")
+			}
+			levels[kind] = level
+		}
+	}
+	p.routes, p.priority = routes, levels
+	return nil
 }
 
 // Use a fixed set of labels so the provider never receives arbitrary terminal
@@ -71,16 +106,33 @@ func (p *alertSender) send(ctx context.Context, name string, r record) (accepted
 }
 
 func (p *alertSender) post(ctx context.Context, msg string, event map[string]string) (accepted, retry bool) {
+	kind := event["event"]
+	endpoint := p.endpoint
+	hook := p.token == ""
+	if target := p.routes[kind]; target != "" {
+		endpoint = target
+		hook = true
+	}
+	level := p.priority[kind]
 	form := url.Values{"token": {p.token}, "user": {p.user}, "title": {"Synaxis"}, "message": {msg}}
-	body, content := form.Encode(), "application/x-www-form-urlencoded"
-	if p.token == "" {
+	if level != "" {
+		if hook {
+			event["priority"] = level
+		} else {
+			form.Set("priority", map[string]string{"low": "-1", "normal": "0", "high": "1"}[level])
+		}
+	}
+	body, content := "", "application/x-www-form-urlencoded"
+	if hook {
 		data, err := json.Marshal(event)
 		if err != nil {
 			return false, false
 		}
 		body, content = string(data), "application/json"
+	} else {
+		body = form.Encode()
 	}
-	req, err := http.NewRequestWithContext(ctx, "POST", p.endpoint, strings.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, "POST", endpoint, strings.NewReader(body))
 	if err != nil {
 		return false, false
 	}
@@ -90,7 +142,7 @@ func (p *alertSender) post(ctx context.Context, msg string, event map[string]str
 		return false, true
 	}
 	defer res.Body.Close()
-	if p.token == "" {
+	if hook {
 		return res.StatusCode >= 200 && res.StatusCode < 300, res.StatusCode == 429 || res.StatusCode >= 500
 	}
 	if res.StatusCode != 200 {

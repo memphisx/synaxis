@@ -1148,6 +1148,9 @@ func serve(listen string) {
 	if err != nil {
 		log.Fatal(err)
 	}
+	if err := sender.configure(mustSetting("SYNAXIS_BUDGET_WEBHOOK"), mustSetting("SYNAXIS_PRESSURE_WEBHOOK"), mustSetting("SYNAXIS_ALERT_PRIORITIES")); err != nil {
+		log.Fatal(err)
+	}
 	mcpKeys := map[string]string{}
 	if config := mustSetting("SYNAXIS_MCP_KEYS"); config != "" {
 		for _, entry := range strings.Split(config, ",") {

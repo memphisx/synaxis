@@ -20,13 +20,25 @@ Under **Settings → Quiet hours**, set a daily interval in this device’s loca
 
 ## Optional exit alerts
 
-Choose one delivery channel across all replicas. To send HTTPS webhooks, set `SYNAXIS_EXIT_WEBHOOK` to the destination URL and leave the Pushover settings empty. For a mounted secret use `SYNAXIS_EXIT_WEBHOOK_FILE` in the server environment. Keep the URL private. Redirects are disabled. The server posts JSON like this example.
+Choose a default delivery channel across all replicas. To send HTTPS webhooks, set `SYNAXIS_EXIT_WEBHOOK` to the destination URL and leave the Pushover settings empty. For a mounted secret use `SYNAXIS_EXIT_WEBHOOK_FILE` in the server environment. Keep the URL private. Redirects are disabled. The server posts JSON like this example.
 
 ```json
 {"event":"session.exit","client":"desk","session":"example-id","tool":"Codex","outcome":"exited"}
 ```
 
 The webhook receives the full session ID. Deduplicate by client and session. Return a 2xx status to acknowledge delivery. HTTP 429 and 5xx responses are retried. Pending deliveries use the currently configured channel.
+
+## Route alerts by event
+
+Exit alerts, project spending and sustained host pressure use the default channel. Set `SYNAXIS_BUDGET_WEBHOOK` or `SYNAXIS_PRESSURE_WEBHOOK` to send that category to a separate HTTPS endpoint. The override receives JSON only. A failed delivery stays on the selected route. Use the same settings on every replica.
+
+To lower the priority of session exits and raise the priority of resource warnings, set the following optional environment variable.
+
+```dotenv
+SYNAXIS_ALERT_PRIORITIES=session.exit=low,host.pressure=high,project.budget=normal
+```
+
+Each listed event gains a `priority` field in webhook deliveries or the corresponding [Pushover priority](https://pushover.net/api#priority). Omit an event to preserve its default payload. Host warnings still require thresholds under Clients. Project warnings require an enabled budget alert.
 
 ## Pushover
 

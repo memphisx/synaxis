@@ -259,3 +259,47 @@ func TestBudgetNotification(t *testing.T) {
 	}
 	check(3)
 }
+
+func TestNotificationRoutes(t *testing.T) {
+	var count atomic.Int32
+	mock := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		count.Add(1)
+		switch r.URL.Path {
+		case "/default":
+			if r.FormValue("priority") != "-1" || r.FormValue("token") != "fixture" {
+				t.Error("wrong default priority or channel")
+			}
+			fmt.Fprint(w, `{"status":1}`)
+		case "/pressure", "/budget":
+			var data map[string]string
+			if json.NewDecoder(r.Body).Decode(&data) != nil || len(data) != 2 || data["priority"] != map[string]string{"/pressure": "high", "/budget": "normal"}[r.URL.Path] || data["event"] != map[string]string{"/pressure": "host.pressure", "/budget": "project.budget"}[r.URL.Path] {
+				t.Error("unexpected webhook body")
+			}
+		default:
+			t.Error("unknown endpoint")
+		}
+	}))
+	defer mock.Close()
+	p := newPushover("fixture", "user")
+	p.client = mock.Client()
+	p.endpoint = mock.URL + "/default"
+	if err := p.configure(mock.URL+"/budget", mock.URL+"/pressure", "project.budget=normal,host.pressure=high,session.exit=low"); err != nil {
+		t.Fatal(err)
+	}
+	for _, kind := range []string{"project.budget", "host.pressure", "session.exit"} {
+		if ok, retry := p.post(context.Background(), "private", map[string]string{"event": kind}); !ok || retry {
+			t.Fatal(kind)
+		}
+	}
+	if count.Load() != 3 {
+		t.Fatal("wrong delivery count")
+	}
+	for _, bad := range []string{"host.pressure=high,host.pressure=low", "host.pressure=2", "unknown=normal"} {
+		if p.configure("", "", bad) == nil {
+			t.Fatal(bad)
+		}
+	}
+	if p.configure("http://example.org", "", "") == nil || (*alertSender)(nil).configure(mock.URL, "", "") == nil {
+		t.Fatal("accepted unavailable route")
+	}
+}
