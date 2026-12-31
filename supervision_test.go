@@ -504,3 +504,85 @@ func TestStageRetry(t *testing.T) {
 		})
 	}
 }
+
+func TestBackupSupervisor(t *testing.T) {
+	now := time.Now().UTC()
+	b, err := openBoard(t.TempDir(), map[string]string{"primary": "a", "backup": "b", "source": "c"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	makePeer := func() *peer {
+		return &peer{Node: Node{Seen: now, Tools: []string{"Codex"}, TaskTools: []string{"Codex"}, Machine: &machineInfo{Profiles: map[string][]string{"Codex": {"review"}}}}}
+	}
+	src, main, spare := makePeer(), makePeer(), makePeer()
+	src.Sessions = []*Session{{ID: "s", Status: "running"}}
+	peers := map[string]*peer{"primary": main, "backup": spare, "source": src}
+	c := Command{Node: "source", ID: "s", Supervisor: &supervision{Tool: "Codex", Profile: "review", Destination: "primary", Backup: "source", BackupAfter: 5}}
+	if b.supervise(src, c, peers) == nil {
+		t.Fatal("source accepted as backup")
+	}
+	c.Supervisor.Backup = "backup"
+	if err := b.supervise(src, c, peers); err != nil {
+		t.Fatal(err)
+	}
+	src.Sessions[0].Status = "failed"
+	advance := func(name string, want int) []Command {
+		t.Helper()
+		commands, err := b.advance(name, peers[name], nil)
+		if err != nil || len(commands) != want {
+			t.Fatal(name, commands, err)
+		}
+		return commands
+	}
+	advance("source", 0)
+	advance("backup", 0)
+	spare.Seen = b.tasks[0].Updated.Add(5 * time.Minute)
+	spare.Machine.Profiles = nil
+	advance("backup", 0)
+	spare.Machine.Profiles = main.Machine.Profiles
+	job := advance("backup", 1)[0]
+	if job.Profile != "review" || job.Node != "backup" || b.tasks[0].To != "backup" {
+		t.Fatal(job)
+	}
+	advance("primary", 0)
+	advance("backup", 0)
+	spare.Sessions = []*Session{{ID: job.ID, Status: "running"}}
+	if err := b.supervise(spare, Command{Node: "backup", ID: job.ID, Supervisor: &supervision{Destination: "primary", Tool: "Codex", Profile: "review"}}, peers); err == nil {
+		t.Fatal("supervisor chain accepted")
+	}
+}
+
+func TestRetryReview(t *testing.T) {
+	b, err := openBoard(t.TempDir(), map[string]string{"primary": "a", "backup": "b"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.tasks = []task{{ID: "t", SessionID: "first", To: "backup", Status: "interrupted", Supervisor: &supervision{Destination: "primary", Backup: "backup", BackupAfter: 5, Tool: "Codex", Profile: "review"}}}
+	attempt := func(actor, id string, want int) {
+		t.Helper()
+		data, _ := json.Marshal(taskRequest{Action: "retry-review", ID: "t", SessionID: id})
+		req := httptest.NewRequest("POST", "/tasks", bytes.NewReader(data))
+		req.Header.Set("Authorization", "Bearer fixture-operator-test-only-12345")
+		res := httptest.NewRecorder()
+		b.handle(res, req, actor, "fixture-operator-test-only-12345")
+		if res.Code != want {
+			t.Fatal(res.Code, res.Body.String())
+		}
+	}
+	attempt("", "first", 409)
+	b.tasks[0].Status = "failed"
+	attempt("backup", "first", 409)
+	attempt("", "other", 409)
+	attempt("", "first", 200)
+	attempt("", "first", 409)
+	p := &peer{Node: Node{Seen: time.Now(), Tools: []string{"Codex"}, TaskTools: []string{"Codex"}, Machine: &machineInfo{Profiles: map[string][]string{"Codex": {"review"}}}}}
+	if jobs, err := b.advance("primary", p, nil); err != nil || len(jobs) != 0 {
+		t.Fatal(jobs, err)
+	}
+	jobs, err := b.advance("backup", p, nil)
+	if err != nil || len(jobs) != 1 || jobs[0].ID == "first" || b.tasks[0].Previous[0].SessionID != "first" {
+		t.Fatal(jobs, err)
+	}
+	b.tasks[0].Status = "failed"
+	attempt("", jobs[0].ID, 409)
+}

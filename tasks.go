@@ -448,6 +448,12 @@ func (b *board) handle(w http.ResponseWriter, r *http.Request, actor, key string
 		case actor == "" && q.Action == "publish" && q.SessionID == t.SessionID && t.Status == "review" && strings.TrimSpace(q.Result) != "" && len(q.Result) <= 8192:
 			t.Result = q.Result
 			t.Status = "completed"
+		case actor == "" && q.Action == "retry-review" && t.Supervisor != nil && t.Status == "failed" && t.SessionID != "" && t.SessionID == q.SessionID && len(t.Previous) == 0:
+			// A confirmed failure may be retried once on the same client. An
+			// interrupted review could still be running and is never replayed.
+			t.Previous = []previousAttempt{{SessionID: t.SessionID, Status: t.Status, Reopened: now}}
+			t.SessionID = ""
+			t.Status = "waiting"
 		case actor == "" && q.Action == "reopen" && t.Schedule == nil && t.Supervisor == nil && slices.Contains([]string{"failed", "interrupted", "review"}, t.Status):
 			if t.Workflow != nil {
 				if t.SessionID == "" || t.SessionID != q.SessionID {

@@ -12,6 +12,9 @@ import (
 // A one-shot authorization, bound to one source session and one destination
 // harness. No terminal contents are part of the persisted watch or prompt.
 type supervision struct {
+	Backup      string `json:",omitempty"`
+	BackupAfter int    `json:",omitempty"`
+
 	OnProviderIssue                                    bool `json:",omitempty"`
 	OnQuiet                                            bool `json:",omitempty"`
 	OnPermission                                       bool `json:",omitempty"`
@@ -103,6 +106,14 @@ func (b *board) supervise(source *peer, c Command, peers map[string]*peer) error
 	if w.Source == w.Destination || b.destinations()[w.Destination] == "" || !dest.supportsTask(w.Tool) || time.Since(dest.Seen) > 5*time.Second || !valid.MatchString(w.Profile) || len(w.Notes) > 2048 || strings.ContainsRune(w.Notes, 0) {
 		return errors.New("invalid supervisor or destination")
 	}
+	if w.Backup != "" {
+		backup := peers[w.Backup]
+		if w.Backup == w.Source || w.Backup == w.Destination || b.destinations()[w.Backup] == "" || !backup.supportsTask(w.Tool) || time.Since(backup.Seen) > 5*time.Second || w.BackupAfter < 1 || w.BackupAfter > 1440 || !backup.hasReviewProfile(w) || !dest.hasReviewProfile(w) {
+			return errors.New("choose a separate online backup with the same tool and profile")
+		}
+	} else if w.BackupAfter != 0 {
+		return errors.New("missing backup client")
+	}
 	if w.TimeoutMinutes < 0 || w.TimeoutMinutes > maxRunMinutes || w.TimeoutMinutes > 0 && !dest.CanTimeRuns {
 		return errors.New("unsupported supervisor time limit")
 	}
@@ -110,6 +121,9 @@ func (b *board) supervise(source *peer, c Command, peers map[string]*peer) error
 		return errors.New("source session is not running")
 	}
 	for _, t := range b.tasks {
+		if t.Supervisor != nil && t.To == w.Source && t.SessionID != "" && t.SessionID == w.Session {
+			return errors.New("a supervisor cannot itself be supervised")
+		}
 		if t.Supervisor != nil && t.Supervisor.Source == w.Source && t.Supervisor.Session == w.Session && t.Status != "cancelled" {
 			return errors.New("session already supervised")
 		}
@@ -117,6 +131,10 @@ func (b *board) supervise(source *peer, c Command, peers map[string]*peer) error
 	now := time.Now().UTC()
 	t := task{ID: rand.Text(), To: w.Destination, Status: "watching", Supervisor: w, Created: now, Updated: now, Description: w.Notes}
 	return b.insert(t)
+}
+
+func (p *peer) hasReviewProfile(w *supervision) bool {
+	return p != nil && p.Machine != nil && slices.Contains(p.Machine.Profiles[w.Tool], w.Profile) && (w.TimeoutMinutes == 0 || p.CanTimeRuns)
 }
 
 func supervisionOutcome(sessions []*Session, id string) string {
@@ -137,6 +155,9 @@ func supervisionOutcome(sessions []*Session, id string) string {
 // The first eligible report wins the board transaction. Retries stay with the
 // client that received the initial prompt and may already have changed files.
 func (t task) scheduledFor(name string) bool {
+	if w := t.Supervisor; w != nil && len(t.Previous) == 0 && w.Backup != "" && w.Backup == name && t.SessionID == "" {
+		return true
+	}
 	if t.Schedule == nil || len(t.Schedule.Candidates) == 0 || len(t.Previous) > 0 {
 		return t.To == name
 	}
@@ -243,6 +264,13 @@ func (b *board) advance(name string, p *peer, history []record) ([]Command, erro
 				}
 				tool, profile, timeout = schedule.Tool, schedule.Profile, schedule.TimeoutMinutes
 			} else {
+				if w.Backup != "" {
+					// After the grace period either eligible machine may win the same
+					// transactional dispatch. Never move a review that was already sent.
+					if !p.hasReviewProfile(w) || len(t.Previous) == 0 && name == w.Backup && p.Seen.Before(t.Updated.Add(time.Duration(w.BackupAfter)*time.Minute)) {
+						continue
+					}
+				}
 				tool, profile, timeout = w.Tool, w.Profile, w.TimeoutMinutes
 			}
 			if (timeout > 0 && !p.CanTimeRuns) || b.destinations()[name] == "" || !p.supportsTask(tool) || len(p.queue)+len(launches) >= 64 || !p.canLaunch(tool, profile, launches) || p.Capacity.spent(history, tool, profile) {

@@ -133,7 +133,9 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [x] Optionally suppress quiet alerts and supervisor triggers while CPU activity exceeds a configured threshold.
 - [x] Highlight possible confirmation prompts after the configured quiet interval without sending keystrokes.
 - [ ] Identify additional provider-specific blocked states and distinguish stalls from healthy quiet runs.
-- [ ] Supervisor selection, suggested interventions, controlled responses, retries, escalation, budgets, loop prevention and audit history. Support observation through explicitly bounded autonomy.
+- [x] Choose a backup supervisor and grace period for queued reviews. Enforce admission budgets, preserve the selected destination and block recursive supervision.
+- [x] Offer one owner-confirmed retry for a failed review on the same destination and retain its previous attempt.
+- [ ] Suggested interventions, controlled responses and extended audit history. Support observation through explicitly bounded autonomy.
 
 ### Software factory
 - [x] Discover projects on paired clients, preview repository metadata and review agent-drafted descriptions.

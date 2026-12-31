@@ -303,7 +303,18 @@ const runningSources = computed(() =>
     .filter((n) => n.Online)
     .flatMap((n) =>
       (n.Sessions || [])
-        .filter((s) => s.Status === 'running')
+        .filter(
+          (s) =>
+            s.Status === 'running' &&
+            !tasks.value.some(
+              (t) =>
+                t.Supervisor &&
+                ((t.To === n.Name && t.SessionID === s.ID) ||
+                  (t.Status !== 'cancelled' &&
+                    t.Supervisor.Source === n.Name &&
+                    t.Supervisor.Session === s.ID)),
+            ),
+        )
         .map((s) => ({
           name: n.Name,
           id: s.ID,
@@ -336,6 +347,8 @@ async function acknowledge(item) {
 const panel = ref(),
   source = ref(null),
   destination = ref(''),
+  backup = ref(''),
+  backupAfter = ref(5),
   harness = ref(''),
   profile = ref('default'),
   notes = ref(''),
@@ -364,6 +377,29 @@ const available = computed(() =>
     (t) => t !== 'Shell',
   ),
 )
+const reviewProfiles = computed(
+  () =>
+    props.nodes[destination.value]?.Machine?.Profiles?.[harness.value] || [],
+)
+const backups = computed(() =>
+  reviewProfiles.value.includes(profile.value)
+    ? candidates.value.filter((name) => {
+        const n = props.nodes[name]
+        return (
+          name !== destination.value &&
+          n.TaskTools.includes(harness.value) &&
+          n.Machine?.Profiles?.[harness.value]?.includes(profile.value) &&
+          (!reviewMinutes.value || n.CanTimeRuns)
+        )
+      })
+    : [],
+)
+watch([destination, harness], () => {
+  profile.value = reviewProfiles.value[0] || 'default'
+})
+watch([destination, harness, profile], () => {
+  backup.value = ''
+})
 watch(destination, () => {
   harness.value = available.value[0] || ''
   reviewMinutes.value = ''
@@ -392,7 +428,9 @@ async function configure(name, id) {
   destination.value = candidates.value[0] || ''
   harness.value = available.value[0] || ''
   notes.value = ''
-  profile.value = 'default'
+  profile.value = reviewProfiles.value[0] || 'default'
+  backup.value = ''
+  backupAfter.value = 5
   failuresOnly.value = true
   onProviderIssue.value = onPermission.value = onQuiet.value = false
   reviewMinutes.value = ''
@@ -431,6 +469,8 @@ async function supervise() {
         ID: source.value.id,
         Supervisor: {
           Destination: destination.value,
+          Backup: backup.value || undefined,
+          BackupAfter: backup.value ? backupAfter.value : undefined,
           Tool: harness.value,
           Profile: profile.value,
           Notes: notes.value,
@@ -939,15 +979,20 @@ const hasDecisions = computed(() =>
         Schedule a review on another client when a session stops or needs
         attention.
       </p>
-      <q-select
+      <div
         v-if="runningSources.length"
-        dense
-        outlined
-        label="Session to supervise"
-        :options="runningSources"
-        :model-value="null"
-        @update:model-value="(s) => configure(s.name, s.id)"
-      />
+        class="destinations"
+        role="group"
+        aria-label="Session to supervise"
+      >
+        <button
+          v-for="s in runningSources"
+          :key="JSON.stringify([s.name, s.id])"
+          @click="configure(s.name, s.id)"
+        >
+          {{ s.label }}
+        </button>
+      </div>
       <p v-else>No running sessions available.</p>
     </template>
     <EmptyState
@@ -981,27 +1026,86 @@ const hasDecisions = computed(() =>
         harness to run a supervisor.
       </p>
       <template v-else>
-        <div class="assign">
-          <q-select
-            outlined
-            dense
-            v-model="destination"
-            label="Supervisor client"
-            :options="candidates"
-          />
-          <q-select
-            outlined
-            dense
-            v-model="harness"
-            label="Supervisor harness"
-            :options="available"
-          />
+        <div class="review-target">
+          <div class="destinations" role="group" aria-label="Supervisor client">
+            <small>Client</small>
+            <button
+              v-for="c in candidates"
+              :key="c"
+              :aria-pressed="destination === c"
+              @click="destination = c"
+            >
+              {{ c }}
+            </button>
+          </div>
+          <div
+            class="destinations"
+            role="group"
+            aria-label="Supervisor harness"
+          >
+            <small>Harness</small>
+            <button
+              v-for="tool in available"
+              :key="tool"
+              :aria-pressed="harness === tool"
+              @click="harness = tool"
+            >
+              {{ tool }}
+            </button>
+          </div>
+          <div
+            v-if="reviewProfiles.length"
+            class="destinations"
+            role="group"
+            aria-label="Supervisor profile"
+          >
+            <small>Profile</small>
+            <button
+              v-for="p in reviewProfiles"
+              :key="p"
+              :aria-pressed="profile === p"
+              @click="profile = p"
+            >
+              {{ p }}
+            </button>
+          </div>
           <q-input
-            outlined
+            v-else
             dense
+            outlined
             v-model="profile"
             label="Supervisor profile"
           />
+          <details v-if="backups.length || backup">
+            <summary>Backup client · {{ backup || 'Off' }}</summary>
+            <div class="destinations" role="group" aria-label="Backup client">
+              <button :aria-pressed="!backup" @click="backup = ''">Off</button>
+              <button
+                v-for="c in backups"
+                :key="c"
+                :aria-pressed="backup === c"
+                @click="backup = c"
+              >
+                {{ c }}
+              </button>
+            </div>
+            <div
+              v-if="backup"
+              class="destinations"
+              role="group"
+              aria-label="Backup delay"
+            >
+              <small>After</small>
+              <button
+                v-for="m in [1, 5, 15, 30, 60]"
+                :key="m"
+                :aria-pressed="backupAfter === m"
+                @click="backupAfter = m"
+              >
+                {{ m }} min
+              </button>
+            </div>
+          </details>
         </div>
         <q-input
           outlined
@@ -1026,18 +1130,12 @@ const hasDecisions = computed(() =>
           run later succeeds.
         </p>
         <q-toggle v-model="failuresOnly" label="Ignore successful exits" />
-        <q-toggle
-          v-model="onQuiet"
-          label="Also review unacknowledged quiet alerts"
-        />
+        <q-toggle v-model="onQuiet" label="Review quiet alerts" />
         <p v-if="onQuiet">
           Set a quiet interval under Monitor activity on the source session.
           Silence alone cannot establish a stall.
         </p>
-        <q-toggle
-          v-model="onPermission"
-          label="Also review pending tool permission requests"
-        />
+        <q-toggle v-model="onPermission" label="Review pending tool requests" />
         <p v-if="onPermission">
           The supervisor cannot answer requests. You still need to review them
           in Approvals.
@@ -1053,10 +1151,16 @@ const hasDecisions = computed(() =>
           error-message="Choose 1 to 10080 or leave blank."
         />
         <p>
-          Start one run on {{ destination }} for the first selected alert or
-          {{ failuresOnly ? 'an abnormal stop' : 'any stop' }}. It receives the
-          source name, session ID, outcome and these notes. No transcript is
-          shared. The selected profile can use tools and incur provider charges.
+          The first matching event sends one review request with the client
+          name, session ID, outcome and notes. Tool use and provider charges may
+          apply.
+        </p>
+        <p v-if="backup && !backups.includes(backup)" role="alert">
+          Backup unavailable. Select a compatible client or turn off backup.
+        </p>
+        <p v-else-if="backup">
+          If the review is still queued after {{ backupAfter }} min,
+          {{ backup }} can take it with its own {{ profile }} profile.
         </p>
         <q-btn
           color="primary"
@@ -1066,6 +1170,8 @@ const hasDecisions = computed(() =>
             busy ||
             !connected ||
             !validReviewTime ||
+            (!!backup && !backups.includes(backup)) ||
+            (reviewProfiles.length > 0 && !reviewProfiles.includes(profile)) ||
             !candidates.includes(destination) ||
             !available.includes(harness) ||
             !profile
@@ -1391,6 +1497,20 @@ const hasDecisions = computed(() =>
                 · {{ task.Status }} ·
                 {{ new Date(task.Updated).toLocaleString() }}
               </template>
+              <p v-if="task.Supervisor && task.Previous?.length">
+                Review retried on {{ task.To }} ·
+                {{ new Date(task.Previous[0].Reopened).toLocaleString() }} ·
+                Previous run {{ task.Previous[0].SessionID.slice(-8) }}
+              </p>
+              <p v-else-if="task.Supervisor?.Backup">
+                {{
+                  task.To === task.Supervisor.Backup
+                    ? 'Backup selected'
+                    : 'Backup after ' + task.Supervisor.BackupAfter + ' min'
+                }}
+                · {{ task.Supervisor.Destination }} →
+                {{ task.Supervisor.Backup }}
+              </p>
               <p v-if="task.Supervisor && task.Status === 'watching'">
                 {{
                   task.Supervisor.FailuresOnly ? 'Abnormal stops' : 'Any stop'
@@ -1698,6 +1818,30 @@ const hasDecisions = computed(() =>
                   label="View session"
                   @click="emit('inspect', task, false)"
                 />
+                <details
+                  v-if="
+                    role === 'owner' &&
+                    task.Supervisor &&
+                    task.Status === 'failed' &&
+                    !task.Previous?.length
+                  "
+                >
+                  <summary>Retry failed review</summary>
+                  <p>
+                    Check the previous run for changes first. This sends the
+                    same request to {{ task.Supervisor.Tool }} on
+                    {{ task.To }} with profile {{ task.Supervisor.Profile }}.
+                    Charges may apply.
+                  </p>
+                  <q-btn
+                    dense
+                    no-caps
+                    color="primary"
+                    label="Retry once"
+                    :disable="busy || !connected"
+                    @click="change('retry-review', task.ID, task.SessionID)"
+                  />
+                </details>
                 <template v-if="task.Status === 'review'">
                   <q-input
                     outlined
@@ -1799,9 +1943,38 @@ const hasDecisions = computed(() =>
 </template>
 <style scoped>
 .supervisor {
-  padding: 14px;
-  background: var(--hd-c-bg);
-  border-radius: 12px;
+  max-width: 760px;
+  margin: 12px auto;
+  padding: 0;
+}
+.supervisor > .q-toggle {
+  display: flex;
+  width: fit-content;
+}
+.supervisor p {
+  color: var(--muted);
+  font-size: 13px;
+  margin: 6px 0 10px;
+}
+.supervisor .destinations button[aria-pressed='true'] {
+  color: var(--hd-c-link);
+  background: color-mix(in srgb, var(--hd-c-link) 14%, transparent);
+  border-color: var(--hd-c-link);
+}
+.review-target {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.review-target .destinations small {
+  min-width: 60px;
+}
+.review-target summary {
+  cursor: pointer;
+  padding: 5px 0;
+}
+.review-target details .destinations {
+  margin-top: 5px;
 }
 .supervisor h2 {
   font-size: 18px;

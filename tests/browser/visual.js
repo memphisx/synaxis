@@ -801,6 +801,17 @@ async function capture(theme, width, height, mode = 'busy') {
           await p.locator('.focused .feed').waitFor()
           await shot('Conversation chat')
           await p.getByRole('link', { name: '← Sessions' }).click()
+          await tabs.first().click()
+          await click('Supervise')
+          await p.locator('.review-target summary').click()
+          await p
+            .getByRole('group', { name: 'Backup client' })
+            .getByRole('button', { name: 'Lyra' })
+            .click()
+          await p.getByRole('button', { name: '15 min', exact: true }).click()
+          await p.getByText(/still queued after 15 min/).waitFor()
+          await shot('Backup supervisor')
+          await click('Close setup')
         }
       }
       await p.evaluate(() => (location.hash = 'overview'))
