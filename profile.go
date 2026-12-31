@@ -9,7 +9,9 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"os/user"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"syscall"
@@ -68,12 +70,12 @@ func profileCommand(root, action, tool, profile string) (*exec.Cmd, error) {
 		}
 	}
 	cmd.Dir = dir
-	cmd.Env = profileEnv(dir)
+	cmd.Env = providerEnv(tool, profileEnv(dir))
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	return cmd, nil
 }
 
-// The operator can request a provider status probe, never a login command.
+// Status probes are separate from interactive sign-in.
 // No pipes are attached. stdout/stderr (which may contain account data)
 // go to the null device and only a coarse result is reported.
 func probeProfile(ctx context.Context, root, tool, profile string) string {
@@ -98,6 +100,9 @@ func probeCommand(ctx context.Context, cmd *exec.Cmd) string {
 
 // Caller owns the agent lock. Only one probe runs at a time per machine.
 func (a *agent) checkProfile(c Command) {
+	if a.loggingIn() {
+		return
+	}
 	if (c.Tool != "Codex" && c.Tool != "Claude Code") || !valid.MatchString(c.Profile) || !slices.Contains(a.tools, c.Tool) || a.check != nil && a.check.State == "checking" {
 		return
 	}
@@ -168,6 +173,9 @@ func ensureProfile(root, tool, name string) (string, error) {
 
 // Called with the agent lock held. Destructive operations are restricted to archived profiles.
 func (a *agent) editProfile(c Command) string {
+	if a.loggingIn() {
+		return "Finish sign-in first"
+	}
 	if linkName(a.root, c.Tool, c.Profile) || external(c.NewName) {
 		return "Manage linked profiles locally with -link or -unlink"
 	}
@@ -273,4 +281,24 @@ func loadProfileDefaults(dir, tool string) profileDefaults {
 		return profileDefaults{}
 	}
 	return d
+}
+
+// Claude scopes its macOS credentials with CLAUDE_CONFIG_DIR. Keep the OS
+// account's home and login name available to the native credential service.
+// Never copy the parent environment (it may contain unrelated provider keys).
+func providerEnv(tool string, env []string) []string {
+	if runtime.GOOS != "darwin" || tool != "Claude Code" {
+		return env
+	}
+	if home, err := os.UserHomeDir(); err == nil && filepath.IsAbs(home) {
+		for i, v := range env {
+			if strings.HasPrefix(v, "HOME=") {
+				env[i] = "HOME=" + home
+			}
+		}
+	}
+	if u, err := user.Current(); err == nil && u.Username != "" {
+		env = append(env, "USER="+u.Username, "LOGNAME="+u.Username)
+	}
+	return env
 }

@@ -34,7 +34,7 @@ func TestLocalProfiles(t *testing.T) {
 			t.Fatal(err)
 		}
 		dir := filepath.Join(root, tc.tool, "work")
-		if cmd.Dir != dir || !slices.Equal(cmd.Env, profileEnv(dir)) || !slices.Equal(cmd.Args[1:], tc.args) || cmd.Stdout != os.Stdout {
+		if cmd.Dir != dir || !slices.Equal(cmd.Env, providerEnv(tc.tool, profileEnv(dir))) || !slices.Equal(cmd.Args[1:], tc.args) || cmd.Stdout != os.Stdout {
 			t.Fatalf("incorrect profile command for %s", tc.tool)
 		}
 	}

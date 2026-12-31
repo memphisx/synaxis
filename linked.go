@@ -162,7 +162,7 @@ func (a *agent) launchEnv(tool, name string) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		return profileEnv(dir), nil
+		return providerEnv(tool, profileEnv(dir)), nil
 	}
 	l, err := a.link(tool, name)
 	if err != nil {
@@ -173,5 +173,5 @@ func (a *agent) launchEnv(tool, name string) ([]string, error) {
 		return nil, err
 	}
 	key := map[string]string{"Codex": "CODEX_HOME", "Claude Code": "CLAUDE_CONFIG_DIR", "Hermes": "HERMES_HOME"}[tool]
-	return []string{"PATH=" + os.Getenv("PATH"), "LANG=en_US.UTF-8", "TERM=xterm-256color", "HOME=" + home, key + "=" + l.Path}, nil
+	return providerEnv(tool, []string{"PATH=" + os.Getenv("PATH"), "LANG=en_US.UTF-8", "TERM=xterm-256color", "HOME=" + home, key + "=" + l.Path}), nil
 }

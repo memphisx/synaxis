@@ -50,7 +50,7 @@ func TestProfileLink(t *testing.T) {
 			t.Fatal("reported local directory")
 		}
 		env, err := a.launchEnv(tc.tool, "ext-work")
-		if err != nil || !slices.Contains(env, tc.key+"="+path) || !slices.Contains(env, "HOME="+home) || len(env) != 5 {
+		if err != nil || !slices.Contains(env, tc.key+"="+path) || !slices.Contains(env, "HOME="+home) || len(env) != 5+len(providerEnv(tc.tool, nil)) {
 			t.Fatal(env, err)
 		}
 		other := agent{root: root, links: linkRoot(home, "desk", "http://other")}
