@@ -194,6 +194,7 @@ jobs:
           docker cp "$id:/app/web/dist" web/
           npm ci --prefix tests/browser --ignore-scripts --no-audit --no-fund
           export CHROME="$(command -v google-chrome)"
+          node tests/browser/visual.js
           tests/browser/run.sh
           SYNAXIS_TEST_REPLICAS=1 tests/browser/run.sh
       - name: Exercise concurrent control planes and database recovery

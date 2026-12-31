@@ -21,3 +21,34 @@ Open `web/design/dist/Synaxis.html` directly in a browser. The generated file wo
 - In **Factory**, inspect the review gate and approve the next stage.
 
 These are proposed interactions with scripted examples. No clients, credentials, paid runs or notification services are involved. The prototype uses Etesian components and the web project's dependencies in a separate Vite build. The PDF captures desktop screens at 1440 × 1000 and phone screens at 390 × 844.
+
+## Review the production UI
+
+Build the dashboard and run the browser audit from the repository root. Set
+`CHROME` to the executable path of a local Chrome or Chromium installation.
+
+```sh
+npm ci --prefix web
+npm run build --prefix web
+npm ci --prefix tests/browser --ignore-scripts
+node tests/browser/visual.js
+```
+
+The audit serves the production bundle in a fresh browser context and
+intercepts HTTP and the dashboard event stream. It uses fictional machines,
+profiles, conversations and measurements. No running server or account is
+needed. The optional first argument selects the output directory and the
+second selects a different built dashboard.
+
+Review the full-page PNGs and `results.json` in `.cache/visual/`. Each run
+covers 20 views in four configurations, including both themes at phone width,
+a 1440-pixel light desktop and a 1554-pixel dark desktop. Check the session
+switch, split monitor, chat composer, charts, pairing actions and empty and
+offline states. Fixed navigation appears at its initial viewport position in
+full-page captures.
+
+The packaged dashboard workflow checks page overflow, session controls,
+desktop pane proportions, usage chart height, phone composer visibility and
+browser exceptions. These checks complement the interactive tests in
+`tests/browser/run.sh`. They cannot assess visual quality or reproduce the
+terminal rendering of every installed harness.
