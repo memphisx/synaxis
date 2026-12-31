@@ -186,3 +186,76 @@ func TestExitWebhook(t *testing.T) {
 		}
 	}
 }
+
+func TestBudgetNotification(t *testing.T) {
+	dir := t.TempDir()
+	b, err := openBoard(dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cost := 7.0
+	h := &history{rows: map[string][]record{"desk": {{ID: "run", Usage: &runUsage{EstimatedUSD: &cost}}}}}
+	b.history = h
+	input := project{Name: "Private", Goal: "private goal", NotifyBudget: true, BudgetUSD: 10}
+	if _, err = b.saveProject(input); err == nil {
+		t.Fatal("no channel")
+	}
+	h.enabled = true
+	p, err := b.saveProject(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = b.commit([]task{{ID: "test", To: "desk", SessionID: "run", Workflow: &factoryStage{ProjectID: p.ID}}}); err != nil {
+		t.Fatal(err)
+	}
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var event map[string]string
+		n := calls.Add(1)
+		if json.NewDecoder(r.Body).Decode(&event) != nil || len(event) != 3 || event["event"] != "project.budget" || event["project"] != p.ID[len(p.ID)-8:] || event["threshold"] != map[int32]string{1: "80", 2: "80", 3: "100"}[n] {
+			t.Error(event)
+		}
+		if n == 1 {
+			w.WriteHeader(503)
+		}
+	}))
+	defer srv.Close()
+	sender := &alertSender{endpoint: srv.URL, client: srv.Client()}
+	now := time.Now().UTC()
+	check := func(want int32) {
+		t.Helper()
+		if err := deliverBudget(t.Context(), sender, func(_ context.Context, fn func(*board) error) error { return fn(b) }, now); err != nil {
+			t.Fatal(err)
+		}
+		if calls.Load() != want {
+			t.Fatalf("got %d notifications, want %d", calls.Load(), want)
+		}
+	}
+	check(0)
+	cost = 8
+	check(1)
+	check(1)
+	now = now.Add(time.Minute)
+	check(2)
+	b, err = openBoard(dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.history = h
+	p.Name = "Edited"
+	p.BudgetAlert = &budgetAlert{Level: 100, Status: "sent"}
+	p, err = b.saveProject(p)
+	if err != nil || p.BudgetAlert.Level != 80 || p.BudgetAlert.Status != "sent" {
+		t.Fatal(p, err)
+	}
+	check(2)
+	cost = 10
+	check(3)
+	check(3)
+	p.BudgetUSD = 20
+	p, err = b.saveProject(p)
+	if err != nil || p.BudgetAlert != nil {
+		t.Fatal(p, err)
+	}
+	check(3)
+}

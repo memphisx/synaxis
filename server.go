@@ -1079,7 +1079,7 @@ func serve(listen string) {
 	if err != nil {
 		log.Fatal(err)
 	}
-	var runHook hookRun
+	var runBoard boardRun
 	build := func(ctx context.Context, h *history, b *board) *http.ServeMux {
 		if sender != nil {
 			h.enabled = true
@@ -1111,7 +1111,7 @@ func serve(listen string) {
 			log.Fatal("Cannot initialize shared control plane. Check database availability and schema version.")
 		}
 		r.db = pool.db
-		runHook = func(ctx context.Context, fn func(*board) error) error {
+		runBoard = func(ctx context.Context, fn func(*board) error) error {
 			return pool.run(ctx, "", true, false, func(u *unit) error { return fn(u.b) })
 		}
 		auth := newAccounts(r.db, "", legacy)
@@ -1146,10 +1146,13 @@ func serve(listen string) {
 		if err != nil {
 			log.Fatal(err)
 		}
-		runHook = func(_ context.Context, fn func(*board) error) error { return fn(localBoard) }
+		runBoard = func(_ context.Context, fn func(*board) error) error { return fn(localBoard) }
 		r.handler = pairs.routes(auth.routes(build(context.Background(), history, localBoard), admin), auth, admin)
 	}
-	r.handler = withHooks(r.handler, hooks, runHook)
+	if sender != nil && url == "" {
+		go dispatchBudgets(context.Background(), sender, runBoard)
+	}
+	r.handler = withHooks(r.handler, hooks, runBoard)
 	log.Println("Control plane listening on", listen)
 	s := http.Server{Addr: listen, Handler: r, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second}
 	log.Fatal(s.ListenAndServe())

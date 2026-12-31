@@ -348,4 +348,40 @@ func TestSharedReplicas(t *testing.T) {
 			t.Fatal("expected one committed placement", wins.Load())
 		}
 	})
+	t.Run("project spending has one dispatcher across replicas", func(t *testing.T) {
+		usd := 9.0
+		err := replicas[0].run(ctx, "", true, false, func(u *unit) error {
+			u.h.enabled = true
+			p, err := u.b.saveProject(project{Name: "test", Goal: "test", BudgetUSD: 10, NotifyBudget: true})
+			if err != nil {
+				return err
+			}
+			if err = u.b.commit(append(u.b.tasks, task{ID: "budget-task", To: "desk", SessionID: "budget-run", Workflow: &factoryStage{ProjectID: p.ID}})); err != nil {
+				return err
+			}
+			return u.h.save("desk", append(u.h.rows["desk"], record{ID: "budget-run", Usage: &runUsage{USD: &usd}}))
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var calls atomic.Int32
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { calls.Add(1) }))
+		defer srv.Close()
+		sender := &alertSender{endpoint: srv.URL, client: srv.Client()}
+		var wg sync.WaitGroup
+		for _, rep := range replicas {
+			wg.Go(func() {
+				if err := deliverBudget(ctx, sender, rep.budgetRun, time.Now().UTC()); err != nil {
+					t.Error(err)
+				}
+			})
+		}
+		wg.Wait()
+		if err := deliverBudget(ctx, sender, replicas[1].budgetRun, time.Now().UTC().Add(time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+		if calls.Load() != 1 {
+			t.Fatalf("sent %d alerts", calls.Load())
+		}
+	})
 }

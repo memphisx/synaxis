@@ -34,6 +34,8 @@ type projectBrief struct {
 	At                             time.Time
 }
 type project struct {
+	NotifyBudget                             bool           `json:",omitempty"`
+	BudgetAlert                              *budgetAlert   `json:",omitempty"`
 	Description                              string         `json:",omitempty"`
 	Folder                                   *projectFolder `json:",omitempty"`
 	PriorBriefs                              []projectBrief `json:",omitempty"`
@@ -48,7 +50,7 @@ type project struct {
 }
 
 func (p project) valid() bool {
-	if len(p.Description) > 1024 || strings.ContainsRune(p.Description, 0) || strings.TrimSpace(p.Name) == "" || len(p.Name) > 100 || strings.ContainsAny(p.Name, "\n\r\x00") || (!validInstruction(p.Goal) && !(p.Folder != nil && p.Goal == "")) || len(p.Repository) > 512 || strings.ContainsAny(p.Repository, "\n\r\x00") || len(p.Instructions) > 4096 || (p.EnforceBudget && p.BudgetUSD <= 0) || p.BudgetUSD < 0 || p.BudgetUSD > 1e9 || len(p.Team) > 24 {
+	if len(p.Description) > 1024 || strings.ContainsRune(p.Description, 0) || strings.TrimSpace(p.Name) == "" || len(p.Name) > 100 || strings.ContainsAny(p.Name, "\n\r\x00") || (!validInstruction(p.Goal) && !(p.Folder != nil && p.Goal == "")) || len(p.Repository) > 512 || strings.ContainsAny(p.Repository, "\n\r\x00") || len(p.Instructions) > 4096 || ((p.EnforceBudget || p.NotifyBudget) && p.BudgetUSD <= 0) || p.BudgetUSD < 0 || p.BudgetUSD > 1e9 || len(p.Team) > 24 {
 		return false
 	}
 	for i, r := range p.Team {
@@ -88,6 +90,14 @@ func (b *board) saveProject(p project) (project, error) {
 	// Project edits cannot replace or forge the independently versioned notes.
 	previous := rows[i]
 	p.Folder = previous.Folder
+	// Delivery state belongs to the dispatcher, never to an operator draft.
+	p.BudgetAlert = previous.BudgetAlert
+	if p.BudgetUSD != previous.BudgetUSD || !p.NotifyBudget {
+		p.BudgetAlert = nil
+	}
+	if p.NotifyBudget && !previous.NotifyBudget && (b.history == nil || !b.history.enabled) {
+		return project{}, errors.New("notification channel unavailable")
+	}
 	if !p.valid() {
 		return project{}, errors.New("invalid project")
 	}
@@ -189,6 +199,10 @@ func (b *board) budgetReached(t task) bool {
 	if b.history == nil {
 		return true
 	}
+	return b.projectCost(id) >= b.projects[i].BudgetUSD*(1-1e-12)
+}
+
+func (b *board) projectCost(id string) float64 {
 	type run struct{ client, id string }
 	linked := map[run]bool{}
 	for _, row := range b.tasks {
@@ -221,5 +235,5 @@ func (b *board) budgetReached(t task) bool {
 			}
 		}
 	}
-	return total >= b.projects[i].BudgetUSD*(1-1e-12)
+	return total
 }

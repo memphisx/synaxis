@@ -90,10 +90,11 @@ type taskRequest struct {
 	Action, ID, To, Description, Result, Revision, SessionID string
 }
 type taskList struct {
-	Projects []project `json:",omitempty"`
-	Revision string
-	Clients  []string
-	Tasks    []task
+	BudgetChannel bool      `json:",omitempty"`
+	Projects      []project `json:",omitempty"`
+	Revision      string
+	Clients       []string
+	Tasks         []task
 }
 
 type board struct {
@@ -192,6 +193,7 @@ func (b *board) handle(w http.ResponseWriter, r *http.Request, actor, key string
 		if actor == "" {
 			out.Revision = revision
 			out.Projects = b.projects
+			out.BudgetChannel = b.history != nil && b.history.enabled
 		}
 		for client := range targets {
 			if client != actor {

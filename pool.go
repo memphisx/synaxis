@@ -88,6 +88,9 @@ func openPool(ctx context.Context, url, admin, cacheKey string, keys, mcp map[st
 	p.push = sender
 	go p.listen(ctx, url)
 	go p.maintain(ctx)
+	if sender != nil {
+		go dispatchBudgets(ctx, sender, p.budgetRun)
+	}
 	return p, nil
 }
 
@@ -509,4 +512,14 @@ func (p *pool) deliver(ctx context.Context, now time.Time, sender *alertSender) 
 	if err != nil {
 		log.Print("Could not finalize shared notification")
 	}
+}
+
+// Avoid loading retained history when there are no active budget watches.
+func (p *pool) budgetRun(ctx context.Context, fn func(*board) error) error {
+	var enabled bool
+	err := p.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT FROM synaxis_projects WHERE payload->>'NotifyBudget'='true' AND payload->>'Archived'='false')`).Scan(&enabled)
+	if err != nil || !enabled {
+		return err
+	}
+	return p.run(ctx, "", true, false, func(u *unit) error { return fn(u.b) })
 }

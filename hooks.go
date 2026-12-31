@@ -14,7 +14,7 @@ type workflowHook struct {
 	Key    string
 	Stages []stageInput
 }
-type hookRun func(context.Context, func(*board) error) error
+type boardRun func(context.Context, func(*board) error) error
 
 var hookBusy = errors.New("workflow trigger unavailable")
 
@@ -41,7 +41,7 @@ func parseHooks(config string, used map[string]bool, clients map[string]string) 
 	return hooks, nil
 }
 
-func withHooks(next http.Handler, hooks map[string]workflowHook, run hookRun) http.Handler {
+func withHooks(next http.Handler, hooks map[string]workflowHook, run boardRun) http.Handler {
 	if len(hooks) == 0 {
 		return next
 	}

@@ -30,6 +30,7 @@ const props = defineProps({
 })
 const emit = defineEmits(['inspect', 'navigate', 'launch-role', 'open-session'])
 const projects = ref([])
+const budgetChannel = ref(false)
 async function saveNote(body) {
   await request(body)
   await refresh()
@@ -536,6 +537,7 @@ async function refresh(signal) {
     }
     clients.value = data.Clients
     projects.value = data.Projects || []
+    budgetChannel.value = !!data.BudgetChannel
     tasks.value = data.Tasks
   } catch (e) {
     if (!signal?.aborted) error.value = e.message
@@ -777,6 +779,7 @@ const hasDecisions = computed(() =>
     :history-error="historyError"
     v-if="page === 'Projects' && (boardReady || projects.length)"
     :projects="projects"
+    :budget-channel="budgetChannel"
     :save="saveProject"
     :api="api"
     :owner="role === 'owner'"

@@ -12,6 +12,7 @@ import ProjectSpend from './ProjectSpend.vue'
 import { Notify } from 'quasar'
 const props = defineProps({
   projects: Array,
+  budgetChannel: Boolean,
   api: Function,
   owner: Boolean,
   spend: Map,
@@ -75,6 +76,7 @@ const visible = computed(() =>
         p.Goal,
         p.Repository,
         p.Folder?.Path,
+        p.NotifyBudget ? p.ID.slice(-8) : null,
         p.Folder?.Client,
         p.Folder?.Metadata?.Branch,
         p.Folder?.Metadata?.Summary,
@@ -174,7 +176,7 @@ const valid = computed(() => {
     size(p.Instructions) <= 4096 &&
     size(p.Repository) <= 512 &&
     Number(p.BudgetUSD) >= 0 &&
-    (!p.EnforceBudget || Number(p.BudgetUSD) > 0) &&
+    (!(p.EnforceBudget || p.NotifyBudget) || Number(p.BudgetUSD) > 0) &&
     Number(p.BudgetUSD) <= 1e9 &&
     p.Team.every(
       (t, i) =>
@@ -315,6 +317,25 @@ async function submit() {
             label="Budget target (USD)"
             v-model="draft.BudgetUSD"
           />
+        </div>
+        <div
+          v-if="
+            draft.NotifyBudget || (budgetChannel && Number(draft.BudgetUSD) > 0)
+          "
+        >
+          <q-toggle
+            v-model="draft.NotifyBudget"
+            label="Send alerts at 80% and 100% of target"
+          />
+          <p v-if="draft.NotifyBudget">
+            {{
+              !budgetChannel
+                ? 'Delivery paused. Configure Pushover or a webhook on the server.'
+                : Number(draft.BudgetUSD) > 0
+                  ? 'The server sends alerts even when the dashboard is closed. Estimates count toward the target.'
+                  : 'Enter a positive target or turn off alerts.'
+            }}
+          </p>
         </div>
         <q-input
           dense
@@ -603,6 +624,16 @@ async function submit() {
           />
           <p v-if="p.Goal"><b>Goal</b> · {{ p.Goal }}</p>
           <ProjectSpend :total="spend.get(p.ID)" :error="historyError" />
+          <div v-if="p.NotifyBudget" class="folder">
+            Budget alerts · {{ p.ID.slice(-8) }} ·
+            {{
+              p.Archived || !budgetChannel
+                ? 'Paused'
+                : p.BudgetAlert
+                  ? p.BudgetAlert.Level + '% ' + p.BudgetAlert.Status
+                  : 'Watching for 80%'
+            }}
+          </div>
           <ProjectNotes
             :project="p"
             :flows="workflows.filter((w) => w.ProjectID === p.ID)"

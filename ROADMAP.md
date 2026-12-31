@@ -159,7 +159,8 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [x] Retained usage reports by harness, model, client, profile, workspace, workflow and calendar period with JSON export.
 - [x] Project and Factory spending cards with estimated amounts, pricing coverage and budget warnings at 80% and 100%.
 - [x] Opt-in project spending warnings across the connected dashboard and in background tabs.
-- [ ] Spending alerts with the dashboard closed and provider quota visibility.
+- [x] Server-side project spending alerts at 80% and 100% through Pushover or HTTPS webhooks with the dashboard closed.
+- [ ] Provider quota visibility.
 
 ### Dashboard
 - [x] Workspace command palette, keyboard navigation and fullscreen sessions in supported browsers.

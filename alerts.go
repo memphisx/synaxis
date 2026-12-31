@@ -67,10 +67,14 @@ func (p *alertSender) send(ctx context.Context, name string, r record) (accepted
 		outcome = "failed to start"
 	}
 	msg := fmt.Sprintf("%s %s on %s %s.", tool, r.ID[max(0, len(r.ID)-8):], name, outcome)
+	return p.post(ctx, msg, map[string]string{"event": "session.exit", "client": name, "session": r.ID, "tool": tool, "outcome": outcome})
+}
+
+func (p *alertSender) post(ctx context.Context, msg string, event map[string]string) (accepted, retry bool) {
 	form := url.Values{"token": {p.token}, "user": {p.user}, "title": {"Synaxis"}, "message": {msg}}
 	body, content := form.Encode(), "application/x-www-form-urlencoded"
 	if p.token == "" {
-		data, err := json.Marshal(map[string]string{"event": "session.exit", "client": name, "session": r.ID, "tool": tool, "outcome": outcome})
+		data, err := json.Marshal(event)
 		if err != nil {
 			return false, false
 		}
@@ -190,4 +194,103 @@ func (h *history) finishAlert(name string, next record, ok, retry bool) {
 		}
 		return
 	}
+}
+
+// Delivery checkpoints are stored with their project, independently of its
+// editable revision. A lease allows takeover after a crashed dispatcher.
+type budgetAlert struct {
+	Level, Attempts int
+	Status          string
+	Next            time.Time
+}
+
+func dispatchBudgets(ctx context.Context, sender *alertSender, run boardRun) {
+	ticker := time.NewTicker(10 * time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			if err := deliverBudget(ctx, sender, run, time.Now().UTC()); err != nil && ctx.Err() == nil {
+				log.Print("Could not persist project budget notification")
+			}
+		}
+	}
+}
+
+func deliverBudget(ctx context.Context, sender *alertSender, run boardRun, now time.Time) error {
+	var id string
+	var claim budgetAlert
+	err := run(ctx, func(b *board) error {
+		// PostgreSQL may retry this callback after a concurrent claim.
+		id = ""
+		b.history.mu.Lock()
+		defer b.history.mu.Unlock()
+		b.Lock()
+		defer b.Unlock()
+		for i, p := range b.projects {
+			if !p.NotifyBudget || p.Archived || p.BudgetUSD <= 0 {
+				continue
+			}
+			a := p.BudgetAlert
+			if a != nil && (a.Next.After(now) || (a.Level == 100 && a.Status != "pending")) {
+				continue
+			}
+			total := b.projectCost(p.ID)
+			level := 0
+			if total >= p.BudgetUSD*(1-1e-12) {
+				level = 100
+			} else if total >= p.BudgetUSD*0.8*(1-1e-12) {
+				level = 80
+			}
+			switch {
+			case level > 0 && (a == nil || level > a.Level):
+				claim = budgetAlert{Level: level, Status: "pending"}
+			case a != nil && a.Status == "pending":
+				claim = *a
+			default:
+				continue
+			}
+			claim.Next = now.Add(30 * time.Second)
+			id = p.ID
+			rows := slices.Clone(b.projects)
+			rows[i].BudgetAlert = &claim
+			return b.commitProjects(rows)
+		}
+		return nil
+	})
+	if err != nil || id == "" {
+		return err
+	}
+	ref := id[max(0, len(id)-8):]
+	msg := fmt.Sprintf("Project %s reached %d%% of its spending target.", ref, claim.Level)
+	ok, retry := sender.post(ctx, msg, map[string]string{"event": "project.budget", "project": ref, "threshold": fmt.Sprint(claim.Level)})
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	return run(ctx, func(b *board) error {
+		b.Lock()
+		defer b.Unlock()
+		for i, p := range b.projects {
+			if p.ID != id || p.BudgetAlert == nil || *p.BudgetAlert != claim {
+				continue
+			}
+			a := claim
+			a.Attempts++
+			a.Next = time.Time{}
+			switch {
+			case ok:
+				a.Status = "sent"
+			case retry && a.Attempts < 3:
+				a.Next = time.Now().UTC().Add(time.Duration(a.Attempts) * 10 * time.Second)
+			default:
+				a.Status = "failed"
+			}
+			rows := slices.Clone(b.projects)
+			rows[i].BudgetAlert = &a
+			return b.commitProjects(rows)
+		}
+		return nil
+	})
 }

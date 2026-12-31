@@ -246,12 +246,14 @@ async function capture(theme, width, height, mode = 'busy') {
         })),
       },
       '/tasks': {
+        BudgetChannel: true,
         Tasks: tasks,
         Projects: [
           {
             Archived: false,
             Name: 'Harbour',
-            BudgetUSD: 0,
+            BudgetUSD: 10,
+            NotifyBudget: true,
             Instructions: '',
             Repository: '',
             ID: 'harbour',
@@ -458,6 +460,11 @@ async function capture(theme, width, height, mode = 'busy') {
           await p
             .getByRole('button', { name: 'Edit project', exact: true })
             .click()
+          const watch = p.getByRole('switch', {
+            name: 'Send alerts at 80% and 100% of target',
+          })
+          if ((await watch.getAttribute('aria-checked')) !== 'true')
+            throw Error('Missing project watch')
           await shot('Project edit')
           await p.getByRole('button', { name: 'Cancel', exact: true }).click()
           await p
