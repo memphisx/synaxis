@@ -25,6 +25,7 @@ import Dictation from './Dictation.vue'
 import { profileDefaults } from './profileDefaults.js'
 import { harnessOptions } from './harnessOptions.js'
 import TranscriptDialog from './TranscriptDialog.vue'
+import { useChatHistory } from './chatHistory.js'
 import { mergeReplay } from './replay.js'
 import PromptImage from './PromptImage.vue'
 import PromptFile from './PromptFile.vue'
@@ -223,17 +224,38 @@ function rememberPrompt(client, session, text, image) {
   cache.set(JSON.stringify([client, session]), { text, attached: !!image })
   if (cache.size > 30) cache.delete(cache.keys().next().value)
 }
+const {
+  turns: recordedTurns,
+  state: historyState,
+  reload: loadHistory,
+} = useChatHistory(() => {
+  const s = job.value
+  if (
+    !s?.OneShot ||
+    !chat.value ||
+    !node.value?.Online ||
+    !node.value.ChatHistory ||
+    accessRole.value !== 'owner' ||
+    !key.value
+  )
+    return ''
+  const start = s.ChatSaved || s.Recovered ? s.ID : s.Parent
+  return start ? JSON.stringify([name.value, start]) : ''
+}, api)
 const thread = computed(() => {
   const rows = []
   let s = job.value
   const seen = new Set()
   while (s?.OneShot && !seen.has(s.ID)) {
     seen.add(s.ID)
+    const stored = recordedTurns.value.get(s.ID)
     rows.unshift({
       id: s.ID,
-      prompt: prompts.value.get(JSON.stringify([name.value, s.ID]))?.text,
-      raw: s.Output,
-      truncated: s.Offset > 0,
+      prompt:
+        stored?.prompt ??
+        prompts.value.get(JSON.stringify([name.value, s.ID]))?.text,
+      raw: stored?.raw ?? s.Output,
+      truncated: !stored && s.Offset > 0,
       recovered: s.Recovered && s.CanContinue,
       interrupted: s.Status === 'interrupted',
       finished: s.Status !== 'running',
@@ -241,6 +263,13 @@ const thread = computed(() => {
     })
     if (!s.Parent) break
     s = node.value.Sessions.find((x) => x.ID === s.Parent)
+  }
+  let parent = rows[0]?.parent
+  while (parent && !seen.has(parent) && recordedTurns.value.has(parent)) {
+    seen.add(parent)
+    const earlier = recordedTurns.value.get(parent)
+    rows.unshift(earlier)
+    parent = earlier.parent
   }
   return rows
 })
@@ -2455,6 +2484,8 @@ watch(
               :hermes-stream="!!job.HermesStream"
               :active="inSessions"
               :thread="thread"
+              :history-state="job.ChatError ? 'error' : historyState"
+              @reload-history="loadHistory"
               :can-continue="!!job.CanContinue"
               :retry-label="
                 canRetry ? [name, job.Tool, job.Profile].join(' · ') : ''

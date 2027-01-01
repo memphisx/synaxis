@@ -42,6 +42,7 @@ type proc struct {
 	input chan string
 }
 type agent struct {
+	chatResponse           *chatPage
 	updates                *updateStatus
 	updateActions          chan string
 	updateDrain            bool
@@ -129,6 +130,10 @@ func (a *agent) apply(c Command) {
 	a.applyLocked(c)
 }
 func (a *agent) applyLocked(c Command) {
+	if c.Action == "chat-page" {
+		a.chatRequest(c)
+		return
+	}
 	if c.Action == "update-client" {
 		a.queueUpdate(c)
 		return
@@ -393,6 +398,7 @@ func (a *agent) applyLocked(c Command) {
 	if a.recovery != nil && a.recovery.extended && c.TaskID == "" && c.OneShot != nil {
 		p.archive = &turnArchive{Prompt: c.Input, ImageAttached: c.Image != ""}
 	}
+	chatLog := a.recovery.newChat(c)
 	p.group = group
 	p.Grouped = group != nil
 	p.Columns = 100
@@ -450,6 +456,12 @@ func (a *agent) applyLocked(c Command) {
 					p.ProviderIssueAt = &now
 				}
 			}
+			if chatLog != nil {
+				if err := chatLog.write(buf[:n], false); err != nil {
+					p.ChatError = true
+					chatLog = nil
+				}
+			}
 			if p.archive != nil {
 				p.archive.write(buf[:n])
 			}
@@ -488,6 +500,10 @@ func (a *agent) applyLocked(c Command) {
 		if p.timer != nil {
 			p.timer.Stop()
 			p.timer = nil
+		}
+		if chatLog != nil {
+			p.ChatError = chatLog.write(nil, true) != nil
+			p.ChatSaved = !p.ChatError
 		}
 		p.Stopping = false
 		p.Deadline = nil
@@ -758,6 +774,14 @@ func worker(name, server, key string, shell, local bool) {
 	if err != nil {
 		log.Fatal(err)
 	}
+	if a.recovery != nil && os.Getenv("SYNAXIS_CHAT_HISTORY") == "1" {
+		a.recovery.expireChat()
+		go func() {
+			for range time.Tick(time.Hour) {
+				a.recovery.expireChat()
+			}
+		}()
+	}
 	if err := a.restore(); err != nil {
 		log.Fatal(err)
 	}
@@ -898,6 +922,7 @@ func (a *agent) stream(ctx context.Context, url, key string, rep *Report) error 
 		a.Lock()
 		n := rep.Node
 		n.Host = a.host
+		n.ChatHistory = a.recovery != nil && a.recovery.extended && os.Getenv("SYNAXIS_CHAT_HISTORY") == "1"
 		n.Update = a.updates
 		n.LoadedCodex = a.loadedCodex
 		n.Capacity, n.CapacityError = a.capacity, a.capacityError
@@ -912,6 +937,8 @@ func (a *agent) stream(ctx context.Context, url, key string, rep *Report) error 
 			n.Sessions = append(n.Sessions, p.Session)
 		}
 		frame := *rep
+		frame.Chat = a.chatResponse
+		a.chatResponse = nil
 		frame.CodexCaptions = n.LoadedCodex.captions()
 		if a.login != nil {
 			f := a.login.frame

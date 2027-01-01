@@ -26,6 +26,7 @@ const props = defineProps({
   imageEnabled: Boolean,
   hermesStream: Boolean,
   thread: Array,
+  historyState: String,
   canContinue: Boolean,
   retryLabel: String,
   finished: Boolean,
@@ -37,7 +38,7 @@ const props = defineProps({
 const draft = defineModel()
 const picture = defineModel('picture')
 const reading = ref(false)
-const emit = defineEmits(['send', 'restart', 'retry'])
+const emit = defineEmits(['reload-history', 'send', 'restart', 'retry'])
 const confirmRetry = ref(false)
 function retry() {
   confirmRetry.value = false
@@ -162,6 +163,23 @@ function enter(event) {
       <span v-else-if="oneShot && thread.length > 1"
         >{{ thread.length }} turns</span
       >
+      <span v-if="historyState === 'loading'" role="status"
+        >Loading conversation…</span
+      >
+      <span v-if="historyState === 'missing'"
+        >Earlier recording unavailable</span
+      >
+      <span v-if="historyState === 'error'" role="alert"
+        >Recording failed on this client</span
+      >
+      <q-btn
+        v-if="historyState === 'retry'"
+        dense
+        flat
+        no-caps
+        label="Retry history"
+        @click="emit('reload-history')"
+      />
       <details class="chat-utilities">
         <summary>
           Search and export{{ query ? ' · Filter active' : '' }}

@@ -4,12 +4,20 @@ import { batchPlan, eligible, updateLabel } from './updates.js'
 const props = defineProps({ nodes: Object, api: Function, connected: Boolean })
 const scope = ref([])
 const limit = ref(1)
-const rollout=computed(()=>Object.values(props.nodes).find(n=>n.Rollout)?.Rollout)
-const message=ref('')
-const busy=computed(()=>rollout.value&&!rollout.value.Message)
-const completed=computed(()=>rollout.value?.Items.filter(p=>p.Done).length)
-const queue=computed(()=>rollout.value?.Items.filter(p=>!p.Done&&p.Started.startsWith("0001")))
-const running=computed(()=>rollout.value?.Items.filter(p=>!p.Done&&!p.Started.startsWith("0001")))
+const rollout = computed(
+  () => Object.values(props.nodes).find((n) => n.Rollout)?.Rollout,
+)
+const message = ref('')
+const busy = computed(() => rollout.value && !rollout.value.Message)
+const completed = computed(
+  () => rollout.value?.Items.filter((p) => p.Done).length,
+)
+const queue = computed(() =>
+  rollout.value?.Items.filter((p) => !p.Done && p.Started.startsWith('0001')),
+)
+const running = computed(() =>
+  rollout.value?.Items.filter((p) => !p.Done && !p.Started.startsWith('0001')),
+)
 const available = computed(() => batchPlan(props.nodes))
 const rows = computed(() =>
   Object.entries(props.nodes).filter(([, n]) => n.Update),
@@ -22,15 +30,32 @@ async function check(name) {
     message.value = e.message
   }
 }
-async function stop(){
-try{ await props.api({Action:'stop-rollout',ID:rollout.value.ID});message.value='' }catch(e){message.value=e.message}
+async function stop() {
+  try {
+    await props.api({ Action: 'stop-rollout', ID: rollout.value.ID })
+    message.value = ''
+  } catch (e) {
+    message.value = e.message
+  }
 }
-async function start(){
-try{
-await props.api({Action:'start-rollout',Batch:{Limit:limit.value,Items:scope.value.map(({name,tag,target})=>({Name:name,Tag:tag,Target:target}))}})
-scope.value=[]
-message.value=''
-}catch(e){message.value=e.message}
+async function start() {
+  try {
+    await props.api({
+      Action: 'start-rollout',
+      Batch: {
+        Limit: limit.value,
+        Items: scope.value.map(({ name, tag, target }) => ({
+          Name: name,
+          Tag: tag,
+          Target: target,
+        })),
+      },
+    })
+    scope.value = []
+    message.value = ''
+  } catch (e) {
+    message.value = e.message
+  }
 }
 </script>
 <template>
@@ -92,7 +117,8 @@ message.value=''
     <div v-if="scope.length">
       <p>
         Update {{ scope.map((p) => p.name + ' to ' + p.tag).join(', ') }}? Each
-        client will wait for active sessions to finish before restarting. You can close the dashboard after starting.
+        client will wait for active sessions to finish before restarting. You
+        can close the dashboard after starting.
       </p>
       <template v-if="scope.length > 1"
         >At a time
@@ -119,15 +145,11 @@ message.value=''
     <div v-if="busy" role="status">
       {{ completed }} complete · {{ queue.length }} queued ·
       {{ running.map((p) => p.name).join(', ') }} in progress
-      <q-btn
-        v-if="busy"
-        flat
-        no-caps
-        label="Stop dispatch"
-        @click="stop()"
-      />
+      <q-btn v-if="busy" flat no-caps label="Stop dispatch" @click="stop()" />
     </div>
-    <p v-if="message || rollout?.Message" role="status">{{ message || rollout.Message }}</p>
+    <p v-if="message || rollout?.Message" role="status">
+      {{ message || rollout.Message }}
+    </p>
   </details>
 </template>
 <style scoped>

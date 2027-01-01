@@ -95,3 +95,9 @@ For an offline client or multiple local clients, specify `-client NAME -server U
 Set `SYNAXIS_RESUME_LIMIT` to keep the newest 1–12 links and `SYNAXIS_RESUME_MAX_AGE` to a duration from `1m` to `720h` (default `168h`). Set these before starting the client or installing its service. Recovery filters the file during restore and checkpoint writes. Lowering either setting can permanently drop older links from the file. These settings do not end active sessions.
 
 Keep the client name, server address and key stable. A mismatch stops startup to protect the existing file. Stop the client before moving or discarding its recovery file. Unsetting the environment variable disables future saves but leaves that file in place. This option covers only the client continuation file. Control-plane history, the task board and providers have separate storage policies.
+
+### Full conversation history on another device
+
+Set `SYNAXIS_CHAT_HISTORY=1` together with `SYNAXIS_RESUME_TRANSCRIPT=1` and the private recovery key file before starting the client or installing its service. Only enable this if the dashboard owner should be able to read recorded user prompts and raw structured output. The local archive setting alone keeps transcripts local.
+
+When the client is online, opening a completed structured chat as the owner retrieves its encrypted recording from the client in pages. Following the parent chain can recover older turns after they leave the session list. The client stores encrypted pages beside the recovery file in its `.chat` directory. The age limit follows `SYNAXIS_RESUME_MAX_AGE`, seven days by default. The number of resumable sessions remains governed by `SYNAXIS_RESUME_LIMIT`. Allow disk space for the full output. Images, terminal sessions, delegated work and earlier unrecorded conversations are excluded. Use HTTPS outside a trusted LAN.

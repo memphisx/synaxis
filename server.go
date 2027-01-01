@@ -97,6 +97,8 @@ type permissionDecision struct {
 const maxRunMinutes = 7 * 24 * 60
 
 type Session struct {
+	ChatSaved   bool   `json:",omitempty"`
+	ChatError   bool   `json:",omitempty"`
 	CodexThread string `json:",omitempty"`
 
 	ProviderIssueAt           *time.Time          `json:",omitempty"`
@@ -374,6 +376,7 @@ type codexInventory struct {
 	Partial bool `json:",omitempty"`
 }
 type Node struct {
+	ChatHistory  bool          `json:",omitempty"`
 	Rollout      *rollout      `json:",omitempty"`
 	Update       *updateStatus `json:",omitempty"`
 	CanWarnHost  bool          `json:",omitempty"`
@@ -534,6 +537,7 @@ type loginFrame struct {
 	Output    []byte `json:",omitempty"`
 }
 type Report struct {
+	Chat          *chatPage               `json:",omitempty"`
 	CodexCaptions map[string]codexCaption `json:",omitempty"`
 
 	Login *loginFrame `json:",omitempty"`
@@ -543,6 +547,7 @@ type Report struct {
 	Instance string
 }
 type peer struct {
+	chat     *chatPage
 	recent   []hostSample
 	captions map[string]codexCaption
 
@@ -748,6 +753,10 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 					p.login.Output = nil
 				}
 			}
+		}
+		if page := report.Chat; page != nil && len(page.Data) <= chatBlock && len(page.Prompt) <= 8192 && valid.MatchString(page.Request) {
+			page.Until = time.Now().Add(20 * time.Second)
+			p.chat = page
 		}
 		p.captions = report.CodexCaptions
 		if host := report.Host; host != nil && !host.Sampled.IsZero() && (len(p.recent) == 0 || !p.recent[len(p.recent)-1].Stamp.Equal(host.Sampled)) {
@@ -956,6 +965,20 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 			changed = make(chan struct{})
 			w.WriteHeader(http.StatusNoContent)
 			return
+		case "chat-page":
+			if !p.ChatHistory || !valid.MatchString(c.ID) || !valid.MatchString(c.RequestID) || len(c.Input) > 9 {
+				w.WriteHeader(400)
+				return
+			}
+			if c.Operation == "poll" {
+				if p.chat != nil && p.chat.Request == c.RequestID && p.chat.ID == c.ID && time.Now().Before(p.chat.Until) {
+					json.NewEncoder(w).Encode(p.chat)
+				} else {
+					w.WriteHeader(204)
+				}
+				return
+			}
+			c = Command{Action: c.Action, Node: c.Node, ID: c.ID, RequestID: c.RequestID, Input: c.Input}
 		case "codex-captions":
 			if !p.CanJoinCodex {
 				w.WriteHeader(409)

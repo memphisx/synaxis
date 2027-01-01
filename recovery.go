@@ -74,6 +74,9 @@ type recoveryStore struct {
 }
 
 func validateTranscript(keyPath string) error {
+	if os.Getenv("SYNAXIS_CHAT_HISTORY") == "1" && os.Getenv("SYNAXIS_RESUME_TRANSCRIPT") != "1" {
+		return errors.New("SYNAXIS_CHAT_HISTORY requires SYNAXIS_RESUME_TRANSCRIPT=1")
+	}
 	switch os.Getenv("SYNAXIS_RESUME_TRANSCRIPT") {
 	case "", "0":
 		return nil
