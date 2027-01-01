@@ -668,6 +668,23 @@ try {
     await page.getByLabel('Prompt', { exact: true }).fill('Try API')
     await click('Start session')
     await page.getByText('API fixture reply', { exact: true }).waitFor()
+    await page.getByRole('button', { name: 'Fork here' }).click()
+    await page
+      .getByLabel('First message on the branch')
+      .fill('Branch fixture prompt')
+    await click('Send on new branch')
+    await page
+      .locator('.feed')
+      .getByText('Branch fixture prompt', { exact: true })
+      .waitFor()
+    await page.getByText('API fixture reply', { exact: true }).waitFor()
+    assert.equal(
+      await page.locator('.feed').getByText('Try API', { exact: true }).count(),
+      0,
+    )
+    await page.getByRole('button', { name: /← Original/ }).click()
+    await page.locator('.feed').getByText('Try API', { exact: true }).waitFor()
+    await page.getByLabel('Message the session').waitFor()
     await page.getByRole('link', { name: '← Sessions' }).click()
     await click('+ New session')
   }

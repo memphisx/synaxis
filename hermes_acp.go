@@ -109,7 +109,10 @@ func runHermesACP(reader io.Reader, input, output io.Writer, c Command, resume s
 			Result            struct {
 				SessionID, StopReason string
 				ProtocolVersion       int
-				AgentCapabilities     struct{ LoadSession bool }
+				AgentCapabilities     struct {
+					LoadSession         bool
+					SessionCapabilities struct{ Fork *struct{} }
+				}
 			}
 		}
 		if json.Unmarshal(scan.Bytes(), &m) != nil {
@@ -126,7 +129,17 @@ func runHermesACP(reader io.Reader, input, output io.Writer, c Command, resume s
 				}
 				args := rpcMap{"cwd": cwd, "mcpServers": []any{}}
 				method := "session/new"
-				if resume != "" {
+				canFork := m.Result.AgentCapabilities.SessionCapabilities.Fork != nil
+				if canFork {
+					events.Encode(rpcMap{"type": "commands", "canFork": true})
+				}
+				if c.ForkAt != "" {
+					if !canFork || resume == "" || c.ForkAt != "latest" {
+						return false
+					}
+					method = "session/fork"
+					args["sessionId"] = resume
+				} else if resume != "" {
 					if !m.Result.AgentCapabilities.LoadSession {
 						return false
 					}
@@ -141,7 +154,10 @@ func runHermesACP(reader io.Reader, input, output io.Writer, c Command, resume s
 				if stage != 2 {
 					return false
 				}
-				if resume == "" {
+				if c.ForkAt != "" && m.Result.SessionID == resume {
+					return false
+				}
+				if resume == "" || c.ForkAt != "" {
 					session = m.Result.SessionID
 				}
 				if !validThread("Hermes", session) {

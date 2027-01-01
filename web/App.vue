@@ -630,6 +630,10 @@ const canRetry = computed(() => {
     (!session.OneShot.Review || node.value.CanReview)
   )
 })
+function openBranch(client, parent, next, text) {
+  rememberPrompt(client, next, text)
+  advanceConversation(client, parent, next)
+}
 function advanceConversation(client, previous, next) {
   if (name.value !== client || id.value !== previous || !inSessions.value)
     return
@@ -2607,7 +2611,7 @@ watch(
               >{{
                 node.Labels?.[s.ID]?.Title ||
                 codexLabel(name, s)?.Title ||
-                s.Tool + ' / ' + s.Profile
+                (s.BranchedFrom ? '↳ ' : '') + s.Tool + ' / ' + s.Profile
               }}
               ·
               {{ s.ID.slice(-4) }}
@@ -2797,6 +2801,8 @@ watch(
               "
               v-model:picture="conversation.picture"
               v-model="conversation.draft"
+              @source-session="id = $event"
+              @branched="openBranch"
               @send="submitChat"
               @restart="preparePrompt"
               @delegate="delegations.reviewFromChat($event)"

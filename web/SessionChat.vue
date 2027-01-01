@@ -110,6 +110,8 @@ const emit = defineEmits([
   'restart',
   'retry',
   'delegate',
+  'branched',
+  'source-session',
 ])
 const confirmRetry = ref(false)
 function retry() {
@@ -252,6 +254,59 @@ const mention = computed(
 const fork = ref('')
 const editingFork = ref(false)
 const forkPoint = ref('')
+const forkRequest = ref('')
+const forkError = ref('')
+const branching = ref(false)
+const branchAvailable = computed(
+  () =>
+    props.node.CanBranch &&
+    props.canContinue &&
+    forkPoint.value &&
+    ((props.tool === 'Claude Code' &&
+      props.node.Host?.Options?.[props.tool]?.ForkSession) ||
+      (props.tool === 'Hermes' &&
+        props.job.OneShot?.ACP &&
+        info.value?.CanFork) ||
+      props.tool === 'Synaxis'),
+)
+async function sendBranch() {
+  if (!branchAvailable.value || props.disabled || branching.value) return
+  const text = forkRequest.value.trim()
+  if (
+    !text ||
+    text.startsWith('/') ||
+    new TextEncoder().encode(text).length > 4096 ||
+    /[\x00-\x09\x0b-\x1f\x7f-\x9f]/.test(text)
+  ) {
+    forkError.value = 'Enter a plain prompt up to 4096 bytes.'
+    return
+  }
+  const client = props.client,
+    parent = props.job.ID
+  branching.value = true
+  forkError.value = ''
+  try {
+    const next = await props.api({
+      Action: 'branch',
+      Node: client,
+      Parent: parent,
+      ForkAt: forkPoint.value,
+      Input: text,
+    })
+    editingFork.value = false
+    emit('branched', client, parent, next, text)
+  } catch (e) {
+    forkError.value = e.message
+  } finally {
+    branching.value = false
+  }
+}
+watch(
+  () => props.job.ID,
+  () => {
+    editingFork.value = false
+  },
+)
 function forkNative() {
   if (
     !forkPoint.value ||
@@ -268,7 +323,14 @@ function forkNative() {
 }
 const forkBytes = computed(() => new TextEncoder().encode(fork.value).length)
 function selectReply(message) {
-  forkPoint.value = message.forkPoint
+  forkRequest.value = ''
+  forkError.value = ''
+  forkPoint.value = ['Synaxis', 'Hermes'].includes(props.tool)
+    ? message.turn === props.thread.length &&
+      messages.value.findLast((m) => m.label === props.tool) === message
+      ? 'latest'
+      : ''
+    : message.forkPoint
   fork.value = forkDraft(messages.value, message, props.tool)
   editingFork.value = true
 }
@@ -354,6 +416,16 @@ function enter(event) {
       @paste="acceptFiles"
     >
       <div class="chat-header">
+        <button
+          v-if="
+            job.BranchedFrom &&
+            node.Sessions?.some((s) => s.ID === job.BranchedFrom)
+          "
+          class="chat-choice"
+          @click="emit('source-session', job.BranchedFrom)"
+        >
+          ← Original · {{ job.BranchedFrom.slice(-4) }}
+        </button>
         <button
           class="chat-choice"
           v-if="oneShot"
@@ -682,9 +754,40 @@ function enter(event) {
         <q-card style="width: 620px; max-width: 96vw">
           <q-card-section>
             <h3>Fork conversation</h3>
+            <template v-if="branchAvailable">
+              <p>
+                {{
+                  tool === 'Claude Code'
+                    ? 'Start a new Claude session through this reply. Later turns are excluded.'
+                    : tool === 'Hermes'
+                      ? 'Branch from the latest Hermes session state.'
+                      : 'Copy the recent conversation retained by this client.'
+                }}
+                The original chat stays available. Both sessions use the same
+                working directory.
+              </p>
+              <q-input
+                outlined
+                autogrow
+                label="First message on the branch"
+                v-model="forkRequest"
+                :disable="branching"
+              />
+              <p v-if="forkError" role="alert">{{ forkError }}</p>
+              <q-btn
+                no-caps
+                color="primary"
+                :disable="disabled || !forkRequest.trim()"
+                :loading="branching"
+                label="Send on new branch"
+                @click="sendBranch"
+              />
+              <h4>Or start from edited text</h4>
+            </template>
             <template
               v-if="
                 forkPoint &&
+                tool === 'Codex' &&
                 node.CanForkTurn &&
                 job.OneShot?.Native &&
                 canContinue

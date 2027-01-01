@@ -27,6 +27,9 @@ func parseOptions(tool, help string) (toolOptions, bool) {
 	for _, line := range strings.Split(help, "\n") {
 		if m := optionLine.FindStringSubmatch(line); m != nil {
 			key = m[1]
+			if tool == "Claude Code" && key == "fork-session" {
+				result.ForkSession = true
+			}
 			if tool == "Claude Code" && key == "include-partial-messages" {
 				result.PartialMessages = true
 			}
@@ -40,7 +43,7 @@ func parseOptions(tool, help string) (toolOptions, bool) {
 			fields[key] += " " + strings.TrimSpace(line)
 		}
 	}
-	if len(fields) == 0 && !result.PartialMessages && !result.ImageStream {
+	if len(fields) == 0 && !result.PartialMessages && !result.ImageStream && !result.ForkSession {
 		return toolOptions{}, false
 	}
 	for _, match := range quotedModel.FindAllStringSubmatch(fields["model"], 16) {

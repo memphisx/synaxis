@@ -68,9 +68,18 @@ Chat keeps retained turns together in one session tab. The dedicated conversatio
 
 ## Forking chat
 
-For a completed Codex App Server answer with a retained turn ID, choose **Fork here → Fork in Codex**. Clear pending drafts, attachments and queued prompts first. Codex creates a separate provider thread through the selected turn. Subsequent messages continue on that branch. Later turns from the original thread may remain visible in the Synaxis transcript. The fork preserves the original thread and leaves files on disk unchanged. Use [checkpoint comparisons](review.md) to review filesystem changes separately.
+Clear search in a finished structured conversation and choose **Fork here** under a reply. The available actions depend on the provider and the retained history.
 
-In a finished structured Chat, clear search and choose **Fork here** under a reply. Review the retained prompts and answers, remove private information and add the next request. **Prepare new session** opens the launch form without sending anything. The fork uses a new conversation and initially points to the same workspace. Change the directory for filesystem isolation. Tool events and later turns are excluded. The draft must fit in 4096 UTF-8 bytes.
+| Provider | Where the new branch starts |
+| --- | --- |
+| Codex App Server | **Fork in Codex** creates a provider thread through the selected completed turn. Clear the draft, attachments and queue first. |
+| Claude Code | Enter the first message for the new branch. The client resumes through the selected assistant message and forks the session. This requires a retained message ID and a CLI with `--fork-session` and `--resume-session-at` support. |
+| Hermes ACP | On the latest reply, enter a new message to branch from the current session. The adapter must advertise `session/fork`. |
+| Synaxis API | On the latest reply, enter a new message to copy the recent context held by the client into an independent conversation. The client retains up to 12 messages. |
+
+For Claude, Hermes and Synaxis API, **Send on new branch** runs the first prompt immediately. The new tab shows activity from the branch onward. **← Original** returns to the source turn while it remains on the client. The original conversation can continue independently. Both sessions share a working directory, so changes on disk affect both. Use [checkpoint comparisons](review.md) to review those changes.
+
+**Prepare new session** works with retained text across providers, including older replies without native branching. Edit the prompts and answers, remove private information and add the next request. This opens the launch form without sending anything. Change the directory for filesystem isolation. The draft excludes tool events and later replies and must fit in 4096 UTF-8 bytes.
 
 ## Claude Code permission cards
 

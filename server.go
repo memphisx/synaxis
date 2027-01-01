@@ -105,12 +105,13 @@ type permissionDecision struct {
 const maxRunMinutes = 7 * 24 * 60
 
 type Session struct {
-	ChatState   *chatState        `json:",omitempty"`
-	ChatLimits  []quotaWindow     `json:",omitempty"`
-	Diagnostic  sessionDiagnostic `json:",omitzero"`
-	ChatSaved   bool              `json:",omitempty"`
-	ChatError   bool              `json:",omitempty"`
-	CodexThread string            `json:",omitempty"`
+	BranchedFrom string            `json:",omitempty"`
+	ChatState    *chatState        `json:",omitempty"`
+	ChatLimits   []quotaWindow     `json:",omitempty"`
+	Diagnostic   sessionDiagnostic `json:",omitzero"`
+	ChatSaved    bool              `json:",omitempty"`
+	ChatError    bool              `json:",omitempty"`
+	CodexThread  string            `json:",omitempty"`
 
 	ProviderIssueAt           *time.Time          `json:",omitempty"`
 	ProviderIssue             string              `json:",omitempty"`
@@ -201,6 +202,7 @@ type machineInfo struct {
 
 type toolOptions struct {
 	AppServer       bool     `json:",omitempty"`
+	ForkSession     bool     `json:",omitempty"`
 	ImageStream     bool     `json:",omitempty"`
 	PartialMessages bool     `json:",omitempty"`
 	Models          []string `json:",omitempty"`
@@ -390,6 +392,7 @@ type codexInventory struct {
 type Node struct {
 	ChatPreview     bool           `json:",omitempty"`
 	CanCheckpoint   bool           `json:",omitempty"`
+	CanBranch       bool           `json:",omitempty"`
 	CanForkTurn     bool           `json:",omitempty"`
 	CanRestoreFiles bool           `json:",omitempty"`
 	CanAttach       bool           `json:",omitempty"`
@@ -463,6 +466,27 @@ type Node struct {
 }
 
 func (s *Session) followUp(c Command) (Command, bool) {
+	if c.ForkAt != "" {
+		if c.Open != "" || s.OneShot == nil || c.hasMedia() || strings.HasPrefix(strings.TrimSpace(c.Input), "/") {
+			return Command{}, false
+		}
+		switch s.Tool {
+		case "Claude Code":
+			if !threadID.MatchString(c.ForkAt) {
+				return Command{}, false
+			}
+		case "Hermes":
+			if c.ForkAt != "latest" || !s.OneShot.ACP || s.ChatState == nil || !s.ChatState.CanFork {
+				return Command{}, false
+			}
+		case "Synaxis":
+			if c.ForkAt != "latest" {
+				return Command{}, false
+			}
+		default:
+			return Command{}, false
+		}
+	}
 	if c.Open == "interactive" {
 		if !c.validOpen() || !s.CanResumeTerminal || s.Tool != "Hermes" || !s.HermesStream || s.OneShot == nil || s.Status == "running" || s.ID != c.Parent {
 			return Command{}, false
@@ -492,7 +516,7 @@ func (s *Session) followUp(c Command) (Command, bool) {
 		}
 		opts = &changed
 	}
-	return Command{Action: "start", Node: c.Node, ID: c.ID, Parent: s.ID, Attachments: c.Attachments, Image: c.Image, Input: c.Input, Tool: s.Tool, Profile: s.Profile, WorkDir: s.WorkDir, Limits: s.Limits, TimeoutMinutes: s.TimeoutMinutes, OneShot: opts, NextModel: c.NextModel, NextEffort: c.NextEffort}, true
+	return Command{Action: "start", Node: c.Node, ID: c.ID, Parent: s.ID, ForkAt: c.ForkAt, Attachments: c.Attachments, Image: c.Image, Input: c.Input, Tool: s.Tool, Profile: s.Profile, WorkDir: s.WorkDir, Limits: s.Limits, TimeoutMinutes: s.TimeoutMinutes, OneShot: opts, NextModel: c.NextModel, NextEffort: c.NextEffort}, true
 }
 
 func (c Command) validProfileEdit() bool {
@@ -545,6 +569,7 @@ func (c Command) validOpen() bool {
 }
 
 type Command struct {
+	ForkAt                                 string           `json:",omitempty"`
 	NextEffort                             *string          `json:",omitempty"`
 	Hunk                                   []int            `json:",omitempty"`
 	Version, Expected                      string           `json:",omitempty"`
@@ -935,6 +960,16 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 			w.WriteHeader(400)
 			return
 		}
+		if c.Action == "branch" {
+			if c.Parent == "" || c.ForkAt == "" {
+				w.WriteHeader(400)
+				return
+			}
+			c.Action = "start"
+		} else if c.ForkAt != "" {
+			w.WriteHeader(400)
+			return
+		}
 		if c.Action == "start" {
 			w = launchResponse{w, &c}
 		}
@@ -1111,6 +1146,10 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 					http.Error(w, "Conversation unavailable or already continued", 409)
 					return
 				}
+			}
+			if c.ForkAt != "" && (!p.CanBranch || c.Tool == "Claude Code" && (p.Host == nil || !p.Host.Options[c.Tool].ForkSession)) {
+				http.Error(w, "Provider branching unavailable on this client.", 409)
+				return
 			}
 			if len(c.Attachments) > 0 && (!p.CanAttach || !c.validImage()) {
 				http.Error(w, "Attachments unavailable for this client or provider", 409)

@@ -260,6 +260,14 @@ export function runEvents(raw, tool, finished = false) {
         if (b?.type === 'text' && e.type === 'assistant') {
           dropPartial(partial.keys().next().value)
           add(tool, b.text)
+          if (
+            !e.parent_tool_use_id &&
+            typeof b.text === 'string' &&
+            b.text.trim() &&
+            /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(e.uuid) &&
+            !blocks.some((x) => x?.type === 'tool_use')
+          )
+            rows.at(-1).forkPoint = e.uuid
         }
         if (b?.type === 'tool_use') {
           const request = fileRequest(b.name, b.input)

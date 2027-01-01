@@ -20,6 +20,7 @@ import (
 
 // Explicit allowlist. Never include a Command, raw Session, or process environment.
 type checkpoint struct {
+	BranchedFrom                       string              `json:",omitempty"`
 	APIContext                         []apiMessage        `json:",omitempty"`
 	APIProfile                         string              `json:",omitempty"`
 	Transcript                         *turnArchive        `json:",omitempty"`
@@ -157,7 +158,7 @@ func (a *agent) restore() error {
 		if r.ReadOnly && !store.record {
 			continue
 		}
-		session := &Session{TimeoutMinutes: r.TimeoutMinutes, ID: r.ID, Tool: r.Tool, Profile: r.Profile, WorkDir: r.WorkDir, Limits: r.Limits, OneShot: &r.Options, Status: "exited", CanContinue: !r.ReadOnly, HermesStream: r.Tool == "Hermes", Recovered: true, Usage: r.Usage}
+		session := &Session{BranchedFrom: r.BranchedFrom, TimeoutMinutes: r.TimeoutMinutes, ID: r.ID, Tool: r.Tool, Profile: r.Profile, WorkDir: r.WorkDir, Limits: r.Limits, OneShot: &r.Options, Status: "exited", CanContinue: !r.ReadOnly, HermesStream: r.Tool == "Hermes", Recovered: true, Usage: r.Usage}
 		if r.Interrupted {
 			session.Status = "interrupted"
 		}
@@ -198,7 +199,7 @@ func (a *agent) persistRecovery() error {
 				return err
 			}
 		}
-		r := checkpoint{TimeoutMinutes: p.TimeoutMinutes, ID: p.ID, Tool: p.Tool, Profile: p.Profile, WorkDir: dir, Thread: p.thread, Options: *p.OneShot, Limits: p.Limits, Usage: p.Usage, Saved: p.saved, Interrupted: inFlight || p.Status == "interrupted", ReadOnly: !inFlight && !p.CanContinue}
+		r := checkpoint{BranchedFrom: p.BranchedFrom, TimeoutMinutes: p.TimeoutMinutes, ID: p.ID, Tool: p.Tool, Profile: p.Profile, WorkDir: dir, Thread: p.thread, Options: *p.OneShot, Limits: p.Limits, Usage: p.Usage, Saved: p.saved, Interrupted: inFlight || p.Status == "interrupted", ReadOnly: !inFlight && !p.CanContinue}
 		if p.Tool == "Synaxis" {
 			if !store.extended || p.Status != "exited" || len(p.messages) == 0 {
 				continue

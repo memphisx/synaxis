@@ -264,9 +264,11 @@ func (a *agent) applyLocked(c Command) {
 			return
 		}
 	}
+	name, _ := slash(c.Input)
+	fork := c.ForkAt != "" || c.Tool == "Codex" && c.OneShot != nil && c.OneShot.Native && name == "fork" && parent != nil
 	if len(a.jobs) >= 12 {
 		for i, p := range a.jobs {
-			if p.Status != "running" {
+			if p.Status != "running" && !(fork && p == parent) {
 				a.jobs = append(a.jobs[:i], a.jobs[i+1:]...)
 				if p.CanContinue {
 					a.checkpoint()
@@ -279,6 +281,12 @@ func (a *agent) applyLocked(c Command) {
 		return
 	}
 	p := &proc{Session: &Session{Parent: c.Parent, OneShot: c.OneShot, Limits: c.Limits, ID: c.ID, Profile: c.Profile, Tool: c.Tool, Status: "failed"}, input: make(chan string, 128)}
+	if fork {
+		p.BranchedFrom = c.Parent
+		p.Parent = ""
+	} else if parent != nil {
+		p.BranchedFrom = parent.BranchedFrom
+	}
 	a.jobs = append(a.jobs, p)
 	stage := "validation"
 	defer func() {
@@ -375,6 +383,10 @@ func (a *agent) applyLocked(c Command) {
 		p.thread = thread
 	}
 	stage = "options"
+	if c.ForkAt != "" && (parent == nil || c.Tool == "Claude Code" && (a.host == nil || !a.host.Options[c.Tool].ForkSession)) {
+		p.Output = []byte("Branching unavailable on this client.")
+		return
+	}
 	args, err := clientArgs(c, thread, p.HermesStream, costDir)
 	if err != nil {
 		p.Output = []byte(err.Error())
@@ -456,7 +468,9 @@ func (a *agent) applyLocked(c Command) {
 	if a.recovery != nil && a.recovery.extended && c.TaskID == "" && c.OneShot != nil {
 		p.archive = &turnArchive{Prompt: c.Input, ImageAttached: c.hasMedia()}
 	}
-	chatLog := a.recovery.newChat(c)
+	record := c
+	record.Parent = p.Parent
+	chatLog := a.recovery.newChat(record)
 	p.group = group
 	p.Grouped = group != nil
 	p.Columns = 100
@@ -464,7 +478,7 @@ func (a *agent) applyLocked(c Command) {
 	p.pid = cmd.Process.Pid
 	p.Status = "running"
 	log.Printf("Session %s started tool=%q profile=%q linked=%t pid=%d", p.ID, p.Tool, p.Profile, linkName(a.root, p.Tool, p.Profile), p.pid)
-	if parent != nil {
+	if parent != nil && !fork {
 		parent.CanContinue = false
 		parent.CanResumeTerminal = false
 		if a.recovery != nil && c.OneShot != nil {
@@ -496,8 +510,12 @@ func (a *agent) applyLocked(c Command) {
 		if parent != nil && parent.ChatState != nil && c.Tool == "Codex" {
 			usage.chat.Commands = parent.ChatState.Commands
 		}
-		name, _ := slash(c.Input)
-		fork := c.Tool == "Codex" && c.OneShot != nil && c.OneShot.Native && name == "fork"
+		acceptThread := func(id string) bool {
+			if fork {
+				return id != "" && id != thread
+			}
+			return id != "" && (thread == "" || id == thread)
+		}
 		buf := make([]byte, 8192)
 		for {
 			n, err := tty.Read(buf)
@@ -518,7 +536,7 @@ func (a *agent) applyLocked(c Command) {
 				maps.Copy(p.limits, usage.limits)
 				usage.limits = nil
 			}
-			if c.OneShot != nil && (c.Tool == "Claude Code" || usage.chat.Commands != nil) {
+			if c.OneShot != nil && (c.Tool == "Claude Code" || usage.chat.Commands != nil || usage.chat.CanFork) {
 				p.ChatState = usage.chat.snapshot()
 			}
 			p.Diagnostic = usage.diagnostic
@@ -544,7 +562,7 @@ func (a *agent) applyLocked(c Command) {
 			}
 			// Save a handle as soon as a provider acknowledges the turn.
 			// Reopening it after a crash always requires a fresh user message.
-			if a.recovery != nil && c.TaskID == "" && usage.thread != "" && (thread == "" || thread == usage.thread || fork) && (!p.HermesStream || a.hermes.resume) && (p.saved.IsZero() || a.recovery.record && time.Since(p.saved) >= 10*time.Second) {
+			if a.recovery != nil && c.TaskID == "" && acceptThread(usage.thread) && (!p.HermesStream || a.hermes.resume) && (p.saved.IsZero() || a.recovery.record && time.Since(p.saved) >= 10*time.Second) {
 				p.saved = time.Now().UTC()
 				p.thread = usage.thread
 				a.checkpoint()
@@ -604,12 +622,12 @@ func (a *agent) applyLocked(c Command) {
 			if !usage.hermesSuccess {
 				id = usage.hermesTerminal
 			}
-			if id != "" && (thread == "" || thread == id) {
+			if acceptThread(id) {
 				p.thread = id
 				p.CanResumeTerminal = true
 			}
 		}
-		if p.Status == "exited" && (!p.HermesStream || a.hermes.resume) && c.TaskID == "" && usage.thread != "" && (thread == "" || thread == usage.thread || fork) {
+		if p.Status == "exited" && (!p.HermesStream || a.hermes.resume) && c.TaskID == "" && acceptThread(usage.thread) {
 			p.saved = time.Now().UTC()
 			p.thread = usage.thread
 			if c.Tool == "Synaxis" {
@@ -876,7 +894,7 @@ func worker(name, server, key string, shell, local bool) {
 	if err := a.restore(); err != nil {
 		log.Fatal(err)
 	}
-	rep := Report{Node: Node{ChatPreview: a.canInspectFiles() && previewPort() != "", CanForkTurn: true, CanCheckpoint: a.canInspectFiles(), CanAttach: true, CanInspectFiles: a.canInspectFiles(), CanRestoreFiles: a.canRestoreFiles(), CanChatCommands: true, CanWarnHost: true, CanChooseLocalProfile: local, LocalTerminal: local, CanOpenProvider: true, CanJoinCodex: true, CanSetBudgets: true, CanReportIssues: true, ClientBuild: buildRevision, CanScheduleMaintenance: true, CanLimitProfiles: true, CanHandoff: a.gitMode != "", GitMode: a.gitMode, LaunchRoot: launchRoot, CanReview: true, Recovery: a.recovery != nil, CanTimeRuns: true, CanSetDefaults: true, CanEditProfiles: true, CanPurge: true, CanBrowse: a.workspaceRoot != "", HermesStream: a.hermes.stream, CanWatchSignIn: true, CanCheckProfile: true, CanHermesUsage: a.hermes.usage, CanProfileLogin: true, CanAdjust: true, CanRunOnce: true, CanSetWorkDir: true, Name: name, Tools: a.tools, TaskTools: taskTools, LimitMode: a.mode}, Instance: rand.Text()}
+	rep := Report{Node: Node{ChatPreview: a.canInspectFiles() && previewPort() != "", CanBranch: true, CanForkTurn: true, CanCheckpoint: a.canInspectFiles(), CanAttach: true, CanInspectFiles: a.canInspectFiles(), CanRestoreFiles: a.canRestoreFiles(), CanChatCommands: true, CanWarnHost: true, CanChooseLocalProfile: local, LocalTerminal: local, CanOpenProvider: true, CanJoinCodex: true, CanSetBudgets: true, CanReportIssues: true, ClientBuild: buildRevision, CanScheduleMaintenance: true, CanLimitProfiles: true, CanHandoff: a.gitMode != "", GitMode: a.gitMode, LaunchRoot: launchRoot, CanReview: true, Recovery: a.recovery != nil, CanTimeRuns: true, CanSetDefaults: true, CanEditProfiles: true, CanPurge: true, CanBrowse: a.workspaceRoot != "", HermesStream: a.hermes.stream, CanWatchSignIn: true, CanCheckProfile: true, CanHermesUsage: a.hermes.usage, CanProfileLogin: true, CanAdjust: true, CanRunOnce: true, CanSetWorkDir: true, Name: name, Tools: a.tools, TaskTools: taskTools, LimitMode: a.mode}, Instance: rand.Text()}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	if a.recovery != nil && os.Getenv("SYNAXIS_CHAT_HISTORY") == "1" {
@@ -1184,8 +1202,14 @@ func clientArgs(c Command, thread string, stream bool, costDir string) ([]string
 		}
 	case "Claude Code":
 		args = []string{"--print"}
+		if c.ForkAt != "" && (thread == "" || !threadID.MatchString(c.ForkAt)) {
+			return nil, fmt.Errorf("invalid Claude branch point")
+		}
 		if thread != "" {
 			args = append(args, "--resume", thread)
+			if c.ForkAt != "" {
+				args = append(args, "--fork-session", "--resume-session-at", c.ForkAt)
+			}
 		}
 	case "Hermes":
 		args = []string{"chat", "--oneshot"}

@@ -7,6 +7,7 @@ import (
 )
 
 type chatState struct {
+	CanFork                 bool `json:",omitempty"`
 	Commands                []string
 	Model                   string
 	Used, Window, MaxOutput int
@@ -28,6 +29,7 @@ type chatJob struct {
 func (s *chatState) update(line []byte) {
 	var e struct {
 		Type, Subtype, Model string
+		CanFork              bool
 		Parent               string   `json:"parent_tool_use_id"`
 		Slash                []string `json:"slash_commands"`
 		Terminal             []string `json:"terminal_slash_commands"`
@@ -54,6 +56,7 @@ func (s *chatState) update(line []byte) {
 	}
 	switch e.Type {
 	case "commands":
+		s.CanFork = s.CanFork || e.CanFork
 	case "system":
 		switch e.Subtype {
 		case "init":

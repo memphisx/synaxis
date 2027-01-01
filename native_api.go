@@ -89,7 +89,8 @@ func (a *agent) prepareAPI(c Command, p, parent *proc, thread string) (io.Reader
 	}
 	if parent != nil {
 		p.messages = append(p.messages, parent.messages...)
-	} else {
+	}
+	if parent == nil || c.ForkAt != "" {
 		var id [16]byte
 		rand.Read(id[:])
 		thread = fmt.Sprintf("%x-%x-%x-%x-%x", id[:4], id[4:6], id[6:8], id[8:10], id[10:])

@@ -171,6 +171,7 @@ func TestNativeWorkerContinuation(t *testing.T) {
 	a := agent{root: t.TempDir(), launchRoot: root, workspaceRoot: root.Name(), tools: []string{"Synaxis"}, apiProfiles: map[string]apiProfile{"test": {Endpoint: srv.URL, Model: "test"}}}
 	for _, cmd := range []Command{
 		{Action: "start", Tool: "Synaxis", ID: "first", Profile: "test", Input: "hello", OneShot: &runOptions{}},
+		{Action: "start", ID: "branch", Parent: "first", Input: "again", ForkAt: "latest"},
 		{Action: "start", ID: "second", Parent: "first", Input: "again"},
 		{Action: "start", Tool: "Synaxis", ID: "third", Profile: "test", TaskID: "assignment", Input: "review"},
 	} {
@@ -184,6 +185,10 @@ func TestNativeWorkerContinuation(t *testing.T) {
 			}
 			p := a.jobs[len(a.jobs)-1]
 			if p.Status != "running" {
+				if cmd.ID == "branch" && (p.Parent != "" || p.BranchedFrom != "first" || !a.jobs[0].CanContinue || p.thread == a.jobs[0].thread) {
+					a.Unlock()
+					t.Fatal("branch consumed the original conversation")
+				}
 				status, output, can := p.Status, string(p.Output), p.CanContinue
 				a.Unlock()
 				if status != "exited" || !strings.Contains(output, "answer") || can != (cmd.TaskID == "") {

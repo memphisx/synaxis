@@ -59,3 +59,17 @@ test('only the completed answer offers a provider fork point', () => {
     {},
   )
 })
+test('Claude branches only target top-level text replies', () => {
+  const uuid = '01912345-aaaa-4444-bbbb-123456789012'
+  const event = {
+    type: 'assistant',
+    uuid,
+    message: { content: [{ type: 'text', text: 'answer' }] },
+  }
+  const read = (extra) =>
+    runEvents(JSON.stringify({ ...event, ...extra }) + '\n', 'Claude Code')[0]
+      .forkPoint
+  assert.equal(read({}), uuid)
+  assert.equal(read({ parent_tool_use_id: 'child' }), undefined)
+  assert.equal(read({ uuid: 'bad' }), undefined)
+})
