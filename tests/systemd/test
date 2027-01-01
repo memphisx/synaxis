@@ -1,0 +1,24 @@
+#!/bin/bash
+set -eu
+[[ -f /etc/systemd/system/drill.service && "$HOME" == /home/ubuntu ]] || exit 2
+cd /home/ubuntu
+umask 077
+mkdir .synaxis
+key=$(cat /proc/sys/kernel/random/uuid)
+echo "$key" >.synaxis/client.key
+original=$(./synaxis -version)
+SYNAXIS_CLIENTS="desk=$key" SYNAXIS_HISTORY_DIR=$HOME/data ./new -listen 127.0.0.1:8877 &
+./synaxis -service install -client desk -server http://127.0.0.1:8877 -local=false
+sleep 3
+if ./synaxis -update-protocol >/dev/null 2>&1; then
+  ./new update --local "$PWD/new"
+else
+  ./new update --local "$PWD/new" --bootstrap
+fi
+test "$(./synaxis -version)" = "Synaxis fixture-two"
+./synaxis service restart
+./synaxis update rollback
+test "$(./synaxis -version)" = "$original"
+./new update history
+./synaxis -service uninstall
+echo SYNAXIS-DRILL-PASS

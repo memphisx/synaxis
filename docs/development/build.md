@@ -41,3 +41,16 @@ node --test web/*.test.js
 ```
 
 For a browser check, build the dashboard, run `npm ci --prefix tests/browser`, set `CHROME` to your local Chrome or Chromium executable and run `tests/browser/run.sh`. The script starts an isolated client with a fixture executable and a loopback server on port 29319. It exercises the operator UI, structured output, workflow creation, mobile navigation and the offline shell. Run with `SYNAXIS_TEST_REPLICAS=1` and Docker to split the dashboard WebSocket, client and API across three servers on ports 29319–29321. The release workflow runs both browser modes and the [failover test](../../deploy/HA.md).
+
+## Service upgrade drills
+
+Run these from the repository root. Each drill starts a disposable control plane, installs a test client, checks the replacement and rollback revisions, and exercises service restart. Both use a local build and a temporary home. Neither needs a provider account.
+
+| Environment | Command | Isolation |
+|---|---|---|
+| macOS with a logged-in desktop user, Go and Python 3 | `scripts/test-launchd.sh` | A separate launchd label compiled into a temporary copy of the client |
+| Docker with ARM64 container support and Go | `scripts/test-systemd.sh` | An Ubuntu 24.04 ARM64 virtual machine with a systemd user manager and loopback networking |
+
+The Linux drill downloads Ubuntu packages during image construction. The guest runs under QEMU without a host service mount. To check the first upgrade from a published client, pass the path to its verified, extracted Linux ARM64 executable as the sole argument to `scripts/test-systemd.sh`. Only use a trusted executable. The drill uses the bootstrap option for older clients because it owns the idle test service.
+
+A successful drill verifies the local install path and service manager. Checking published update discovery and downloads also requires two compatible releases.

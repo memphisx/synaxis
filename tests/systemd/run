@@ -1,0 +1,29 @@
+#!/bin/bash
+set -eu
+[[ -f /.dockerenv && -f /drill/test ]] || exit 2
+mkdir /rootfs
+tar -C /rootfs -xf -
+cd /rootfs
+rm -f .dockerenv
+mkdir -p dev sys proc run tmp
+cp /drill/{synaxis,new,test} home/ubuntu/
+chmod 755 home/ubuntu/{synaxis,new,test}
+chown -R 1000:1000 home/ubuntu
+echo 'LABEL=test / ext4 defaults 0 1' >etc/fstab
+cat >etc/systemd/system/drill.service <<'UNIT'
+[Unit]
+Wants=user@1000.service dbus.service systemd-logind.service
+After=user@1000.service dbus.service systemd-logind.service
+[Service]
+Type=oneshot
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/ttyAMA0
+ExecStartPre=/usr/bin/journalctl --no-pager -u user-runtime-dir@1000.service -u user@1000.service
+ExecStart=/usr/sbin/runuser -u ubuntu -- env XDG_RUNTIME_DIR=/run/user/1000 /home/ubuntu/test
+ExecStopPost=/usr/bin/systemctl poweroff --no-block
+UNIT
+ln -s ../drill.service etc/systemd/system/multi-user.target.wants/drill.service
+truncate -s 1G /disk
+mkfs.ext4 -q -L test -d . /disk
+timeout 210 qemu-system-aarch64 -machine virt -cpu max -smp 3 -m 1536 -nographic -no-reboot -net none -kernel /boot/vmlinuz-* -initrd /boot/initrd.img-* -drive if=virtio,file=/disk,format=raw -append 'console=ttyAMA0 root=/dev/vda rw quiet systemd.unit=multi-user.target systemd.show_status=yes'

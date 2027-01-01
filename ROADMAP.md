@@ -11,6 +11,9 @@
 
 ## Release validation
 
+- [x] Verified the v0.17.0 and v0.18.0 archive and APK checksums and matched both APK signatures to the pinned release certificate. Ran both Linux images and clients on arm64 and amd64, and both macOS arm64 clients. Inspected the macOS Intel binaries without executing them.
+- [x] Ran [service upgrade drills](docs/development/build.md#service-upgrade-drills) with separate launchd and systemd user services. Tested a detached launchd updater and a Linux ARM64 upgrade from the published v0.18.0 client to a fixture build. Both service managers restarted and rolled back. Legacy rollback confirmed process startup only.
+
 - [x] Rehearsed a rolling upgrade from v0.17.0 to 4d8ec3d, rollback and re-upgrade across three containers on one host. Promoting the PostgreSQL standby restored the original session on all replicas in three seconds. Verified a restored backup separately. Eight sessions and two viewers delivered 2,975 batches in one minute at 28.1 ms p95.
 - [x] Built all four native archives at 25a9809. Executed macOS arm64 and both Linux architectures, inspected the Intel Mac binary, and checked APK packaging. In a disposable service fixture, rebuilt the client, restarted it, checked reconnect and rollback, and forced a reconnect failure to verify automatic restoration. The fixture simulated the service manager.
 - [x] Tested phone sign-in with two isolated Chromium sessions over local HTTPS, single redemption across PostgreSQL replicas, and authenticator challenges. Audited 350 synthetic dashboard captures in both themes.
