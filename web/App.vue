@@ -911,6 +911,22 @@ async function api(command) {
     method: 'POST',
     body: JSON.stringify(command),
   })
+  if (
+    !res.ok &&
+    [
+      'start-rollout',
+      'stop-rollout',
+      'update-client',
+      'update-harness',
+    ].includes(command.Action) &&
+    res.status === 409
+  ) {
+    const reason = await res.text()
+    throw Error(
+      reason.trim().slice(0, 180) ||
+        'The client state changed. Review the selection.',
+    )
+  }
   if (!res.ok)
     throw Error(
       res.status === 401
@@ -1638,7 +1654,7 @@ watch(
                 v-for="n in nodes"
                 :key="n.Name"
                 :aria-pressed="n.Name === name"
-                :disabled="!!runTask || starting"
+                :disabled="!!runTask || starting || !online(n)"
                 @click="n.Name !== name && changeLaunchTarget(n, tool)"
               >
                 <WorkspaceIcon
@@ -2170,6 +2186,18 @@ watch(
                 </div>
                 <div v-if="launchBlocked" class="text-negative">
                   {{ launchBlocked }}
+                </div>
+                <div
+                  v-if="
+                    online(node) &&
+                    oneShot &&
+                    !runTask &&
+                    !prompt.trim() &&
+                    !launchBlocked
+                  "
+                  class="text-caption"
+                >
+                  Enter a prompt to start this conversation.
                 </div>
                 <div v-if="!online(node)" class="text-negative">
                   Waiting for the client to reconnect.
@@ -3107,6 +3135,23 @@ watch(
   flex: none;
 }
 @container (max-width:680px) {
+  .launch .pick[aria-label='Client'] > div {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(130px, 100%), 1fr));
+  }
+  .launch .pick[aria-label='Client'] button {
+    min-width: 0;
+    white-space: normal;
+    text-align: left;
+  }
+  .launch .pick[aria-label='Client'] button > span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .launch .pick button:disabled {
+    opacity: 0.62;
+    cursor: default;
+  }
   .launch .pick,
   .launch .limit-fields {
     grid-template-columns: minmax(0, 1fr);

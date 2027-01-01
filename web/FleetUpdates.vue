@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { batchPlan, eligible, updateLabel } from './updates.js'
 const props = defineProps({ nodes: Object, api: Function, connected: Boolean })
 const scope = ref([])
@@ -8,6 +8,38 @@ const rollout = computed(
   () => Object.values(props.nodes).find((n) => n.Rollout)?.Rollout,
 )
 const message = ref('')
+const submitting = ref(false)
+watch(scope, (v) => {
+  limit.value = Math.min(Math.max(1, v.length), limit.value)
+})
+watch(
+  () => rollout.value?.ID,
+  () => {
+    scope.value = []
+    message.value = ''
+  },
+)
+const selectedChanged = computed(() =>
+  scope.value.some(
+    (item) =>
+      !available.value.some(
+        (p) =>
+          p.name === item.name &&
+          p.target === item.target &&
+          p.tag === item.tag,
+      ),
+  ),
+)
+function stateOf(name, node) {
+  const item = rollout.value?.Items.find((i) => i.Name === name)
+  if (!busy.value || !item) return updateLabel(node)
+  if (item.Done) return 'Updated · ' + item.Tag
+  if (!node.Online) return 'Waiting for connection'
+  if (item.Started.startsWith('0001')) return 'Queued · ' + item.Tag
+  return node.Update.Draining
+    ? 'Waiting for sessions to finish'
+    : 'Updating to ' + item.Tag
+}
 const busy = computed(() => rollout.value && !rollout.value.Message)
 const completed = computed(
   () => rollout.value?.Items.filter((p) => p.Done).length,
@@ -39,6 +71,8 @@ async function stop() {
   }
 }
 async function start() {
+  if (submitting.value || selectedChanged.value || busy.value) return
+  submitting.value = true
   try {
     await props.api({
       Action: 'start-rollout',
@@ -55,16 +89,40 @@ async function start() {
     message.value = ''
   } catch (e) {
     message.value = e.message
+  } finally {
+    submitting.value = false
   }
 }
 </script>
 <template>
-  <details v-if="rows.length" class="updates surface">
-    <summary>Client updates · {{ available.length }} available</summary>
+  <details v-if="rows.length || busy" class="updates surface">
+    <summary>
+      Client updates
+      <span v-if="busy"
+        >· {{ completed }} of {{ rollout.Items.length }} complete</span
+      ><span v-else-if="available.length"
+        >· {{ available.length }} available</span
+      >
+    </summary>
+    <div v-if="busy" class="progress" role="status">
+      <q-linear-progress
+        rounded
+        size="6px"
+        :value="completed / rollout.Items.length"
+        aria-label="Update progress"
+      />
+      <div class="row items-center justify-between">
+        <span>{{ queue.length }} queued · {{ running.length }} in progress</span
+        ><q-btn flat dense no-caps label="Stop dispatch" @click="stop()" />
+      </div>
+    </div>
     <div class="update-row" v-for="[name, node] in rows" :key="name">
       <div>
-        <strong>{{ name }}</strong> · {{ node.ClientBuild?.slice(0, 10) }}<br />
-        <span>{{ updateLabel(node) }}</span>
+        <strong>{{ name }}</strong>
+        <code v-if="!node.Update.Development">{{
+          node.ClientBuild?.slice(0, 8)
+        }}</code>
+        <span>{{ stateOf(name, node) }}</span>
         <small v-if="node.Update.Development"
           >Build locally with <code>synaxis update --build</code></small
         >
@@ -114,14 +172,19 @@ async function start() {
       :disable="!connected"
       @click="scope = available"
     />
-    <div v-if="scope.length">
+    <div v-if="scope.length && !busy" class="review">
       <p>
         Update {{ scope.map((p) => p.name + ' to ' + p.tag).join(', ') }}? Each
         client will wait for active sessions to finish before restarting. You
         can close the dashboard after starting.
       </p>
-      <template v-if="scope.length > 1"
-        >At a time
+      <div
+        v-if="scope.length > 1"
+        class="parallel"
+        role="group"
+        aria-label="Concurrent updates"
+      >
+        <span>At a time</span>
         <q-btn
           v-for="n in Math.min(4, scope.length)"
           :key="n"
@@ -132,20 +195,19 @@ async function start() {
           :label="n"
           @click="limit = n"
         />
-      </template>
+      </div>
+      <p role="alert" v-if="selectedChanged">
+        Availability changed. Cancel and review the client list.
+      </p>
       <q-btn
         color="primary"
         no-caps
         label="Start update"
-        :disable="!connected"
+        :loading="submitting"
+        :disable="!connected || selectedChanged"
         @click="start"
       />
       <q-btn flat no-caps label="Cancel" @click="scope = []" />
-    </div>
-    <div v-if="busy" role="status">
-      {{ completed }} complete · {{ queue.length }} queued ·
-      {{ running.map((p) => p.name).join(', ') }} in progress
-      <q-btn v-if="busy" flat no-caps label="Stop dispatch" @click="stop()" />
     </div>
     <p v-if="message || rollout?.Message" role="status">
       {{ message || rollout.Message }}
@@ -153,6 +215,44 @@ async function start() {
   </details>
 </template>
 <style scoped>
+.review,
+.progress {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  margin-top: 8px;
+}
+.review p {
+  margin: 0 0 8px;
+}
+.parallel {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+.parallel .q-btn {
+  min-width: 36px;
+  border: 1px solid var(--line);
+}
+.parallel [aria-pressed='true'] {
+  border-color: var(--link);
+  background: var(--tint);
+}
+.updates .update-row small {
+  font-size: 13px;
+  letter-spacing: normal;
+  text-transform: none;
+  font-weight: 400;
+}
+.update-row code {
+  color: var(--muted);
+  font-size: 12px;
+}
+.update-row > div:first-child {
+  min-width: 0;
+  flex: 1 1 130px;
+}
+
 .updates {
   padding: 10px 14px;
   overflow-wrap: anywhere;

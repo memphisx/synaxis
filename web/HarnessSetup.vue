@@ -28,8 +28,8 @@ const busy = computed(
     props.node?.Sessions?.some((s) => s.Status === 'running'),
 )
 function selectTool(tool) {
- selected.value=tool
- confirm.value=problem.value=''
+  selected.value = tool
+  confirm.value = problem.value = ''
 }
 async function update() {
   const tool = confirm.value
