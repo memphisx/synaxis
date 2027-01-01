@@ -131,7 +131,7 @@ type sample struct {
 	Partial     activitySummary
 }
 type frame struct {
-	Chat   *chatPage    `json:",omitempty"`
+	Pages  []*chatPage  `json:",omitempty"`
 	Recent []hostSample `json:",omitempty"`
 	// Owner-only response data belongs in the encrypted, transient frame,
 	// never in Node (which is broadcast to all dashboard roles).
@@ -170,9 +170,7 @@ func (p *pool) readFrames(tx *sql.Tx, name string, keys map[string]string) (map[
 			return nil, err
 		}
 		a := &peer{recent: f.Recent, Node: f.Node, captions: f.Captions, instance: f.Instance, connection: f.Connection, seq: f.Seq, queue: f.Queue, observations: map[string]*observation{}}
-		if f.Chat != nil && time.Now().Before(f.Chat.Until) {
-			a.chat = f.Chat
-		}
+		a.pages = livePages(f.Pages)
 		if f.Login != nil && time.Now().Before(f.LoginUntil) {
 			a.login, a.loginUntil = f.Login, f.LoginUntil
 		}
@@ -186,9 +184,7 @@ func (p *pool) readFrames(tx *sql.Tx, name string, keys map[string]string) (map[
 
 func (p *pool) writeFrame(tx *sql.Tx, a *peer) error {
 	f := frame{Recent: a.recent, Node: a.Node, Captions: a.captions, Connection: a.connection, Instance: a.instance, Seq: a.seq, Queue: a.queue, Observations: map[string]sample{}}
-	if a.chat != nil && time.Now().Before(a.chat.Until) {
-		f.Chat = a.chat
-	}
+	f.Pages = livePages(a.pages)
 	if a.login != nil && time.Now().Before(a.loginUntil) {
 		f.Login, f.LoginUntil = a.login, a.loginUntil
 	}

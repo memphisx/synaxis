@@ -555,7 +555,7 @@ type loginFrame struct {
 	Output       []byte `json:",omitempty"`
 }
 type Report struct {
-	Chat          *chatPage               `json:",omitempty"`
+	Pages         []*chatPage             `json:",omitempty"`
 	CodexCaptions map[string]codexCaption `json:",omitempty"`
 
 	Login *loginFrame `json:",omitempty"`
@@ -565,7 +565,7 @@ type Report struct {
 	Instance string
 }
 type peer struct {
-	chat     *chatPage
+	pages    []*chatPage
 	recent   []hostSample
 	captions map[string]codexCaption
 
@@ -772,9 +772,12 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 				}
 			}
 		}
-		if page := report.Chat; page != nil && len(page.Data) <= chatBlock && len(page.Prompt) <= 8192 && valid.MatchString(page.Request) {
-			page.Until = time.Now().Add(20 * time.Second)
-			p.chat = page
+		p.pages = livePages(p.pages)
+		for _, page := range report.Pages {
+			if page != nil && len(page.Data) <= chatBlock && len(page.Prompt) <= 8192 && valid.MatchString(page.Request) && valid.MatchString(page.ID) {
+				page.Until = time.Now().Add(20 * time.Second)
+				p.pages = appendPage(p.pages, page)
+			}
 		}
 		p.captions = report.CodexCaptions
 		if host := report.Host; host != nil && !host.Sampled.IsZero() && (len(p.recent) == 0 || !p.recent[len(p.recent)-1].Stamp.Equal(host.Sampled)) {
@@ -995,11 +998,14 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 				return
 			}
 			if c.Operation == "poll" {
-				if p.chat != nil && p.chat.Request == c.RequestID && p.chat.ID == c.ID && time.Now().Before(p.chat.Until) {
-					json.NewEncoder(w).Encode(p.chat)
-				} else {
-					w.WriteHeader(204)
+				for i, page := range p.pages {
+					if page.Request == c.RequestID && page.ID == c.ID && time.Now().Before(page.Until) {
+						p.pages = slices.Delete(p.pages, i, i+1)
+						json.NewEncoder(w).Encode(page)
+						return
+					}
 				}
+				w.WriteHeader(204)
 				return
 			}
 			c = Command{Action: c.Action, Node: c.Node, ID: c.ID, Profile: c.ID, RequestID: c.RequestID, Input: c.Input}

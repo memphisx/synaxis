@@ -46,7 +46,7 @@ type agent struct {
 	harnessUpdaters        []string
 	harnessResult          *harnessUpdate
 	refreshTools           bool
-	chatResponse           *chatPage
+	chatResponse           []*chatPage
 	updates                *updateStatus
 	updateActions          chan string
 	updateDrain            bool
@@ -961,7 +961,7 @@ func (a *agent) stream(ctx context.Context, url, key string, rep *Report) error 
 			n.Sessions = append(n.Sessions, p.Session)
 		}
 		frame := *rep
-		frame.Chat = a.chatResponse
+		frame.Pages = a.chatResponse
 		a.chatResponse = nil
 		frame.CodexCaptions = n.LoadedCodex.captions()
 		if a.login != nil {

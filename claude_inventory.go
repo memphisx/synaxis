@@ -29,7 +29,7 @@ func (a *agent) claudeList(c Command) {
 	}
 	go func() {
 		page := &chatPage{ID: c.Profile, Request: c.RequestID, Missing: true}
-		defer func() { a.Lock(); a.chatResponse = page; a.Unlock(); a.notify() }()
+		defer func() { a.Lock(); a.chatResponse = appendPage(a.chatResponse, page); a.Unlock(); a.notify() }()
 		ctx, cancel := context.WithTimeout(context.Background(), 7*time.Second)
 		defer cancel()
 		cmd := exec.CommandContext(ctx, binaries["Claude Code"], "agents", "--json", "--all")

@@ -98,5 +98,5 @@ func (a *agent) chatRequest(c Command) {
 		page = chatPage{ID: c.ID, Index: i, Missing: true}
 	}
 	page.Request = c.RequestID
-	a.chatResponse = &page
+	a.chatResponse = appendPage(a.chatResponse, &page)
 }
