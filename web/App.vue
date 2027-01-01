@@ -43,6 +43,7 @@ import SessionUsage from './SessionUsage.vue'
 import { recordUsage } from './resources.js'
 import PermissionCard from './PermissionCard.vue'
 import { codexResumePicker } from './chat.js'
+import { chatAction } from './chatCommands.js'
 import SessionChat from './SessionChat.vue'
 import AccountAccess from './AccountAccess.vue'
 import SavedConnections from './SavedConnections.vue'
@@ -1167,6 +1168,21 @@ async function submitChat() {
   )
     return
   const text = state.draft
+  const action = chatAction(job.value, text, state.picture)
+  if (action.error) return Notify.create(action.error)
+  if (action.fresh !== undefined) {
+    state.draft = ''
+    return preparePrompt(action.fresh)
+  }
+  if (action.choose) {
+    state.draft = '/model '
+    return
+  }
+  if (action.model !== undefined) {
+    state.nextModel = action.model
+    state.draft = ''
+    return
+  }
   if (!text.trim()) return
   if (
     /[\x00-\x09\x0b-\x1f\x7f-\x9f]/.test(text) ||
@@ -1182,10 +1198,12 @@ async function submitChat() {
         Action: 'start',
         Node: client,
         Parent: parent,
+        NextModel: state.nextModel,
         Image: state.picture || undefined,
         Input: text,
       })
       rememberPrompt(client, next, text, state.picture)
+      delete state.nextModel
       state.picture = ''
       state.draft = ''
       advanceConversation(client, parent, next)
@@ -2599,6 +2617,9 @@ watch(
               />
             </div>
             <SessionChat
+              :job="job"
+              :next-model="conversation.nextModel"
+              :choices="harnessOptions(node, job.Tool, job.Profile)"
               v-else-if="chat && conversation"
               :key="JSON.stringify([name, id])"
               :tool="job.Tool"

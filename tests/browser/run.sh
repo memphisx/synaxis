@@ -120,6 +120,9 @@ case "$*" in *"--input-format stream-json"*)
  case "$turn" in *'"media_type":"image/jpeg"'*'Run tests'*) ;; *) exit 7;; esac ;;
  *) exit 8;;
 esac
+echo '{"type":"system","subtype":"init","model":"demo","slash_commands":["context","project:check","exit"],"terminal_slash_commands":["exit"]}'
+echo '{"type":"system","subtype":"task_started","task_id":"one","is_backgrounded":true,"description":"Checking files"}'
+echo '{"type":"assistant","context_usage":{"total_tokens":4200,"raw_max_tokens":10000}}'
 echo '{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Waiting for review"}}}'
 decision=$(echo '{"hook_event_name":"PermissionRequest","tool_name":"Bash","tool_input":{"command":"go test ./..."},"cwd":"/project"}' | native -permission-hook)
 case "$decision" in *'"behavior":"allow"'*) ;; *) exit 3;; esac

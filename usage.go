@@ -11,6 +11,7 @@ import (
 // Assemble bounded JSON lines independently of the rolling terminal replay.
 // A long line is discarded through its delimiter, including any JSON suffix.
 type usageReader struct {
+	chat           chatState
 	diagnostic     sessionDiagnostic
 	answer         strings.Builder
 	limits         map[string]claudeLimit
@@ -52,6 +53,7 @@ func (r *usageReader) read(tool string, data []byte, eof bool) {
 
 func (r *usageReader) event(tool string) {
 	var event struct {
+		Report     json.RawMessage `json:"usage_report"`
 		Diagnostic sessionDiagnostic
 		Text       string
 		Limit      json.RawMessage `json:"rate_limit_info"`
@@ -82,6 +84,9 @@ func (r *usageReader) event(tool string) {
 	if json.Unmarshal(r.line, &event) != nil {
 		return
 	}
+	if tool == "Claude Code" || event.Type == "commands" && (tool == "Hermes" || tool == "Codex") {
+		r.chat.update(r.line)
+	}
 	if tool == "Synaxis" {
 		if event.Type == "agent.delta" {
 			r.answer.WriteString(event.Text)
@@ -90,6 +95,9 @@ func (r *usageReader) event(tool string) {
 			r.totals.EstimatedUSD = event.Usage.Estimate
 		}
 		tool = "Codex" // shared structured event format
+	}
+	if tool == "Claude Code" && event.Type == "assistant" && len(event.Report) > 0 {
+		r.claudeUsageReport(event.Report)
 	}
 	if tool == "Claude Code" && event.Type == "rate_limit_event" {
 		r.claudeLimit(event.Limit)

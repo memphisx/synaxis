@@ -16,9 +16,13 @@ import {
   chatExport,
   forkDraft,
 } from './chat.js'
+import { chatCommands } from './chatCommands.js'
 import { runEvents } from './runEvents.js'
 const MessageText = defineAsyncComponent(() => import('./MessageText.vue'))
 const props = defineProps({
+  job: Object,
+  choices: Object,
+  nextModel: String,
   client: String,
   profile: String,
   active: Boolean,
@@ -37,6 +41,34 @@ const props = defineProps({
   disabled: Boolean,
 })
 const draft = defineModel()
+const info = computed(() => props.job.ChatState)
+const commands = computed(() => (props.oneShot ? chatCommands(props.job) : []))
+const modelMenu = computed(
+  () =>
+    props.tool !== 'Hermes' &&
+    commands.value.includes('model') &&
+    /^\/model(?: |$)/.test(draft.value),
+)
+const suggestions = computed(() => {
+  if (!commands.value.length) return []
+  if (modelMenu.value)
+    return [
+      ...new Set(['default', ...props.choices.models, ...props.choices.recent]),
+    ]
+      .filter((n) => n.startsWith(draft.value.slice(7)))
+      .map((n) => '/model ' + n)
+  if (!/^\/[\w.:-]*$/.test(draft.value)) return []
+  return commands.value
+    .map((n) => '/' + n)
+    .filter((n) => n.startsWith(draft.value))
+})
+function choose(value) {
+  draft.value =
+    value + (value === '/' || value.startsWith('/model ') ? '' : ' ')
+  if (value.startsWith('/model ') && !props.disabled && !picture.value)
+    emit('send')
+  editor.value?.focus()
+}
 const picture = defineModel('picture')
 const reading = ref(false)
 const emit = defineEmits(['reload-history', 'send', 'restart', 'retry'])
@@ -158,6 +190,54 @@ function enter(event) {
 <template>
   <div class="conversation">
     <div class="chat-header">
+      <button
+        v-if="tool !== 'Hermes' && commands.includes('model')"
+        class="chat-choice"
+        :disabled="!!draft"
+        @click="choose('/model')"
+      >
+        {{
+          nextModel !== undefined
+            ? (nextModel || 'Default') + ' · next'
+            : info?.Model || job.OneShot.Model || 'Model'
+        }}
+      </button>
+      <span
+        v-if="info?.Used > 0"
+        :title="
+          info.Estimated
+            ? 'Estimated from the latest input and cache tokens'
+            : 'Provider-reported context'
+        "
+        >Context {{ info.Estimated ? '≈' : '' }}{{ info.Used.toLocaleString()
+        }}<template v-if="info.Window > 0">
+          / {{ info.Window.toLocaleString() }} ·
+          {{ Math.round((100 * info.Used) / info.Window) }}%</template
+        ></span
+      >
+      <span v-if="info?.MaxOutput > 0"
+        >{{ info.MaxOutput.toLocaleString() }} max output</span
+      >
+      <span
+        v-for="q in job.ChatLimits"
+        :key="q.Label"
+        :title="'Resets ' + new Date(q.Reset).toLocaleString()"
+        >{{ q.Label }} · {{ q.Used }}% used</span
+      >
+      <details v-if="info?.Jobs?.length" class="chat-jobs">
+        <summary>
+          {{ info.Jobs.length }}
+          {{ finished ? 'last reported' : 'active' }}
+          {{ info.Jobs.length === 1 ? 'task' : 'tasks' }}
+        </summary>
+        <div v-for="task in info.Jobs" :key="task.task_id">
+          {{ task.is_backgrounded ? 'Background · ' : ''
+          }}{{ task.description || task.task_type || task.task_id }}
+          <span v-if="task.usage?.total_tokens"
+            >· {{ task.usage.total_tokens.toLocaleString() }} tokens</span
+          >
+        </div>
+      </details>
       <span v-if="oneShot && !finished" class="working" role="status"
         >{{ tool }} is working…</span
       >
@@ -384,7 +464,30 @@ function enter(event) {
         :disabled="disabled"
       />
     </div>
+    <div
+      v-if="suggestions.length"
+      class="slash-list"
+      role="group"
+      aria-label="Command suggestions"
+    >
+      <button
+        v-for="item in suggestions"
+        :key="item"
+        class="chat-choice"
+        @click="choose(item)"
+      >
+        {{ item }}
+      </button>
+    </div>
     <div class="composer" v-if="!oneShot || canContinue || !finished || draft">
+      <button
+        v-if="commands.length && !draft"
+        class="chat-choice"
+        aria-label="Slash commands"
+        @click="choose('/')"
+      >
+        /
+      </button>
       <textarea
         ref="editor"
         v-model="draft"
@@ -426,6 +529,40 @@ function enter(event) {
 </template>
 
 <style scoped>
+.chat-choice {
+  background: var(--hd-c-pressed);
+  border: 0;
+  color: var(--hd-c-link);
+  cursor: pointer;
+  border-radius: 9px;
+  padding: 6px 10px;
+  font: inherit;
+  overflow-wrap: anywhere;
+}
+.chat-choice:hover,
+.chat-choice:focus-visible {
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+.slash-list,
+.chat-jobs[open] {
+  max-height: 20vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  flex: none;
+}
+.slash-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-block: 6px;
+}
+.chat-jobs[open] {
+  flex-basis: 100%;
+}
+.chat-jobs summary {
+  cursor: pointer;
+}
+
 .send-message {
   padding: 0;
   display: grid;

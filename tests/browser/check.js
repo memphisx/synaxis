@@ -906,6 +906,8 @@ try {
   await page.getByRole('link', { name: '← Sessions' }).click()
   await page.getByText('Permission requested · Bash').waitFor()
   await page.getByText('Waiting for review', { exact: true }).waitFor()
+  await page.locator('.chat-header').getByText(/42%/).waitFor()
+  await page.getByText('1 active task').waitFor()
   await page
     .locator('.q-notification')
     .filter({ hasText: 'Tool permission requested' })
@@ -930,6 +932,13 @@ try {
   await page.setViewportSize({ width: 1440, height: 1000 })
   await nav('Sessions')
   await page.getByText('Decisions received', { exact: true }).waitFor()
+  await page.getByRole('button', { name: 'Slash commands' }).click()
+  const menu = page.locator('.slash-list')
+  await menu.getByText('/project:check').waitFor()
+  assert.equal(await menu.getByText('/exit').count(), 0)
+  await menu.getByText('/model', { exact: true }).click()
+  await menu.getByText('/model default').click()
+  await page.getByText('Default · next').waitFor()
   await page.getByRole('button', { name: 'Edit as new' }).last().click()
   const review = page.getByRole('switch', {
     name: 'Review Claude permission requests',

@@ -164,6 +164,8 @@ export function runEvents(raw, tool, finished = false) {
         } else add('File changes', JSON.stringify(item.changes, null, 2), true)
       } else if (item.type === 'mcp_tool_call') add('MCP tool', item.tool, true)
     } else if (tool === 'Claude Code') {
+      if (e.type === 'system' && e.subtype === 'local_command_output')
+        add('Command', e.content)
       if (e.type === 'stream_event') {
         const event = e.event
         if (event?.type === 'message_start') partial.clear()

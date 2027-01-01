@@ -4,7 +4,7 @@
 
 Run prompts with typed tool events and follow-up turns on supported CLI versions.
 
-[Structured chat and one-shot prompts](#structured-chat-and-one-shot-prompts) · [Read messages and tool output](#read-messages-and-tool-output) · [Retry or continue a turn](#retry-or-continue-a-turn) · [Forking chat](#forking-chat) · [Claude Code permission cards](#claude-code-permission-cards)
+[Structured chat and one-shot prompts](#structured-chat-and-one-shot-prompts) · [Slash commands](#slash-commands) · [Read messages and tool output](#read-messages-and-tool-output) · [Retry or continue a turn](#retry-or-continue-a-turn) · [Forking chat](#forking-chat) · [Claude Code permission cards](#claude-code-permission-cards)
 
 ## Structured chat and one-shot prompts
 
@@ -31,6 +31,18 @@ When the client detects Codex App Server with standard input support, individual
 Enable **Review Codex permission requests** to see commands and proposed patches in the conversation and Approvals. Connected operators can read the arguments. Each decision applies once. Unreviewed requests expire after four minutes. With review off, Synaxis declines requests needing approval. The provider’s existing permissions still apply.
 
 If the CLI cannot complete a streamed turn, inspect the workspace before retrying. Synaxis never resends the prompt automatically. Turn off **Stream replies with Codex App Server** on a new launch to use the JSON event stream from `codex exec`.
+
+## Slash commands
+
+In an existing structured conversation, type `/` or tap the slash beside the composer. Type a few letters to filter the list. Select a command, add any arguments and send. Keep attachments in a separate message. A command that goes to the provider uses a follow-up turn, so wait for the current turn to finish.
+
+For **Claude Code** and **Codex**, select `/model` and pick a model or send `/model <id>`. The header shows the pending choice. Your next message applies it to the conversation. Use `/model default` to remove the override. Selecting a model alone makes no provider request. Use `/new` to prepare a separate conversation with the current launch settings.
+
+- **Claude Code** supplies the command list, including project and plugin commands. The menu excludes commands Claude marks as terminal-only. Remote Control (`/rc`) requires a Claude version and environment that offers it in structured mode. Try `/context` for a breakdown or `/usage` for account limits. The header shows task progress, context and quota windows when reported. An ≈ marks an estimate from the last model input including cached tokens. Maximum output is a per-response limit.
+- **Codex App Server** supports `/review` for uncommitted changes or `/review <instructions>` for a custom review, `/compact`, `/rename <name>`, and `/fork`. Use `/goal` to inspect a goal, supply an objective to set it or use `pause`, `resume` or `clear`. Run `/skills` to populate the menu and invoke a skill with `/<skill-name> <arguments>`. Synaxis resolves the skill on the client. Use `/status` or `/usage` for rate limits. The commands `/models`, `/apps`, `/mcp`, `/plugins`, `/hooks`, `/experimental` and `/permissions` list provider information. Availability depends on the installed App Server.
+- **Hermes ACP** supplies its own menu and handles commands, including `/model`, in the gateway. Plain one-shot Hermes and Codex exec lack these command interfaces.
+
+Update the client and control plane together. Older clients can treat commands as ordinary prompts, so the updated server rejects command launches on those clients.
 
 ## Read messages and tool output
 

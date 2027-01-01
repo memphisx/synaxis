@@ -33,9 +33,9 @@ type codexTurn struct {
 		ModelContextWindow int64
 	}
 	Item struct {
-		ID, Type, Text, Command, Status, AggregatedOutput, Tool string
-		Summary                                                 []string
-		Changes                                                 []struct{ Path, Diff string }
+		ID, Type, Text, Review, Command, Status, AggregatedOutput, Tool string
+		Summary                                                         []string
+		Changes                                                         []struct{ Path, Diff string }
 	}
 }
 
@@ -93,7 +93,8 @@ func runCodexTurn(reader io.Reader, input, output io.Writer, c Command, resume s
 	}
 	scan := bufio.NewScanner(reader)
 	scan.Buffer(nil, 8<<20)
-	var thread, turn string
+	var thread, turn, method string
+	name, arg := slash(c.Input)
 	expected := 1
 	var changedFiles []byte
 	var usage codexTokens
@@ -112,7 +113,7 @@ func runCodexTurn(reader io.Reader, input, output io.Writer, c Command, resume s
 				return false
 			}
 			if len(msg.Error) > 0 && string(msg.Error) != "null" {
-				report(map[int]string{1: "initialize", 2: "thread", 3: "turn-start"}[id], msg.Error)
+				report(map[int]string{1: "initialize", 2: "thread", 3: "turn-start", 4: "turn-start"}[id], msg.Error)
 				return false
 			}
 			expected++
@@ -125,6 +126,9 @@ func runCodexTurn(reader io.Reader, input, output io.Writer, c Command, resume s
 				params := rpcMap{}
 				if resume != "" {
 					method = "thread/resume"
+					if name == "fork" {
+						method = "thread/fork"
+					}
 					params["threadId"] = resume
 					params["excludeTurns"] = true
 				}
@@ -140,11 +144,23 @@ func runCodexTurn(reader io.Reader, input, output io.Writer, c Command, resume s
 				}
 			case 2:
 				var r struct{ Thread struct{ ID string } }
-				if json.Unmarshal(msg.Result, &r) != nil || !threadID.MatchString(r.Thread.ID) || resume != "" && resume != r.Thread.ID {
+				if json.Unmarshal(msg.Result, &r) != nil || !threadID.MatchString(r.Thread.ID) || resume != "" && (resume != r.Thread.ID) != (name == "fork") {
 					return false
 				}
 				thread = r.Thread.ID
 				emit.Encode(rpcMap{"type": "thread.started", "thread_id": thread})
+				if name == "fork" && resume != "" {
+					emit.Encode(rpcMap{"type": "item.completed", "item": rpcMap{"type": "agent_message", "text": "Fork created. Further messages continue on the new Codex thread."}})
+					return emit.Encode(rpcMap{"type": "turn.completed"}) == nil
+				}
+				if name != "" {
+					var params rpcMap
+					method, params = codexCommand(name, arg, thread)
+					if !request(3, method, params) {
+						return false
+					}
+					continue
+				}
 				items := []rpcMap{{"type": "text", "text": c.Input}}
 				if c.Image != "" {
 					items = append(items, rpcMap{"type": "image", "url": c.Image})
@@ -156,7 +172,28 @@ func runCodexTurn(reader io.Reader, input, output io.Writer, c Command, resume s
 				if !request(3, "turn/start", params) {
 					return false
 				}
-			case 3:
+			case 3, 4:
+				if id == 3 && method != "" && method != "review/start" {
+					if method == "thread/compact/start" {
+						if ready != nil {
+							ready()
+						}
+						continue
+					}
+					text, items := codexReply(method, name, arg, msg.Result, func(commands []rpcMap) { emit.Encode(rpcMap{"type": "commands", "commands": commands}) })
+					if items != nil {
+						params := rpcMap{"threadId": thread, "input": items}
+						if c.OneShot.Effort != "" {
+							params["effort"] = c.OneShot.Effort
+						}
+						if !request(4, "turn/start", params) {
+							return false
+						}
+						continue
+					}
+					emit.Encode(rpcMap{"type": "item.completed", "item": rpcMap{"type": "agent_message", "text": text}})
+					return emit.Encode(rpcMap{"type": "turn.completed"}) == nil
+				}
 				var r codexTurn
 				if json.Unmarshal(msg.Result, &r) != nil || r.Turn.ID == "" {
 					return false
@@ -173,6 +210,9 @@ func runCodexTurn(reader io.Reader, input, output io.Writer, c Command, resume s
 		var v codexTurn
 		if json.Unmarshal(msg.Params, &v) != nil {
 			continue
+		}
+		if method == "thread/compact/start" && msg.Method == "turn/started" && v.ThreadID == thread {
+			turn = v.Turn.ID
 		}
 		belongs := thread != "" && thread == v.ThreadID && turn != "" && turn == v.TurnID
 		if len(msg.ID) > 0 {
@@ -210,6 +250,9 @@ func runCodexTurn(reader io.Reader, input, output io.Writer, c Command, resume s
 				report("turn", v.Turn.Error)
 				return false
 			}
+			if method == "thread/compact/start" {
+				emit.Encode(rpcMap{"type": "item.completed", "item": rpcMap{"type": "agent_message", "text": "Context compacted."}})
+			}
 			event := rpcMap{"type": "turn.completed"}
 			if usage.TotalTokens > 0 {
 				event["usage"] = rpcMap{"input_tokens": usage.InputTokens, "output_tokens": usage.OutputTokens, "cached_input_tokens": usage.CachedInputTokens}
@@ -239,6 +282,9 @@ func runCodexTurn(reader io.Reader, input, output io.Writer, c Command, resume s
 		case "item/started", "item/completed":
 			data := rpcMap{"id": item.ID, "status": item.Status}
 			switch item.Type {
+			case "exitedReviewMode":
+				data["type"] = "agent_message"
+				data["text"] = item.Review
 			case "agentMessage":
 				data["type"] = "agent_message"
 				data["text"] = item.Text

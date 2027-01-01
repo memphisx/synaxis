@@ -484,6 +484,11 @@ func (a *agent) applyLocked(c Command) {
 			defer os.RemoveAll(costDir)
 		}
 		var usage usageReader
+		if parent != nil && parent.ChatState != nil && c.Tool == "Codex" {
+			usage.chat.Commands = parent.ChatState.Commands
+		}
+		name, _ := slash(c.Input)
+		fork := c.Tool == "Codex" && c.OneShot != nil && c.OneShot.Native && name == "fork"
 		buf := make([]byte, 8192)
 		for {
 			n, err := tty.Read(buf)
@@ -503,6 +508,9 @@ func (a *agent) applyLocked(c Command) {
 				}
 				maps.Copy(p.limits, usage.limits)
 				usage.limits = nil
+			}
+			if c.OneShot != nil && (c.Tool == "Claude Code" || usage.chat.Commands != nil) {
+				p.ChatState = usage.chat.snapshot()
 			}
 			p.Diagnostic = usage.diagnostic
 			if p.ProviderIssue != usage.issue {
@@ -527,7 +535,7 @@ func (a *agent) applyLocked(c Command) {
 			}
 			// Save a handle as soon as a provider acknowledges the turn.
 			// Reopening it after a crash always requires a fresh user message.
-			if a.recovery != nil && c.TaskID == "" && usage.thread != "" && (thread == "" || thread == usage.thread) && (!p.HermesStream || a.hermes.resume) && (p.saved.IsZero() || a.recovery.record && time.Since(p.saved) >= 10*time.Second) {
+			if a.recovery != nil && c.TaskID == "" && usage.thread != "" && (thread == "" || thread == usage.thread || fork) && (!p.HermesStream || a.hermes.resume) && (p.saved.IsZero() || a.recovery.record && time.Since(p.saved) >= 10*time.Second) {
 				p.saved = time.Now().UTC()
 				p.thread = usage.thread
 				a.checkpoint()
@@ -592,7 +600,7 @@ func (a *agent) applyLocked(c Command) {
 				p.CanResumeTerminal = true
 			}
 		}
-		if p.Status == "exited" && (!p.HermesStream || a.hermes.resume) && c.TaskID == "" && usage.thread != "" && (thread == "" || thread == usage.thread) {
+		if p.Status == "exited" && (!p.HermesStream || a.hermes.resume) && c.TaskID == "" && usage.thread != "" && (thread == "" || thread == usage.thread || fork) {
 			p.saved = time.Now().UTC()
 			p.thread = usage.thread
 			if c.Tool == "Synaxis" {
@@ -859,7 +867,7 @@ func worker(name, server, key string, shell, local bool) {
 	if err := a.restore(); err != nil {
 		log.Fatal(err)
 	}
-	rep := Report{Node: Node{CanWarnHost: true, CanChooseLocalProfile: local, LocalTerminal: local, CanOpenProvider: true, CanJoinCodex: true, CanSetBudgets: true, CanReportIssues: true, ClientBuild: buildRevision, CanScheduleMaintenance: true, CanLimitProfiles: true, CanHandoff: a.gitMode != "", GitMode: a.gitMode, LaunchRoot: launchRoot, CanReview: true, Recovery: a.recovery != nil, CanTimeRuns: true, CanSetDefaults: true, CanEditProfiles: true, CanPurge: true, CanBrowse: a.workspaceRoot != "", HermesStream: a.hermes.stream, CanWatchSignIn: true, CanCheckProfile: true, CanHermesUsage: a.hermes.usage, CanProfileLogin: true, CanAdjust: true, CanRunOnce: true, CanSetWorkDir: true, Name: name, Tools: a.tools, TaskTools: taskTools, LimitMode: a.mode}, Instance: rand.Text()}
+	rep := Report{Node: Node{CanChatCommands: true, CanWarnHost: true, CanChooseLocalProfile: local, LocalTerminal: local, CanOpenProvider: true, CanJoinCodex: true, CanSetBudgets: true, CanReportIssues: true, ClientBuild: buildRevision, CanScheduleMaintenance: true, CanLimitProfiles: true, CanHandoff: a.gitMode != "", GitMode: a.gitMode, LaunchRoot: launchRoot, CanReview: true, Recovery: a.recovery != nil, CanTimeRuns: true, CanSetDefaults: true, CanEditProfiles: true, CanPurge: true, CanBrowse: a.workspaceRoot != "", HermesStream: a.hermes.stream, CanWatchSignIn: true, CanCheckProfile: true, CanHermesUsage: a.hermes.usage, CanProfileLogin: true, CanAdjust: true, CanRunOnce: true, CanSetWorkDir: true, Name: name, Tools: a.tools, TaskTools: taskTools, LimitMode: a.mode}, Instance: rand.Text()}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	if a.recovery != nil && os.Getenv("SYNAXIS_CHAT_HISTORY") == "1" {
@@ -1030,6 +1038,12 @@ func (a *agent) stream(ctx context.Context, url, key string, rep *Report) error 
 		n.Check = a.check
 		n.SignIns = a.signIns(rep.Machine)
 		for _, p := range a.jobs {
+			if p.Tool == "Claude Code" && p.OneShot != nil {
+				frame := *p.Session
+				frame.ChatLimits = a.claudeWindows(p.Profile, time.Now())
+				n.Sessions = append(n.Sessions, &frame)
+				continue
+			}
 			n.Sessions = append(n.Sessions, p.Session)
 		}
 		frame := *rep
@@ -1134,6 +1148,19 @@ func clientArgs(c Command, thread string, stream bool, costDir string) ([]string
 		return []string{"app-server", "--listen", "stdio://"}, nil
 	}
 	prompt := "Task:\n" + c.Input
+	if name, _ := slash(c.Input); name != "" && c.TaskID == "" && c.OneShot != nil {
+		if c.Image != "" {
+			return nil, fmt.Errorf("send commands separately from images")
+		}
+		switch c.Tool {
+		case "Claude Code":
+			prompt = c.Input
+		case "Codex":
+			return nil, fmt.Errorf("Codex commands require App Server")
+		case "Hermes":
+			return nil, fmt.Errorf("Hermes commands require ACP")
+		}
+	}
 	if c.TaskID != "" {
 		prompt = "Delegated task:\n" + c.Input
 	}

@@ -28,8 +28,12 @@ type acpParams struct {
 	SessionID string
 	Update    struct {
 		SessionUpdate, Title string
-		Content              struct{ Type, Text string }
-		RawInput             json.RawMessage
+		AvailableCommands    []struct {
+			Name        string `json:"name"`
+			Description string `json:"description"`
+		}
+		Content  struct{ Type, Text string }
+		RawInput json.RawMessage
 	}
 	ToolCall struct {
 		Title    string
@@ -95,6 +99,7 @@ func runHermesACP(reader io.Reader, input, output io.Writer, c Command, resume s
 	}
 	session := resume
 	stage := 1
+	var pending acpParams
 	scan := bufio.NewScanner(reader)
 	scan.Buffer(nil, 4<<20)
 	for scan.Scan() {
@@ -142,6 +147,9 @@ func runHermesACP(reader io.Reader, input, output io.Writer, c Command, resume s
 				if !validThread("Hermes", session) {
 					return false
 				}
+				if pending.SessionID == session {
+					events.Encode(rpcMap{"type": "commands", "commands": pending.Update.AvailableCommands})
+				}
 				if !request(3, "session/prompt", rpcMap{"sessionId": session, "prompt": []rpcMap{{"type": "text", "text": c.Input}}}) {
 					return false
 				}
@@ -164,11 +172,21 @@ func runHermesACP(reader io.Reader, input, output io.Writer, c Command, resume s
 			continue
 		}
 		if m.Method == "session/update" {
-			if stage != 3 {
+			var p acpParams
+			if stage < 2 || json.Unmarshal(m.Params, &p) != nil {
 				continue
 			}
-			var p acpParams
-			if json.Unmarshal(m.Params, &p) != nil || p.SessionID != session {
+			if stage == 2 {
+				if p.Update.SessionUpdate == "available_commands_update" {
+					pending = p
+				}
+				continue
+			}
+			if p.SessionID != session {
+				continue
+			}
+			if p.Update.SessionUpdate == "available_commands_update" {
+				events.Encode(rpcMap{"type": "commands", "commands": p.Update.AvailableCommands})
 				continue
 			}
 			u := p.Update

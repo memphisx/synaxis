@@ -102,7 +102,7 @@ requires_openai_auth = false
 		t.Fatal(err)
 	}
 	var thread string
-	for i := 0; i < 2; i++ {
+	for i, input := range []string{"hello", "hello", "/skills", "/rename fixture", "/models", "/hooks", "/permissions", "/experimental", "/fork", "/skills"} {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		cmd := exec.CommandContext(ctx, "codex", "app-server", "--listen", "stdio://")
@@ -113,7 +113,7 @@ requires_openai_auth = false
 		if i == 0 {
 			photo = picture
 		}
-		read, res, err := a.startCodexTurn(cmd, &proc{}, Command{Image: photo, Tool: "Codex", WorkDir: dir, Input: "hello", OneShot: &runOptions{Native: true}}, thread)
+		read, res, err := a.startCodexTurn(cmd, &proc{}, Command{Image: photo, Tool: "Codex", WorkDir: dir, Input: input, OneShot: &runOptions{Native: true}}, thread)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -121,6 +121,13 @@ requires_openai_auth = false
 		read.Close()
 		var usage usageReader
 		usage.read("Codex", b, true)
+		if i >= 2 {
+			if err != nil || finishCodex(res) != nil || !bytes.Contains(b, []byte("item.completed")) || (usage.thread != thread) != (input == "/fork") {
+				t.Fatalf("%s: %s %v", input, b, err)
+			}
+			thread = usage.thread
+			continue
+		}
 		if err != nil || finishCodex(res) != nil || !bytes.Contains(b, []byte("agent.delta")) || !bytes.Contains(b, []byte(`"input_tokens":12`)) || usage.thread == "" {
 			t.Fatalf("turn %d: %s %v", i, b, err)
 		}

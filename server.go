@@ -105,6 +105,8 @@ type permissionDecision struct {
 const maxRunMinutes = 7 * 24 * 60
 
 type Session struct {
+	ChatState   *chatState        `json:",omitempty"`
+	ChatLimits  []quotaWindow     `json:",omitempty"`
 	Diagnostic  sessionDiagnostic `json:",omitzero"`
 	ChatSaved   bool              `json:",omitempty"`
 	ChatError   bool              `json:",omitempty"`
@@ -386,6 +388,7 @@ type codexInventory struct {
 	Partial bool `json:",omitempty"`
 }
 type Node struct {
+	CanChatCommands bool           `json:",omitempty"`
 	ClaudeList      bool           `json:",omitempty"`
 	HermesACP       bool           `json:",omitempty"`
 	CanResumeHermes bool           `json:",omitempty"`
@@ -466,7 +469,19 @@ func (s *Session) followUp(c Command) (Command, bool) {
 	if !s.CanContinue || (s.Status != "exited" && !(s.Recovered && s.Status == "interrupted")) || s.OneShot == nil || (s.Tool != "Synaxis" && s.Tool != "Codex" && s.Tool != "Claude Code" && !(s.Tool == "Hermes" && s.HermesStream)) || c.Parent != s.ID || c.TaskID != "" || !validInstruction(c.Input) {
 		return Command{}, false
 	}
-	return Command{Action: "start", Node: c.Node, ID: c.ID, Parent: s.ID, Image: c.Image, Input: c.Input, Tool: s.Tool, Profile: s.Profile, WorkDir: s.WorkDir, Limits: s.Limits, TimeoutMinutes: s.TimeoutMinutes, OneShot: s.OneShot}, true
+	opts := s.OneShot
+	if c.NextModel != nil {
+		if s.Tool != "Codex" && s.Tool != "Claude Code" {
+			return Command{}, false
+		}
+		changed := *opts
+		changed.Model = *c.NextModel
+		if !changed.valid(s.Tool) {
+			return Command{}, false
+		}
+		opts = &changed
+	}
+	return Command{Action: "start", Node: c.Node, ID: c.ID, Parent: s.ID, Image: c.Image, Input: c.Input, Tool: s.Tool, Profile: s.Profile, WorkDir: s.WorkDir, Limits: s.Limits, TimeoutMinutes: s.TimeoutMinutes, OneShot: opts, NextModel: c.NextModel}, true
 }
 
 func (c Command) validProfileEdit() bool {
@@ -519,6 +534,7 @@ func (c Command) validOpen() bool {
 }
 
 type Command struct {
+	NextModel                              *string          `json:",omitempty"`
 	Batch                                  *rollout         `json:",omitempty"`
 	BranchRef                              string           `json:",omitempty"`
 	Image                                  string           `json:",omitempty"`
@@ -1063,6 +1079,10 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 					http.Error(w, "Conversation unavailable or already continued", 409)
 					return
 				}
+			}
+			if reason := c.commandError(p.CanChatCommands); reason != "" {
+				http.Error(w, reason, http.StatusConflict)
+				return
 			}
 			if c.Image != "" && c.Tool == "Claude Code" && (p.Host == nil || !p.Host.Options[c.Tool].ImageStream) {
 				http.Error(w, "Claude image input unavailable", 409)
