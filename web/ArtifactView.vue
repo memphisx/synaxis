@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, ref, watch, nextTick } from 'vue'
 import Papa from 'papaparse'
 import DOMPurify from 'dompurify'
 import MessageText from './MessageText.vue'
@@ -7,7 +7,19 @@ const props = defineProps({ item: Object })
 const lang = computed(
   () => props.item.lang || props.item.path.split('.').at(-1).toLowerCase(),
 )
+const codeLines = ref(null)
 const source = ref(false)
+watch(
+  () => props.item.focusLine,
+  async (n) => {
+    if (!n) return
+    source.value = true
+    await nextTick()
+    const el = codeLines.value?.children[n - 1]
+    if (el) el.scrollIntoView({ block: 'center' })
+  },
+  { immediate: true },
+)
 const running = ref(false)
 const consent = ref(false)
 const interactive = computed(
@@ -214,12 +226,16 @@ const code = computed(() => {
       :text="item.text"
     />
     <pre
+      ref="codeLines"
       v-else-if="source"
-    ><span v-for="(line,i) in item.text.split('\n')" :key="i"><i>{{i+1}}</i>{{line+'\n'}}</span></pre>
+    ><span :class="{highlight:i+1===item.focusLine}" v-for="(line,i) in item.text.split('\n')" :key="i"><i>{{i+1}}</i>{{line+'\n'}}</span></pre>
     <MessageText v-else :text="code" />
   </div>
 </template>
 <style scoped>
+.highlight {
+  background: color-mix(in srgb, var(--hd-c-link) 20%, transparent);
+}
 .bar {
   display: grid;
   grid-template-columns: 25% 1fr auto;

@@ -4,10 +4,12 @@ import { exportFile, Notify } from 'quasar'
 import { createPatch } from 'diff'
 import { nativeDownload, gitChanges, inspect, matchPath } from './review.js'
 import { copyText } from './copy.js'
+import DocumentPreview from './DocumentPreview.vue'
 import ArtifactView from './ArtifactView.vue'
 import ChangePreview from './ChangePreview.vue'
 import { runEvents } from './runEvents.js'
 import MessageText from './MessageText.vue'
+import { turnTotals } from './conversationIndex.js'
 import SessionUsage from './SessionUsage.vue'
 const props = defineProps({
   nodes: Object,
@@ -24,6 +26,19 @@ const props = defineProps({
   selection: Object,
 })
 const emit = defineEmits(['close', 'insert', 'tab', 'attach', 'delegate'])
+const totals = computed(() => turnTotals(props.node.Sessions, props.thread))
+const quotas = computed(() => {
+  if (props.job.ChatLimits?.length) return props.job.ChatLimits
+  const matches = [props.node.Check, ...(props.node.SignIns || [])].filter(
+    (v) =>
+      v?.Tool === props.job.Tool &&
+      v.Profile === props.job.Profile &&
+      v.Quotas?.length,
+  )
+  return (
+    matches.sort((a, b) => Date.parse(b.At) - Date.parse(a.At))[0]?.Quotas || []
+  )
+})
 const live = ref(false)
 const current = ref(),
   directory = ref(''),
@@ -39,6 +54,30 @@ const current = ref(),
   turn = ref(0),
   range = ref('')
 const other = ref(null)
+const searchText = ref(''),
+  results = ref(null)
+watch(
+  () => props.job.Capture?.ID,
+  (id) => {
+    if (!id || props.state.checkpoints.some((s) => s.ID === id)) return
+    const snap = props.job.Capture
+    props.state.checkpoints = [
+      {
+        ...snap,
+        at: 'Before turn · ' + new Date(snap.At).toLocaleTimeString(),
+      },
+      ...props.state.checkpoints.slice(0, 1),
+    ]
+  },
+  { immediate: true },
+)
+async function openHit(hit) {
+  await load('read', hit.Path)
+  if (current.value?.path === hit.Path) {
+    range.value = String(hit.Line)
+    current.value.focusLine = hit.Line
+  }
+}
 const peers = computed(() =>
   Object.entries(props.nodes || {}).flatMap(([client, node]) =>
     (node.Sessions || [])
@@ -109,16 +148,32 @@ async function load(operation, path = '') {
   if (operation === 'diff') git.value = null
   try {
     const requestedTab = props.tab
-    const { text, version } = await inspect(
+    if (operation === 'read' && /\.(png|jpe?g|webp|pdf)$/i.test(path))
+      operation = 'media'
+    const { text, version, media } = await inspect(
       props.api,
       props.job,
       props.client,
       operation,
       path,
-      branch.value,
+      operation === 'search' ? searchText.value : branch.value,
     )
     if (requestedTab !== props.tab) return
-    if (operation === 'list') {
+    if (media)
+      select({
+        path,
+        media,
+        mime: media.startsWith('JVBER')
+          ? 'application/pdf'
+          : media.startsWith('iVBOR')
+            ? 'image/png'
+            : media.startsWith('UklG')
+              ? 'image/webp'
+              : 'image/jpeg',
+        source: 'Workspace',
+      })
+    else if (operation === 'search') results.value = JSON.parse(text)
+    else if (operation === 'list') {
       const data = JSON.parse(text)
       entries.value = data.Names || []
       partial.value = data.Partial
@@ -373,118 +428,131 @@ const prior = computed(() =>
             {{ current.turn ? ' · Turn ' + current.turn : '' }}</small
           >
         </div>
-        <div class="actions">
-          <button v-if="!current.patch" @click="save(current)">
-            Save version
-          </button>
-          <button v-if="current.patch" @click="mark(current)">
-            {{ reviewed(current) ? '✓ Reviewed' : 'Mark reviewed' }}
-          </button>
-          <button
-            v-if="
-              job.CanContinue &&
-              node.CanAttach &&
-              (['Codex', 'Synaxis'].includes(job.Tool) ||
-                job.OneShot.ACP ||
-                (job.Tool === 'Claude Code' &&
-                  node.Host?.Options?.[job.Tool]?.ImageStream))
-            "
-            @click="emit('attach', current)"
-          >
-            Attach
-          </button>
-          <q-btn flat dense no-caps label="More" aria-label="More file actions"
-            ><q-menu auto-close
-              ><q-list dense
-                ><q-item clickable @click="download(current)">Download</q-item
-                ><q-item clickable @click="copyText(current.text)"
-                  >Copy contents</q-item
-                ><q-item clickable @click="emit('delegate', current)"
-                  >Ask another agent</q-item
-                ></q-list
-              ></q-menu
-            ></q-btn
-          >
-        </div>
-        <button v-for="v in prior" :key="v.at" @click="compare(v, current)">
-          Compare with {{ v.at }}
-        </button>
-        <template v-if="current.patch">
-          <template v-if="current.restore && node.CanRestoreFiles">
-            <button
-              :disabled="busy || job.Status === 'running'"
-              @click="confirmRestore()"
-            >
-              Restore earlier version
-            </button>
-            <q-dialog v-model="confirming"
-              ><q-card
-                ><q-card-section
-                  ><span v-if="hunk"
-                    >Restore the hunk starting at current line {{ hunk[2] }} in
-                    {{ current.path }} from {{ current.restore.at }}? Other
-                    hunks will stay unchanged.</span
-                  ><span v-else
-                    >Replace {{ current.path }} with the version saved at
-                    {{ current.restore.at }}? This reverses the changes shown in
-                    the comparison.</span
-                  ></q-card-section
-                ><q-card-actions align="right"
-                  ><q-btn flat label="Cancel" v-close-popup /><q-btn
-                    color="negative"
-                    :label="hunk ? 'Restore hunk' : 'Restore file'"
-                    @click="restore" /></q-card-actions></q-card
-            ></q-dialog>
-          </template>
-          <ChangePreview
-            interactive
-            :text="current.text"
-            :restorable="
-              node.CanCheckpoint &&
-              !!current.restore &&
-              node.CanRestoreFiles &&
-              !busy &&
-              job.Status !== 'running'
-            "
-            @restore="confirmRestore"
-            @comment="line = $event"
-          />
-          <div v-if="line" class="actions">
-            <q-input
-              dense
-              outlined
-              class="col"
-              v-model="note"
-              :aria-label="'Comment on line ' + (line.next || line.old)"
-              :placeholder="'Comment on line ' + (line.next || line.old)"
-              @keydown.enter="note.trim() && comment()"
-            />
-            <button :disabled="!note.trim()" @click="comment">
-              Add to draft
-            </button>
-          </div>
-        </template>
+        <DocumentPreview
+          v-if="current.media"
+          :data="current.media"
+          :mime="current.mime"
+          :name="current.path"
+        />
         <template v-else>
-          <div class="actions" v-if="current.source === 'Workspace'">
-            <q-input
-              dense
-              outlined
-              class="col"
-              aria-label="Lines (optional)"
-              placeholder="4-12"
-              v-model="range"
-            />
-            <button @click="quote">
-              {{ range ? 'Quote lines' : 'Reference file' }}
+          <div class="actions">
+            <button v-if="!current.patch" @click="save(current)">
+              Save version
             </button>
+            <button v-if="current.patch" @click="mark(current)">
+              {{ reviewed(current) ? '✓ Reviewed' : 'Mark reviewed' }}
+            </button>
+            <button
+              v-if="
+                job.CanContinue &&
+                node.CanAttach &&
+                (['Codex', 'Synaxis'].includes(job.Tool) ||
+                  job.OneShot.ACP ||
+                  (job.Tool === 'Claude Code' &&
+                    node.Host?.Options?.[job.Tool]?.ImageStream))
+              "
+              @click="emit('attach', current)"
+            >
+              Attach
+            </button>
+            <q-btn
+              flat
+              dense
+              no-caps
+              label="More"
+              aria-label="More file actions"
+              ><q-menu auto-close
+                ><q-list dense
+                  ><q-item clickable @click="download(current)">Download</q-item
+                  ><q-item clickable @click="copyText(current.text)"
+                    >Copy contents</q-item
+                  ><q-item clickable @click="emit('delegate', current)"
+                    >Ask another agent</q-item
+                  ></q-list
+                ></q-menu
+              ></q-btn
+            >
           </div>
-          <q-toggle
-            v-if="current.source === 'Preview'"
-            v-model="live"
-            dense
-            label="Refresh every 5 seconds"
-          />
-          <ArtifactView :key="current.path" :item="current" />
+          <button v-for="v in prior" :key="v.at" @click="compare(v, current)">
+            Compare with {{ v.at }}
+          </button>
+          <template v-if="current.patch">
+            <template v-if="current.restore && node.CanRestoreFiles">
+              <button
+                :disabled="busy || job.Status === 'running'"
+                @click="confirmRestore()"
+              >
+                Restore earlier version
+              </button>
+              <q-dialog v-model="confirming"
+                ><q-card
+                  ><q-card-section
+                    ><span v-if="hunk"
+                      >Restore the hunk starting at current line
+                      {{ hunk[2] }} in {{ current.path }} from
+                      {{ current.restore.at }}? Other hunks will stay
+                      unchanged.</span
+                    ><span v-else
+                      >Replace {{ current.path }} with the version saved at
+                      {{ current.restore.at }}? This reverses the changes shown
+                      in the comparison.</span
+                    ></q-card-section
+                  ><q-card-actions align="right"
+                    ><q-btn flat label="Cancel" v-close-popup /><q-btn
+                      color="negative"
+                      :label="hunk ? 'Restore hunk' : 'Restore file'"
+                      @click="restore" /></q-card-actions></q-card
+              ></q-dialog>
+            </template>
+            <ChangePreview
+              interactive
+              :text="current.text"
+              :restorable="
+                node.CanCheckpoint &&
+                !!current.restore &&
+                node.CanRestoreFiles &&
+                !busy &&
+                job.Status !== 'running'
+              "
+              @restore="confirmRestore"
+              @comment="line = $event"
+            />
+            <div v-if="line" class="actions">
+              <q-input
+                dense
+                outlined
+                class="col"
+                v-model="note"
+                :aria-label="'Comment on line ' + (line.next || line.old)"
+                :placeholder="'Comment on line ' + (line.next || line.old)"
+                @keydown.enter="note.trim() && comment()"
+              />
+              <button :disabled="!note.trim()" @click="comment">
+                Add to draft
+              </button>
+            </div>
+          </template>
+          <template v-else>
+            <div class="actions" v-if="current.source === 'Workspace'">
+              <q-input
+                dense
+                outlined
+                class="col"
+                aria-label="Lines (optional)"
+                placeholder="4-12"
+                v-model="range"
+              />
+              <button @click="quote">
+                {{ range ? 'Quote lines' : 'Reference file' }}
+              </button>
+            </div>
+            <q-toggle
+              v-if="current.source === 'Preview'"
+              v-model="live"
+              dense
+              label="Refresh every 5 seconds" />
+            <ArtifactView :key="current.path" :item="current"
+          /></template>
         </template>
       </template>
       <template v-else-if="tab === 'Changes'">
@@ -539,46 +607,86 @@ const prior = computed(() =>
         </button>
       </template>
       <template v-else-if="tab === 'Files'">
-        <div class="actions">
-          <button
-            :disabled="!directory || busy"
-            @click="load('list', directory.split('/').slice(0, -1).join('/'))"
-          >
-            ↑ Up
+        <form
+          class="actions"
+          v-if="node.CanCheckpoint && node.GitMode"
+          @submit.prevent="load('search')"
+        >
+          <q-input
+            dense
+            outlined
+            class="col"
+            v-model="searchText"
+            aria-label="Search tracked files"
+            placeholder="Search tracked files"
+            @update:model-value="results = null"
+          />
+          <button :disabled="busy || !searchText.trim()">Search</button>
+          <button v-if="results" type="button" @click="results = null">
+            Browse
           </button>
-          <button @click="load('list', directory)">Refresh</button
-          ><button
+        </form>
+        <template v-if="results">
+          <small
+            >{{ results.Hits?.length || 0 }} matches ·
+            {{ results.Scanned }} text files
+            {{ results.Partial ? '· Partial results' : '' }}</small
+          >
+          <button
+            class="entry"
+            v-for="hit in results.Hits"
+            :key="hit.Path + ':' + hit.Line"
+            @click="openHit(hit)"
+          >
+            <strong>{{ hit.Path }} · {{ hit.Line }}</strong
+            ><span>{{ hit.Text }}</span>
+          </button>
+        </template>
+        <template v-else>
+          <div class="actions">
+            <button
+              :disabled="!directory || busy"
+              @click="load('list', directory.split('/').slice(0, -1).join('/'))"
+            >
+              ↑ Up
+            </button>
+            <button @click="load('list', directory)">Refresh</button
+            ><button
+              @click="
+                emit(
+                  'insert',
+                  '@' + (directory ? directory + '/' : job.WorkDir),
+                )
+              "
+            >
+              Reference folder</button
+            ><small>{{ directory || job.WorkDir }}</small>
+          </div>
+          <q-input
+            dense
+            outlined
+            clearable
+            v-model="filter"
+            aria-label="Find in folder"
+            placeholder="Find in folder"
+            @clear="filter = ''"
+          />
+          <p v-if="partial">Partial listing · first 256 visible entries</p>
+          <p v-if="!files.length && !busy">No matching entries.</p>
+          <button
+            v-for="f in files"
+            :key="f"
+            class="entry"
             @click="
-              emit('insert', '@' + (directory ? directory + '/' : job.WorkDir))
+              load(
+                f.endsWith('/') ? 'list' : 'read',
+                (directory ? directory + '/' : '') + f.replace(/\/$/, ''),
+              )
             "
           >
-            Reference folder</button
-          ><small>{{ directory || job.WorkDir }}</small>
-        </div>
-        <q-input
-          dense
-          outlined
-          clearable
-          v-model="filter"
-          aria-label="Find in folder"
-          placeholder="Find in folder"
-          @clear="filter = ''"
-        />
-        <p v-if="partial">Partial listing · first 256 visible entries</p>
-        <p v-if="!files.length && !busy">No matching entries.</p>
-        <button
-          v-for="f in files"
-          :key="f"
-          class="entry"
-          @click="
-            load(
-              f.endsWith('/') ? 'list' : 'read',
-              (directory ? directory + '/' : '') + f.replace(/\/$/, ''),
-            )
-          "
+            {{ f }}
+          </button></template
         >
-          {{ f }}
-        </button>
       </template>
       <template v-else-if="tab === 'Activity'">
         <template v-if="items.plan.length"
@@ -698,6 +806,10 @@ const prior = computed(() =>
       >
       <template v-else-if="tab === 'Saved'">
         <template v-if="node.CanCheckpoint && node.GitMode && job.WorkDir">
+          <p v-if="job.Capture && !job.Capture.ID">
+            Automatic checkpoint unavailable for this turn. Check the Git root
+            and project size.
+          </p>
           <button
             :disabled="busy || job.Status === 'running'"
             @click="checkpoint()"
@@ -761,6 +873,31 @@ const prior = computed(() =>
           {{ job.OneShot?.Model || job.ChatState?.Model || 'Provider default' }}
           · {{ job.OneShot?.Effort || 'Default effort' }}
         </p>
+        <div v-for="q in quotas" :key="q.Label || q.Minutes" class="entry">
+          <b>{{ q.Label || q.Minutes + ' min' }} · {{ q.Used }}% used</b>
+          <progress :value="q.Used" max="100" aria-label="Quota used" />
+          <small v-if="q.Reset"
+            >Resets {{ new Date(q.Reset).toLocaleString() }}</small
+          >
+          <small v-if="q.Observed"
+            >Checked {{ new Date(q.Observed).toLocaleString() }}</small
+          >
+        </div>
+        <h4 v-if="Object.keys(totals).length">Conversation totals</h4>
+        <div v-for="(v, k) in totals" :key="k" class="actions">
+          <b>{{
+            {
+              EstimatedUSD: 'Estimated cost',
+              USD: 'Reported cost',
+              CacheWrite: 'Cache writes',
+            }[k] || k
+          }}</b>
+          <span>{{
+            k.endsWith('USD')
+              ? '$' + v.value.toFixed(4)
+              : v.value.toLocaleString()
+          }}</span><small>{{ v.coverage }} / {{ thread.length }} turns</small>
+        </div>
         <SessionUsage v-if="job.samples" :job="job" :online="online" />
         <template v-for="(m, i) in items.usage" :key="i"
           ><h4>Turn {{ m.turn }}</h4>

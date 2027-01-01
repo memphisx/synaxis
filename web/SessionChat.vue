@@ -1,6 +1,16 @@
 <script setup>
 import { HdSquircle } from '@etesian-design/vue'
 import ProviderAvatar from './ProviderAvatar.vue'
+import DocumentPreview from './DocumentPreview.vue'
+function fileText(data) {
+  return new TextDecoder().decode(
+    Uint8Array.from(atob(data), (c) => c.charCodeAt(0)),
+  )
+}
+import DraftStorage from './DraftStorage.vue'
+const ConversationDesk = defineAsyncComponent(
+  () => import('./ConversationDesk.vue'),
+)
 import TranscriptDialog from './TranscriptDialog.vue'
 import ChangePreview from './ChangePreview.vue'
 import Dictation from './Dictation.vue'
@@ -25,6 +35,7 @@ const MessageText = defineAsyncComponent(() => import('./MessageText.vue'))
 const props = defineProps({
   online: Boolean,
   nodes: Object,
+  prompts: Object,
   node: Object,
   state: Object,
   api: Function,
@@ -111,6 +122,8 @@ const emit = defineEmits([
   'retry',
   'delegate',
   'branched',
+  'visit',
+  'sent',
   'source-session',
 ])
 const confirmRetry = ref(false)
@@ -129,6 +142,7 @@ function latest() {
   if (feed.value) feed.value.scrollTop = feed.value.scrollHeight
 }
 
+const decoded = new Map()
 const messages = computed(() => {
   if (props.oneShot && (props.tool !== 'Hermes' || props.hermesStream))
     return props.thread.flatMap((turn, index) => {
@@ -149,13 +163,22 @@ const messages = computed(() => {
           label: 'Earlier turns',
           text: 'Earlier output is no longer retained on this client.',
         })
-      if (turn.prompt) messages.push({ mine: true, text: turn.prompt })
+      if (turn.prompt)
+        messages.push({ mine: true, text: turn.prompt, files: turn.files })
       if (turn.truncated)
         messages.push({
           label: 'Partial history',
           text: 'The start of this turn is outside the retained output window.',
         })
-      messages.push(...runEvents(turn.raw, props.tool, turn.finished))
+      let data = decoded.get(turn.id)
+      if (!data || !turn.finished || data.raw !== turn.raw) {
+        data = {
+          raw: turn.raw,
+          rows: runEvents(turn.raw, props.tool, turn.finished),
+        }
+        if (turn.finished) decoded.set(turn.id, data)
+      }
+      messages.push(...data.rows)
       return messages.map((m) => ({ ...m, turn: index + 1 }))
     })
   const rows = chatMessages(props.turns, props.output)
@@ -336,6 +359,7 @@ function selectReply(message) {
 }
 const query = ref('')
 const editor = ref()
+const windowSize = ref(80)
 const visible = computed(() => filterChat(messages.value, query.value))
 function resize(event) {
   const target = event.currentTarget
@@ -416,6 +440,18 @@ function enter(event) {
       @paste="acceptFiles"
     >
       <div class="chat-header">
+        <ConversationDesk
+          v-if="oneShot && !readOnly"
+          :nodes="nodes"
+          :job="job"
+          :prompts="prompts"
+          :messages="messages"
+          :client="client"
+          :api="api"
+          :state="state"
+          @visit="(...a) => emit('visit', ...a)"
+          @sent="(...a) => emit('sent', ...a)"
+        />
         <button
           v-if="
             job.BranchedFrom &&
@@ -585,6 +621,12 @@ function enter(event) {
               :label="query.trim() ? 'Export matches' : 'Export chat'"
               @click="download"
             />
+            <DraftStorage
+              v-if="oneShot && canContinue && !readOnly"
+              :state="state"
+              :job="job"
+              :client="client"
+            />
             <TranscriptDialog
               v-if="visible.length"
               :source="() => chatExport(visible, tool)"
@@ -636,12 +678,26 @@ function enter(event) {
           }}
         </p>
         <p v-else-if="!visible.length">No messages match your search.</p>
+        <button
+          v-if="visible.length > windowSize"
+          class="chat-choice"
+          @click="windowSize += 80"
+        >
+          Load earlier messages · {{ visible.length - windowSize }}
+        </button>
         <article
-          v-for="(message, i) in visible"
+          v-for="(message, i) in visible.slice(-windowSize)"
           :key="i"
           :class="{ mine: message.mine }"
         >
-          <div v-if="message.label === 'Reported usage'" class="usage">
+          <div
+            v-if="tool === 'Synaxis' && message.label === 'Provider summary'"
+            class="usage"
+            role="status"
+          >
+            {{ message.text }}
+          </div>
+          <div v-else-if="message.label === 'Reported usage'" class="usage">
             {{ message.text }}
           </div>
           <details v-else-if="message.detail" :open="!!query.trim()">
@@ -665,6 +721,31 @@ function enter(event) {
             </div>
             <MessageText v-if="message.label === tool" :text="message.text" />
             <div v-else>{{ message.text }}</div>
+            <details v-for="(file, index) in message.files" :key="index">
+              <summary>{{ file.Name }}</summary>
+              <img
+                v-if="file.Kind === 'image'"
+                :src="file.Data"
+                :alt="file.Name"
+                loading="lazy"
+                style="max-width: 100%; max-height: 300px"
+              />
+              <pre v-else-if="file.Kind === 'text'">{{
+                fileText(file.Data)
+              }}</pre>
+              <template v-else
+                ><DocumentPreview
+                  :data="file.Data"
+                  mime="application/pdf"
+                  :name="file.Name"
+                />
+                <a
+                  :download="file.Name"
+                  :href="'data:application/pdf;base64,' + file.Data"
+                  >Download PDF</a
+                ></template
+              >
+            </details>
             <div class="message-actions">
               <q-btn
                 v-if="oneShot"

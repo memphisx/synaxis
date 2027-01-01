@@ -93,6 +93,16 @@ export function reviewItems(messages, tool) {
       }
     }
     if (m.label !== tool || m.mine || m.detail) continue
+    for (const match of m.text.matchAll(
+      /!\[[^\]]*\]\(data:(image\/(?:png|jpeg|webp)|application\/pdf);base64,([a-zA-Z0-9+/]+=*)\)/g,
+    )) {
+      artifacts.push({
+        path: 'Output ' + (artifacts.length + 1) + '.' + match[1].split('/')[1],
+        media: match[2],
+        mime: match[1],
+        turn: m.turn,
+      })
+    }
     for (const block of m.text.matchAll(
       /^```([\w+-]+)[^\n]*\n([\s\S]*?)^```\s*$/gm,
     )) {
@@ -155,6 +165,7 @@ export async function inspect(
       throw Error(
         'Unavailable. Check the path, permissions and 128 KiB preview limit.',
       )
+    if (Operation === 'media') return { media: page.Data }
     const text = new TextDecoder().decode(
       Uint8Array.from(atob(page.Data || ''), (c) => c.charCodeAt(0)),
     )

@@ -6,7 +6,7 @@ import EmptyState from './EmptyState.vue'
 import RunVitals from './RunVitals.vue'
 import { placement } from './placement.js'
 import { providerIssue, sessionDiagnostic } from './providerIssue.js'
-import { onUnmounted } from 'vue'
+import { onUnmounted, provide } from 'vue'
 import { snapshots } from './transcripts.js'
 function expireSnapshots() {
   try {
@@ -217,14 +217,25 @@ const chat = computed(
   () => job.value && job.value.Tool !== 'Shell' && view.value === 'Chat',
 )
 const conversations = ref(new Map())
+provide('conversationDrafts', conversations)
 const conversation = computed(() =>
   conversations.value.get(JSON.stringify([name.value, id.value])),
 )
 // Prompt text is tab-local. Do not persist it with session settings.
 const prompts = ref(new Map())
+function visitChat(client, session) {
+  if (focused.value) return showConversation(client, session)
+  if (!nodes.value?.[client]) return
+  if (client !== name.value) choose(nodes.value[client])
+  id.value = session
+}
 function rememberPrompt(client, session, text, image) {
   const cache = prompts.value
-  cache.set(JSON.stringify([client, session]), { text, attached: !!image })
+  cache.set(JSON.stringify([client, session]), {
+    text,
+    attached: Array.isArray(image) ? image.length > 0 : !!image,
+    files: Array.isArray(image) ? image : [],
+  })
   if (cache.size > 30) cache.delete(cache.keys().next().value)
 }
 const {
@@ -257,6 +268,7 @@ const thread = computed(() => {
       prompt:
         stored?.prompt ??
         prompts.value.get(JSON.stringify([name.value, s.ID]))?.text,
+      files: prompts.value.get(JSON.stringify([name.value, s.ID]))?.files,
       raw: stored?.raw ?? s.Output,
       truncated: !stored && s.Offset > 0,
       recovered: s.Recovered && s.CanContinue,
@@ -1170,7 +1182,7 @@ function send(Action, Input = '', Adjustment) {
         command.Node,
         result,
         command.Input,
-        command.Image || command.Attachments?.length,
+        command.Image || command.Attachments,
       )
     if (
       Action === 'start' &&
@@ -1209,8 +1221,53 @@ function freshChat() {
     reviewed: [],
     library: [],
     checkpoints: [],
+    parallel: [],
+    vault: null,
+    keepFiles: false,
+    sentFiles: [],
   }
 }
+// Persist only explicitly unlocked conversations. Sending consumes the
+// queued entry before dispatch. Restoring never enables automatic delivery.
+watch(
+  () =>
+    [...conversations.value]
+      .filter(([, s]) => s.vault)
+      .map(([id, s]) => [
+        id,
+        s.vault,
+        JSON.stringify({
+          draft: s.draft,
+          queue: s.outbox,
+          attachments: s.attachments,
+          keepFiles: s.keepFiles,
+          sentFiles: s.keepFiles ? s.sentFiles : [],
+        }),
+      ]),
+  (rows, old = []) => {
+    for (const [id, store, raw] of rows) {
+      if (old.some(([k, v, data]) => k === id && store === v && data === raw))
+        continue
+      const row = JSON.parse(raw)
+      store
+        .save(
+          id,
+          row.draft ||
+            row.queue.length ||
+            row.attachments.length ||
+            row.keepFiles
+            ? row
+            : null,
+        )
+        .catch((e) => {
+          if (e.message.startsWith('Storage changed'))
+            for (const s of conversations.value.values())
+              if (s.vault === store) s.vault = null
+          Notify.create('Draft not saved. ' + e.message)
+        })
+    }
+  },
+)
 // Only dispatch an explicitly queued prompt while its original conversation
 // is still visible. Remove it before the request so ambiguous failures never replay.
 watch(
@@ -1314,12 +1371,7 @@ async function submitChat() {
         Attachments: state.attachments.length ? state.attachments : undefined,
         Input: text,
       })
-      rememberPrompt(
-        client,
-        next,
-        text,
-        state.picture || state.attachments.length,
-      )
+      rememberPrompt(client, next, text, state.picture || state.attachments)
       const child = freshChat()
       for (const field of [
         'outbox',
@@ -1328,8 +1380,21 @@ async function submitChat() {
         'reviewed',
         'library',
         'checkpoints',
+        'parallel',
+        'vault',
       ])
         child[field] = state[field]
+      if (state.vault && state.keepFiles) {
+        child.keepFiles = true
+        child.sentFiles = [...state.sentFiles, ...state.attachments].slice(-8)
+        while (
+          child.sentFiles.reduce((n, f) => n + f.Data.length, 0) >
+          1280 * 1024
+        )
+          child.sentFiles.shift()
+        state.keepFiles = false
+        state.sentFiles = []
+      }
       state.outbox = []
       conversations.value.set(JSON.stringify([client, next]), child)
       state.attachments = []
@@ -2802,6 +2867,9 @@ watch(
               v-model:picture="conversation.picture"
               v-model="conversation.draft"
               @source-session="id = $event"
+              :prompts="prompts"
+              @visit="visitChat"
+              @sent="rememberPrompt"
               @branched="openBranch"
               @send="submitChat"
               @restart="preparePrompt"

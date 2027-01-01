@@ -15,7 +15,17 @@
 - [x] [Worker-hosted API chat](docs/workspace/api.md) with private profiles, streaming, bounded context, encrypted recovery, usage estimates, approved workspace reads and delegated runs.
 - [ ] Publish and validate both images on each target architecture, including fresh pairing, provider sign-in and an upgrade with retained volumes.
 - [ ] Check provider compatibility and mixed CLI/API workflows with real accounts, including file approvals, token totals and cost estimates.
-- [ ] Extend native execution beyond read-only file requests with reviewed edits and test runs.
+- [x] [Approved native edits and tests](docs/workspace/api.md#approve-edits-and-tests) with client-defined files and named commands, a diff before approval and stale-file checks.
+
+## Conversation workspace
+
+- [x] [Conversation search, branch navigation, reviewed cross-client text handoff and parallel reply comparison](docs/workspace/review.md#find-and-compare-conversations). Native branch points depend on the provider. Provider session files stay on the source client.
+- [x] [Structured chat](docs/workspace/structured.md) with slash commands, model selection, activity, plans, context usage, quota windows and cost coverage when reported.
+- [x] Multi-file context, opt-in encrypted attachment history and drafts and paused queue recovery.
+- [x] Search tracked text, review unified or split diffs, comment on lines and restore reviewed files or hunks from manual or automatic checkpoints.
+- [x] Preview documents, generated images, diagrams and charts. Run trusted HTML interactively only after explicit confirmation.
+- [x] Verify local branch behavior with installed Codex and Claude Code against isolated providers. Exercise Hermes ACP branching with protocol fixtures.
+- [x] Verify the published v0.20.0 APK certificate against the pinned fingerprint and all five download checksums. This release predates the signed update manifest.
 
 ## Release validation
 
@@ -230,7 +240,7 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [x] Mobile overflow menu keyboard navigation and touch keys for interactive terminals.
 - [x] Account setup and a first-client onboarding guide on Overview.
 - [x] Keyboard skip link, named main landmarks, page titles, focus indicators and task-based search across workspace pages.
-- [x] Contextual help in workspace search and automated WCAG checks on the visual review fixtures. The six viewport and theme combinations produced 344 captures with no detected violations or browser errors.
+- [x] Contextual help in workspace search and automated WCAG checks on the visual review fixtures. The six viewport and theme combinations produced 350 captures with no detected violations or browser errors.
 - [ ] Review keyboard and screen reader behavior with assistive technology on target devices. Check loading, empty and failure states with live data.
 
 ### Mobile

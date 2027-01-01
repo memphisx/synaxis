@@ -75,3 +75,53 @@ export async function readSnapshot(storage, id, password) {
     throw Error('Unavailable')
   return new TextDecoder().decode(plain)
 }
+
+// One encrypted notebook per origin. Never silently overwrite another tab.
+export const draftSlot = 'synaxis.drafts.v1'
+export async function unlockDrafts(storage, password) {
+  if (password.length < 12) throw Error('Choose at least 12 characters.')
+  let previous = storage.getItem(draftSlot)
+  const salt = previous
+    ? decode(JSON.parse(previous)[0])
+    : crypto.getRandomValues(new Uint8Array(16))
+  const cipher = await key(password, salt),
+    aad = utf8.encode(draftSlot)
+  const items = new Map()
+  if (previous) {
+    const [, iv, body] = JSON.parse(previous).map(decode)
+    const data = await crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv, additionalData: aad },
+      cipher,
+      body,
+    )
+    for (const [k, v] of JSON.parse(new TextDecoder().decode(data)))
+      items.set(k, v)
+  }
+  let generation = 0
+  async function save(id, row) {
+    if (row) items.set(id, row)
+    else items.delete(id)
+    const revision = ++generation
+    const bytes = utf8.encode(JSON.stringify([...items]))
+    if (bytes.length > 3 * 1024 * 1024)
+      throw Error('Drafts exceed 3 MiB. Remove older drafts.')
+    const iv = crypto.getRandomValues(new Uint8Array(12))
+    const data = await crypto.subtle.encrypt(
+      { name: 'AES-GCM', iv, additionalData: aad },
+      cipher,
+      bytes,
+    )
+    if (revision !== generation) return
+    if (storage.getItem(draftSlot) !== previous)
+      throw Error('Storage changed in another tab. Unlock again.')
+    const next = JSON.stringify([
+      encode(salt),
+      encode(iv),
+      encode(new Uint8Array(data)),
+    ])
+    storage.setItem(draftSlot, next)
+    previous = next
+  }
+  if (!previous) await save('', null)
+  return { items, save, current: () => storage.getItem(draftSlot) === previous }
+}

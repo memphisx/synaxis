@@ -3,10 +3,38 @@ import { spawn, execFileSync } from 'node:child_process'
 import { once } from 'node:events'
 import jsQR from 'jsqr'
 import { chromium } from 'playwright-core'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile, unlink } from 'node:fs/promises'
 import assert from 'node:assert/strict'
-const provider = createServer((req, res) => {
-  req.resume()
+const provider = createServer(async (req, res) => {
+  let raw = ''
+  for await (const part of req) raw += part
+  const { messages } = JSON.parse(raw)
+  if (
+    messages[0]?.content === 'Try API' &&
+    (messages.length === 1 ||
+      (messages.length === 3 && messages.at(-1).role === 'tool'))
+  ) {
+    const first = messages.length === 1
+    const fn = {
+      name: first ? 'edit_file' : 'run_test',
+      arguments: JSON.stringify(
+        first
+          ? { name: 'approved.txt', before: 'original', after: 'reviewed' }
+          : { name: 'unit' },
+      ),
+    }
+    res.setHeader('Content-Type', 'text/event-stream')
+    const event = {
+      choices: [
+        {
+          delta: { tool_calls: [{ id: first ? 'one' : 'two', function: fn }] },
+          finish_reason: 'tool_calls',
+        },
+      ],
+    }
+    res.end('data: ' + JSON.stringify(event) + '\n\ndata: [DONE]\n\n')
+    return
+  }
   res.setHeader('Content-Type', 'text/event-stream')
   res.end(
     'data: {"choices":[{"delta":{"content":"API fixture reply"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n',
@@ -129,6 +157,8 @@ try {
       JSON.stringify({
         default: {
           Model: 'test-model',
+          EditFiles: ['approved.txt'],
+          Tests: { unit: ['/usr/bin/true'] },
           Endpoint: `http://127.0.0.1:${provider.address().port}/v1/chat/completions`,
         },
       }),
@@ -251,6 +281,11 @@ try {
   await page.getByRole('link', { name: '← Sessions' }).click()
   await page.locator('.feed strong').getByText('All tests passed.').waitFor()
   await page.getByText(/120 input tokens/).waitFor()
+  const report = mainCheckout + '-test-task/report.pdf'
+  const pdfPage = await b.newPage()
+  await pdfPage.setContent('<p>Workspace preview</p>')
+  await pdfPage.pdf({ path: report })
+  await pdfPage.close()
   await page
     .locator('.chat-header')
     .getByText('Workspace', { exact: true })
@@ -258,12 +293,25 @@ try {
   const inspector = page.getByRole('complementary', {
     name: 'Session workspace',
   })
-  await inspector.getByText('fixture.txt', { exact: true }).click()
+  await inspector.getByText('report.pdf', { exact: true }).click()
+  await inspector.getByText('1 / 1', { exact: true }).waitFor()
+  await inspector.getByLabel('Back to Files').click()
+  await unlink(report)
+  await inspector.getByLabel('Search tracked files').fill('REVIEWED')
+  await inspector.getByRole('button', { name: 'Search', exact: true }).click()
+  await inspector.getByText(/fixture.txt · 1/).click()
   await inspector.getByText('Save version', { exact: true }).click()
   await inspector.getByLabel('Lines (optional)').fill('1')
   await inspector.getByText('Quote lines').click()
   const workspaceComposer = page.getByLabel('Message the session')
   assert.match(await workspaceComposer.inputValue(), /fixture.txt:1.*reviewed/s)
+  await page
+    .locator('.chat-header')
+    .getByText('Conversations', { exact: true })
+    .click()
+  await page.getByLabel('Search retained chats').fill('All tests passed')
+  await page.locator('.desk .record').first().waitFor()
+  await page.locator('.desk').getByRole('button', { name: 'Close' }).click()
   await workspaceComposer.fill('@client')
   await page
     .getByRole('group', { name: 'Context references' })
@@ -340,6 +388,23 @@ try {
   assert.equal(await page.locator('.message .hljs-addition').count(), 1)
   await page.getByRole('button', { name: 'Copy code' }).first().waitFor()
   await page.getByText('Search and export', { exact: true }).click()
+  await page.getByText('Save drafts', { exact: true }).click()
+  await page.getByLabel('Draft passphrase').fill('private draft fixture')
+  await page.getByText('Enable saving', { exact: true }).click()
+  await page.getByText('Drafts unlocked', { exact: true }).waitFor()
+  await workspaceComposer.fill('draft fixture secret')
+  await page.waitForFunction(
+    () => localStorage.getItem('synaxis.drafts.v1')?.length > 160,
+  )
+  assert.equal(
+    await page.evaluate(() =>
+      localStorage
+        .getItem('synaxis.drafts.v1')
+        .includes('draft fixture secret'),
+    ),
+    false,
+  )
+  await workspaceComposer.fill('')
   await page.getByLabel('Find in chat').fill('Review the tests')
   assert.equal(await page.locator('.feed article').count(), 1)
   const download = page.waitForEvent('download')
@@ -665,9 +730,25 @@ try {
   if (process.env.SYNAXIS_FIXTURE_ATLAS) {
     await click('Synaxis API')
     await page.getByText(/test-model · Structured chat/).waitFor()
+    await writeFile(mainCheckout + '/approved.txt', 'original')
+    await directory.fill(mainCheckout)
     await page.getByLabel('Prompt', { exact: true }).fill('Try API')
     await click('Start session')
+    await page
+      .getByText('Apply this edit to approved.txt?', { exact: true })
+      .waitFor()
+    await page
+      .locator('.permission .patch')
+      .getByText('+reviewed', { exact: true })
+      .waitFor()
+    await click('Apply edit')
+    await click('Run tests')
     await page.getByText('API fixture reply', { exact: true }).waitFor()
+    assert.equal(
+      await readFile(mainCheckout + '/approved.txt', 'utf8'),
+      'reviewed',
+    )
+    await page.getByText('Test unit passed', { exact: true }).waitFor()
     await page.getByRole('button', { name: 'Fork here' }).click()
     await page
       .getByLabel('First message on the branch')
@@ -685,6 +766,32 @@ try {
     await page.getByRole('button', { name: /← Original/ }).click()
     await page.locator('.feed').getByText('Try API', { exact: true }).waitFor()
     await page.getByLabel('Message the session').waitFor()
+    await page
+      .locator('.chat-header')
+      .getByText('Conversations', { exact: true })
+      .click()
+    const desk = page.locator('.desk')
+    await desk.getByText('Branches', { exact: true }).click()
+    await desk
+      .getByText(/From [a-zA-Z0-9]{6}/)
+      .first()
+      .waitFor()
+    await desk.getByText('Handoff', { exact: true }).click()
+    await desk.getByText('Choose a client profile instead').click()
+    await desk.locator('.record').first().waitFor()
+    await desk.getByText('Parallel', { exact: true }).click()
+    await desk.getByLabel('Shared prompt').fill('Compare API fixture')
+    await desk.getByLabel('Search retained chats').fill('API fixture reply')
+    await desk.locator('.record').nth(0).click()
+    await desk.locator('.record').nth(1).click()
+    await desk.getByText(/Review destinations · 2/).click()
+    await desk.getByText('Send to 2').click()
+    await desk
+      .locator('.responses')
+      .getByText('API fixture reply', { exact: true })
+      .nth(1)
+      .waitFor()
+    await desk.getByRole('button', { name: 'Close' }).click()
     await page.getByRole('link', { name: '← Sessions' }).click()
     await click('+ New session')
   }
