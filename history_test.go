@@ -167,3 +167,36 @@ func TestConfiguredHistoryPreservesOutstandingAlerts(t *testing.T) {
 		t.Fatal("retention not restored", err)
 	}
 }
+
+func TestSessionDiagnosticRetention(t *testing.T) {
+	dir := t.TempDir()
+	keys := map[string]string{"desk": strings.Repeat("c", 24)}
+	h, err := openHistory(dir, keys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := Session{ID: "abc", Tool: "Codex", Profile: "personal", Status: "running", Output: []byte("private prompt")}
+	before := s
+	s.ProviderIssue = "network"
+	s.Diagnostic = sessionDiagnostic{"turn", "tls", 502}
+	if sameLifecycle([]*Session{&before}, []*Session{&s}) {
+		t.Fatal("ignored live issue")
+	}
+	if err := h.observe("desk", []*Session{&s}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	restored, err := openHistory(dir, keys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := restored.rows["desk"][0]
+	if r.Diagnostic != s.Diagnostic || r.ProviderIssue != "network" {
+		t.Fatal(r)
+	}
+	if data, _ := json.Marshal(r); strings.Contains(string(data), "private prompt") {
+		t.Fatal("persisted prompt")
+	}
+	if (sessionDiagnostic{"turn", "secret", 1234}).safe() != (sessionDiagnostic{Stage: "turn"}) {
+		t.Fatal("unvalidated fields")
+	}
+}

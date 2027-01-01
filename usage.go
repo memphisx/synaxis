@@ -11,6 +11,7 @@ import (
 // Assemble bounded JSON lines independently of the rolling terminal replay.
 // A long line is discarded through its delimiter, including any JSON suffix.
 type usageReader struct {
+	diagnostic     sessionDiagnostic
 	answer         strings.Builder
 	limits         map[string]claudeLimit
 	issue          string
@@ -51,14 +52,15 @@ func (r *usageReader) read(tool string, data []byte, eof bool) {
 
 func (r *usageReader) event(tool string) {
 	var event struct {
-		Text    string
-		Limit   json.RawMessage `json:"rate_limit_info"`
-		IsError bool            `json:"is_error"`
-		Error   json.RawMessage
-		Message json.RawMessage
-		Result  json.RawMessage
-		Exit    *int `json:"exit_code"`
-		Tokens  struct {
+		Diagnostic sessionDiagnostic
+		Text       string
+		Limit      json.RawMessage `json:"rate_limit_info"`
+		IsError    bool            `json:"is_error"`
+		Error      json.RawMessage
+		Message    json.RawMessage
+		Result     json.RawMessage
+		Exit       *int `json:"exit_code"`
+		Tokens     struct {
 			Input, Output *int64
 			Read          *int64 `json:"cache_read"`
 			Write         *int64 `json:"cache_write"`
@@ -97,6 +99,13 @@ func (r *usageReader) event(tool string) {
 	if failed {
 		r.failures++
 		value := strings.ToLower(string(event.Error) + " " + string(event.Message) + " " + string(event.Result) + " " + event.Subtype)
+		d := event.Diagnostic.safe()
+		if d.Stage == "" {
+			d = diagnose("provider", value)
+		}
+		if r.diagnostic.Stage == "" || d.HTTP != 0 || d.Reason != "" || d.Stage != "provider" {
+			r.diagnostic = d
+		}
 		if issue := classifyIssue(value); issue != "" {
 			r.issue = issue
 		} else if r.failures >= 3 && r.issue == "" {
@@ -105,6 +114,7 @@ func (r *usageReader) event(tool string) {
 	} else if event.Type == "turn.completed" || event.Type == "result" {
 		r.issue = ""
 		r.failures = 0
+		r.diagnostic = sessionDiagnostic{}
 	}
 	if r.thread == "" {
 		if tool == "Codex" && event.Type == "thread.started" && threadID.MatchString(event.Thread) {

@@ -5,7 +5,7 @@ import { accessIssue, checkAccess, apiFetch } from './access.js'
 import EmptyState from './EmptyState.vue'
 import RunVitals from './RunVitals.vue'
 import { placement } from './placement.js'
-import { providerIssue } from './providerIssue.js'
+import { providerIssue, sessionDiagnostic } from './providerIssue.js'
 import { onUnmounted } from 'vue'
 import { snapshots } from './transcripts.js'
 function expireSnapshots() {
@@ -2470,15 +2470,27 @@ watch(
             />
             <div
               role="status"
-              v-if="providerIssue(job?.ProviderIssue)"
+              v-if="
+                providerIssue(job?.ProviderIssue) ||
+                sessionDiagnostic(job?.Diagnostic)
+              "
               class="row items-center justify-between q-gutter-sm"
             >
               <span>
-                {{ job.Tool }} · {{ job.Profile }} · {{ providerIssue(job.ProviderIssue) }}
+                {{ job.Tool }} · {{ job.Profile }} ·
+                {{
+                  sessionDiagnostic(job.Diagnostic) ||
+                  providerIssue(job.ProviderIssue)
+                }}
+                <span
+                  v-if="sessionDiagnostic(job.Diagnostic) && job.ProviderIssue"
+                  >{{ providerIssue(job.ProviderIssue) }}</span
+                >
               </span>
               <ProfileLogin
                 v-if="
-                  job.ProviderIssue === 'auth' && job.Tool !== 'Synaxis' &&
+                  job.ProviderIssue === 'auth' &&
+                  job.Tool !== 'Synaxis' &&
                   accessRole === 'owner' &&
                   node.CanProfileLogin
                 "

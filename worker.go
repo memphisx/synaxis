@@ -277,7 +277,8 @@ func (a *agent) applyLocked(c Command) {
 	stage := "validation"
 	defer func() {
 		if p.Status == "failed" {
-			log.Printf("Session %s tool=%q profile=%q failed before launch stage=%s", p.ID, p.Tool, p.Profile, stage)
+			p.Diagnostic = diagnose(stage, string(p.Output))
+			log.Printf("Session %s tool=%q profile=%q failed before launch stage=%s reason=%q", p.ID, p.Tool, p.Profile, stage, p.Diagnostic.Reason)
 		}
 	}()
 	stage = "limits"
@@ -289,6 +290,7 @@ func (a *agent) applyLocked(c Command) {
 		p.Output = []byte("Requested limits unavailable on this client.")
 		return
 	}
+	stage = "workspace"
 	if c.Open == "join" {
 		r := a.loadedCodex.find(c.Profile, c.Conversation)
 		if c.WorkDir != "" || r == nil || (a.launchRoot != nil && (r.dir == "" || !workspaceAllowed(a.workspaceRoot, r.dir))) {
@@ -300,7 +302,6 @@ func (a *agent) applyLocked(c Command) {
 		}
 		p.CodexThread = c.Conversation
 	}
-	stage = "workspace"
 	if !validWorkspace(c.WorkDir) {
 		p.Output = []byte("Expected an absolute working directory.")
 		return
@@ -503,6 +504,7 @@ func (a *agent) applyLocked(c Command) {
 				maps.Copy(p.limits, usage.limits)
 				usage.limits = nil
 			}
+			p.Diagnostic = usage.diagnostic
 			if p.ProviderIssue != usage.issue {
 				if usage.issue != "" {
 					log.Printf("Session %s tool=%q profile=%q provider_issue=%s", p.ID, p.Tool, p.Profile, usage.issue)
@@ -576,7 +578,10 @@ func (a *agent) applyLocked(c Command) {
 		if p.HermesStream && p.Status == "exited" && !usage.hermesSuccess {
 			p.Status = "incomplete"
 		}
-		log.Printf("Session %s finished tool=%q profile=%q status=%q provider_issue=%q", p.ID, p.Tool, p.Profile, p.Status, p.ProviderIssue)
+		if err != nil && p.stopped == "" && p.Diagnostic.Stage == "" {
+			p.Diagnostic = diagnose("process", string(p.Output))
+		}
+		log.Printf("Session %s finished tool=%q profile=%q status=%q provider_issue=%q stage=%q reason=%q http=%d", p.ID, p.Tool, p.Profile, p.Status, p.ProviderIssue, p.Diagnostic.Stage, p.Diagnostic.Reason, p.Diagnostic.HTTP)
 		if p.HermesStream && a.hermes.resume && c.TaskID == "" && p.stopped == "" {
 			id := usage.thread
 			if !usage.hermesSuccess {

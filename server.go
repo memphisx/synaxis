@@ -105,9 +105,10 @@ type permissionDecision struct {
 const maxRunMinutes = 7 * 24 * 60
 
 type Session struct {
-	ChatSaved   bool   `json:",omitempty"`
-	ChatError   bool   `json:",omitempty"`
-	CodexThread string `json:",omitempty"`
+	Diagnostic  sessionDiagnostic `json:",omitzero"`
+	ChatSaved   bool              `json:",omitempty"`
+	ChatError   bool              `json:",omitempty"`
+	CodexThread string            `json:",omitempty"`
 
 	ProviderIssueAt           *time.Time          `json:",omitempty"`
 	ProviderIssue             string              `json:",omitempty"`
@@ -903,6 +904,9 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 			w.WriteHeader(400)
 			return
 		}
+		if c.Action == "start" {
+			w = launchResponse{w, &c}
+		}
 		mu.Lock()
 		defer mu.Unlock()
 		if c.Action == "start-rollout" || c.Action == "stop-rollout" {
@@ -1291,6 +1295,9 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 			p.taskRetry = true
 			http.Error(w, "Unable to save command", 503)
 			return
+		}
+		if c.Action == "start" {
+			log.Printf("launch queued client=%q id=%q tool=%q profile=%q", c.Node, c.ID, c.Tool, c.Profile)
 		}
 		w.Write([]byte(c.ID))
 	})

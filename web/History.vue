@@ -2,7 +2,7 @@
 import SessionChat from './SessionChat.vue'
 import { useChatHistory } from './chatHistory.js'
 import EmptyState from './EmptyState.vue'
-import { providerIssue } from './providerIssue.js'
+import { providerIssue, sessionDiagnostic } from './providerIssue.js'
 import TranscriptDialog from './TranscriptDialog.vue'
 import SessionLabel from './SessionLabel.vue'
 import { usageSummary } from './usage.js'
@@ -92,6 +92,7 @@ const matching = computed(() => {
           r.Profile,
           r.WorkDir,
           providerIssue(r.ProviderIssue),
+          sessionDiagnostic(r.Diagnostic),
           r.status,
           r.client,
         ]
@@ -250,6 +251,9 @@ function canRepeat(row) {
         <div class="content">
           <div>
             <b>{{ r.client }} · {{ r.ID }}</b>
+            <p v-if="sessionDiagnostic(r.Diagnostic)">
+              {{ sessionDiagnostic(r.Diagnostic) }}
+            </p>
             <p v-if="providerIssue(r.ProviderIssue)">
               Possible provider issue · {{ providerIssue(r.ProviderIssue) }}
             </p>

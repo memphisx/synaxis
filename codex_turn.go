@@ -80,9 +80,10 @@ func runCodexTurn(reader io.Reader, input, output io.Writer, c Command, resume s
 		if status != "" {
 			message = "Provider returned HTTP " + status + ". " + message
 		}
-		if message != "" {
-			emit.Encode(rpcMap{"type": "error", "message": message})
+		if message == "" {
+			message = "Codex failed during " + stage + "."
 		}
+		emit.Encode(rpcMap{"type": "error", "message": message, "diagnostic": diagnose(stage, reason)})
 	}
 	request := func(id int, method string, params rpcMap) bool {
 		return send.Encode(rpcMap{"id": id, "method": method, "params": params}) == nil

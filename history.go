@@ -32,6 +32,7 @@ func configuredHistoryLimit() (int, error) {
 // Only lifecycle metadata and numeric usage crosses the storage boundary. Never serialize Report
 // or Session directly: both can contain sensitive terminal data.
 type record struct {
+	Diagnostic                sessionDiagnostic     `json:",omitzero"`
 	ChatSaved                 bool                  `json:",omitempty"`
 	ProviderIssue             string                `json:",omitempty"`
 	Permissions               *[]permissionDecision `json:",omitempty"`
@@ -138,7 +139,8 @@ func (h *history) observe(name string, sessions []*Session, now time.Time) error
 	old := h.rows[name]
 	rows := make([]record, 0, len(old)+len(sessions))
 	for _, s := range sessions {
-		r := record{ChatSaved: s.ChatSaved, Usage: s.Usage, WorkDir: s.WorkDir, Limits: s.Limits, Alert: s.Alert, ID: s.ID, Tool: s.Tool, Profile: s.Profile, Status: s.Status, FirstSeen: now}
+		var previous record
+		r := record{Diagnostic: s.Diagnostic.safe(), ChatSaved: s.ChatSaved, Usage: s.Usage, WorkDir: s.WorkDir, Limits: s.Limits, Alert: s.Alert, ID: s.ID, Tool: s.Tool, Profile: s.Profile, Status: s.Status, FirstSeen: now}
 		if knownIssue(s.ProviderIssue) {
 			r.ProviderIssue = s.ProviderIssue
 		}
@@ -147,6 +149,7 @@ func (h *history) observe(name string, sessions []*Session, now time.Time) error
 		}
 		for _, prev := range old {
 			if prev.ID == s.ID {
+				previous = prev
 				r.ChatSaved = r.ChatSaved || prev.ChatSaved
 				r.AlertLog = prev.AlertLog
 				r.Alert, r.Attempts, r.RetryAt = prev.Alert, prev.Attempts, prev.RetryAt
@@ -179,6 +182,7 @@ func (h *history) observe(name string, sessions []*Session, now time.Time) error
 		} else if r.Ended == nil {
 			r.Ended = &now
 		}
+		logTransition(name, previous, r)
 		rows = append(rows, r)
 	}
 	slices.Reverse(rows)
@@ -187,7 +191,9 @@ func (h *history) observe(name string, sessions []*Session, now time.Time) error
 			continue
 		}
 		if r.Ended == nil {
+			previous := r
 			r.Status = "interrupted"
+			logTransition(name, previous, r)
 			r.Ended = &now
 		}
 		// Keep live reports and outstanding delivery work. Once an alert
@@ -213,7 +219,7 @@ func (h *history) observe(name string, sessions []*Session, now time.Time) error
 
 func sameLifecycle(a, b []*Session) bool {
 	return slices.EqualFunc(a, b, func(x, y *Session) bool {
-		return reflect.DeepEqual(x.LastPermission, y.LastPermission) && reflect.DeepEqual(x.Usage, y.Usage) && x.Limits == y.Limits && x.ID == y.ID && x.Status == y.Status && x.Profile == y.Profile && x.Tool == y.Tool
+		return x.Diagnostic == y.Diagnostic && x.ProviderIssue == y.ProviderIssue && reflect.DeepEqual(x.LastPermission, y.LastPermission) && reflect.DeepEqual(x.Usage, y.Usage) && x.Limits == y.Limits && x.ID == y.ID && x.Status == y.Status && x.Profile == y.Profile && x.Tool == y.Tool
 	})
 }
 
