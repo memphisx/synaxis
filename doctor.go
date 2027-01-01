@@ -9,6 +9,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
+	"time"
 )
 
 // Inspect the invoking shell. A login service can have a different PATH.
@@ -27,6 +29,9 @@ func clientDoctor(w io.Writer) bool {
 			}
 		}
 		fmt.Fprintf(w, "%s  %s\n", tool, status)
+		if versions[tool] != "" {
+			doctorChat(w, tool)
+		}
 	}
 	ok := available
 	if !available {
@@ -90,4 +95,48 @@ func doctorWorkspace(root string) bool {
 	}
 	info, err := os.Stat(root)
 	return err == nil && info.IsDir()
+}
+
+// Report advertised CLI support without creating a conversation or using
+// credentials. A terminal-only installation remains usable.
+func doctorChat(w io.Writer, tool string) {
+	dir, err := os.MkdirTemp("", "synaxis-doctor-")
+	if err != nil {
+		fmt.Fprintln(w, "  Could not create a temporary profile")
+		return
+	}
+	defer os.RemoveAll(dir)
+	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
+	defer cancel()
+	help := func(args ...string) string {
+		cmd := exec.CommandContext(ctx, binaries[tool], append(args, "--help")...)
+		cmd.Dir, cmd.Env, cmd.WaitDelay = dir, profileEnv(dir), time.Second
+		out, err := cmd.Output()
+		if err != nil {
+			return ""
+		}
+		return string(out)
+	}
+	var chat, resume bool
+	switch tool {
+	case "Codex":
+		chat = strings.Contains(help("exec"), "--json")
+		resume = strings.Contains(help("exec", "resume"), "--json")
+	case "Claude Code":
+		h := help()
+		chat = strings.Contains(h, "--print") && strings.Contains(h, "--output-format") && strings.Contains(h, "stream-json")
+		resume = strings.Contains(h, "--resume")
+	case "Hermes":
+		h := help("chat")
+		chat = strings.Contains(h, "--oneshot") && strings.Contains(h, "--format") && strings.Contains(h, "stream-json")
+		resume = strings.Contains(h, "--resume")
+	}
+	switch {
+	case !chat:
+		fmt.Fprintln(w, "  Structured chat unconfirmed. Check the CLI version or use Terminal.")
+	case !resume:
+		fmt.Fprintln(w, "  Structured chat advertised. Resume support unconfirmed.")
+	default:
+		fmt.Fprintln(w, "  Structured chat and resume advertised.")
+	}
 }

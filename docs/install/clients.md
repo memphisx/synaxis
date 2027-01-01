@@ -63,7 +63,7 @@ For optional static registration, set SYNAXIS_CLIENTS to comma-separated name=ke
 
 In **Clients**, select the machine and expand **Install or update a harness**. Choose Codex, Claude Code or Hermes. The guide shows the version the client reported and links to the provider’s instructions. An offline machine shows its last report. Run installation commands on that machine as the client user. Let current sessions finish before upgrading or restarting the client. After reconnecting, confirm the version and open **Profiles** to sign in.
 
-Run `synaxis doctor` as the client user before pairing or after an upgrade. It checks the current shell's PATH, runs each harness with `--version` in a temporary home, validates [launch presets](../workspace/profiles.md#launch-presets) and workspace settings, and checks the connection and CLI defaults of any local brokers it can reach. A background service may have a different PATH.
+Run `synaxis doctor` as the client user before pairing or after an upgrade. It checks the current shell's PATH, runs each harness with `--version` and provider-specific `--help` probes in temporary homes to check structured chat and resume support, validates [launch presets](../workspace/profiles.md#launch-presets) and workspace settings, and checks the connection and CLI defaults of any local brokers it can reach. A background service may have a different PATH.
 
 The command exits with status 1 if every harness is missing, a checked setting is invalid, or a detected client is disconnected or has an unavailable default. A missing broker is normal before setup or with local terminals disabled. Check provider sign-in separately in **Profiles**.
 
