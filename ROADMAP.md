@@ -78,9 +78,12 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [x] Central review of MCP questions, multiple-choice answers, proposals, results and operator decisions.
 - [x] Opt-in Claude Code permission cards, single-use decisions, notification and limited decision history, verified with a fixture.
 - [x] Resume a retained Hermes structured turn in the interactive terminal for provider questions and approvals without repeating the user prompt.
-- [ ] Validate live provider hooks and scoped decisions. The tested Hermes CLI detaches on blocking input in finite mode. Recheck support for in-chat responses when the CLI adds an interactive request channel.
+- [x] Opt-in Hermes ACP chat with form answers, one-time decisions and explicit resume by session ID.
+- [ ] Validate interactive Hermes chat with an ACP-enabled installation and live provider hooks.
 
 ### Profiles and workspaces
+- [x] List Claude Code sessions by profile and select eligible attach and resume IDs.
+- [x] Show provider verification status after sign-in and let the owner retry failed authorization from the same dialog.
 - [x] Link existing or default provider directories with a client-local grant.
 - [x] Show loaded Codex threads from linked and managed shared daemons in Sessions with live state and resume preparation.
 - [x] Open Codex and Claude native pickers, resume by UUID, and attach supported Claude background sessions.
@@ -104,6 +107,7 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [x] Opt-in public GitHub pull request status, file patches and review previews. Submit decisions on GitHub.
 
 ### Durable conversations
+- [x] Owner-only retrieval of full encrypted structured turns and earlier linked messages from online clients, including read-only access through History.
 - [x] Opt-in encrypted chat snapshots in browser storage with manual redaction, expiry, export, deletion and line search.
 - [x] Optional encrypted structured output, provider ID, parent and last decision recovery on managed clients.
 - [x] Extended encrypted local transcripts with prompt and decision history, selectable export and larger live structured replay windows.
@@ -119,6 +123,10 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [x] Configurable age and count limits for encrypted recovery checkpoints.
 
 ### Fleet
+- [x] Server-managed rolling updates with a shared concurrency limit and saved progress.
+- [x] Client-approved provider upgrades with version refresh and launch exclusion.
+- [x] Optional Ed25519 publisher verification for release updates.
+- [ ] Publish a signed release manifest and distribute the publisher public key independently.
 - [x] Retain host peaks for 24 hours and alert on sustained CPU, memory and GPU pressure with the dashboard closed.
 - [x] Generate, install, inspect and remove systemd user services and launchd agents.
 - [x] Compare client and connected replica build revisions and show the harness capability matrix.

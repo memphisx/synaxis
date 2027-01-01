@@ -14,7 +14,7 @@ Upgrade both the control plane and client. As the owner, open **Profiles**, choo
 - **Sign in to Codex** runs `codex login --device-auth`. Follow the device instructions in the panel. The provider account or workspace must allow device authorization.
 - **Configure provider** opens the interactive `hermes model` selector.
 
-The worker uses the same profile as a normal launch and automatically checks status after a successful Claude or Codex login. A running CLI may need to be restarted to pick up changes. Signing in to a linked profile changes the account used by other processes sharing it.
+The worker uses the same profile as a normal launch and automatically checks status after a successful Claude or Codex login. Wait for the verification result in the dialog. If the provider code expired, choose **Try sign-in again** for a fresh code. If the connection dropped, check the profile first to avoid repeating a completed login. A running CLI may need to be restarted to pick up changes. Signing in to a linked profile changes the account used by other processes sharing it.
 
 One sign-in runs per client. The worker cancels it after ten minutes or when its control connection drops. If the control plane switches replicas, check the profile before retrying. The standalone server relays prompts and responses in memory. PostgreSQL replicas share active login state in the encrypted transient client frame in the unlogged live cache. Login output is cleared when the worker reports completion. They are excluded from dashboard snapshots, session history and persistent command queues. **HTTP carries this traffic in clear text.** Use HTTPS or an isolated trusted network.
 
