@@ -21,3 +21,8 @@ func (u *updateStatus) accepts(action string) bool {
 func (c Command) needsIdleUpdater() bool {
 	return c.Action == "start" || c.Action == "profile-login" && c.Operation == "begin" || c.Action == "edit-profile" || c.Action == "check-profile"
 }
+
+type harnessUpdate struct {
+	Tool, Message string
+	Running       bool
+}

@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue'
 import ProviderAvatar from './ProviderAvatar.vue'
-const props = defineProps({ client: Object })
+const props = defineProps({ client: Object, node: Object, api: Function })
 const tools = [
   ['Codex', 'codex', 'https://developers.openai.com/codex/cli/'],
   ['Claude Code', 'claude', 'https://code.claude.com/docs/en/setup'],
@@ -16,6 +16,36 @@ const selected = ref(
 )
 const installed = computed(() => props.client.tools.includes(selected.value[0]))
 const version = computed(() => props.client.host?.Versions?.[selected.value[0]])
+const confirm = ref(''),
+  problem = ref('')
+const managed = computed(() =>
+  props.node?.HarnessUpdaters?.includes(selected.value[0]),
+)
+const busy = computed(
+  () =>
+    !props.client.online ||
+    !!props.node?.HarnessUpdate?.Running ||
+    props.node?.Sessions?.some((s) => s.Status === 'running'),
+)
+function selectTool(tool) {
+ selected.value=tool
+ confirm.value=problem.value=''
+}
+async function update() {
+  const tool = confirm.value
+  confirm.value = ''
+  problem.value = ''
+  try {
+    await props.api({
+      Action: 'update-harness',
+      Node: props.client.name,
+      Tool: tool,
+    })
+  } catch {
+    problem.value =
+      'Update unavailable. Check the client connection, local updater and active sessions.'
+  }
+}
 </script>
 <template>
   <details class="setup">
@@ -26,7 +56,7 @@ const version = computed(() => props.client.host?.Versions?.[selected.value[0]])
         :key="tool[0]"
         type="button"
         :aria-pressed="selected[0] === tool[0]"
-        @click="selected = tool"
+        @click="selectTool(tool)"
       >
         <ProviderAvatar :tool="tool[0]" />{{ tool[0] }}
       </button>
@@ -38,7 +68,26 @@ const version = computed(() => props.client.host?.Versions?.[selected.value[0]])
         installed ? version || 'Detected, version unknown' : 'Missing from PATH'
       }}
     </p>
-    <ol>
+    <p v-if="problem" role="alert">{{ problem }}</p>
+    <p v-if="node?.HarnessUpdate?.Tool === selected[0]" role="status">
+      {{ node.HarnessUpdate.Message }}
+    </p>
+    <template v-if="managed">
+      <p v-if="confirm">
+        Run the locally approved {{ confirm }} updater on {{ client.name }}? New
+        sessions will wait until it finishes.
+      </p>
+      <q-btn
+        no-caps
+        color="primary"
+        :disable="busy"
+        :label="confirm ? 'Confirm update' : 'Update ' + selected[0]"
+        @click="confirm ? update() : (confirm = selected[0])"
+      />
+      <q-btn flat no-caps v-if="confirm" label="Cancel" @click="confirm = ''" />
+      <p v-if="busy">The client must be online and idle.</p>
+    </template>
+    <ol v-else>
       <li v-if="installed">
         Let active sessions finish before updating. Use the same package manager
         that installed the CLI.

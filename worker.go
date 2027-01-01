@@ -42,6 +42,10 @@ type proc struct {
 	input chan string
 }
 type agent struct {
+	harnessPath            string
+	harnessUpdaters        []string
+	harnessResult          *harnessUpdate
+	refreshTools           bool
 	chatResponse           *chatPage
 	updates                *updateStatus
 	updateActions          chan string
@@ -134,11 +138,15 @@ func (a *agent) applyLocked(c Command) {
 		a.chatRequest(c)
 		return
 	}
+	if c.Action == "update-harness" {
+		a.updateHarness(c)
+		return
+	}
 	if c.Action == "update-client" {
 		a.queueUpdate(c)
 		return
 	}
-	if a.updateDrain && c.needsIdleUpdater() {
+	if (a.updateDrain || a.upgradingHarness()) && c.needsIdleUpdater() {
 		return
 	}
 	if c.Action == "profile-login" {
@@ -793,6 +801,7 @@ func worker(name, server, key string, shell, local bool) {
 		running, _ := os.Stat(exe)
 		installed, _ := os.Stat(s.exe)
 		if running != nil && installed != nil && os.SameFile(running, installed) {
+			a.harnessPath = harnessPolicy(home, name, server)
 			a.updateActions = make(chan string, 1)
 			a.pollService(s)
 			go a.releaseMonitor(ctx, s, a.updateActions)
@@ -922,7 +931,11 @@ func (a *agent) stream(ctx context.Context, url, key string, rep *Report) error 
 		a.Lock()
 		n := rep.Node
 		n.Host = a.host
+		n.HarnessUpdaters = a.harnessUpdaters
 		n.ChatHistory = a.recovery != nil && a.recovery.extended && os.Getenv("SYNAXIS_CHAT_HISTORY") == "1"
+		n.HarnessUpdate = a.harnessResult
+		n.HermesStream = a.hermes.stream
+		n.CanHermesUsage = a.hermes.usage
 		n.Update = a.updates
 		n.LoadedCodex = a.loadedCodex
 		n.Capacity, n.CapacityError = a.capacity, a.capacityError

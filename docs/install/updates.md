@@ -64,3 +64,14 @@ Set the window in **Clients → Session capacity**. The client checks that the w
 Open **Clients → Client updates** for individual updates or a rolling batch. Review the machines and release tags, select one to four concurrent updates and choose **Start update**. The control plane saves the queue and dispatches updates as clients report. You can close the dashboard. **Stop dispatch** leaves running jobs alone. A failed update or a 30-minute wait stops further dispatch and leaves running jobs alone. Review failures in Inbox or update history.
 
 A dashboard request can only select the stable tag the client has advertised. It cannot upload a binary, supply a download URL, build source, or override local policy. The updater needs the user's launchd domain on macOS or a systemd user manager with systemd-run on Linux.
+
+## Update a provider CLI
+
+A service user can approve a dedicated executable for each installed provider. Choose an executable you control that updates only that provider, runs without a prompt and exits with a nonzero status on failure. The client runs it without arguments, from the service user's home directory with only HOME, PATH and LANG. Do not approve a generic shell or an executable writable by another user.
+
+```sh
+synaxis harness allow codex /absolute/path/to/update-codex
+synaxis harness disable codex
+```
+
+Provider names are `codex`, `claude` and `hermes`. In **Clients → Install or update a harness**, select the provider and confirm the update. The service refuses busy clients and blocks launches while the installer runs. It checks the CLI version afterwards and refreshes capabilities. An installer has ten minutes. Its output stays out of the dashboard. Rollback for a provider is handled by its package manager.

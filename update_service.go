@@ -170,7 +170,7 @@ func (a *agent) pollService(s clientService) {
 		a.updates = &state
 		a.notify()
 	}
-	busy := a.loggingIn() || a.check != nil && a.check.State == "checking"
+	busy := a.upgradingHarness() || a.loggingIn() || a.check != nil && a.check.State == "checking"
 	for _, p := range a.jobs {
 		if p.Status == "running" {
 			busy = true

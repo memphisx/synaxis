@@ -84,6 +84,17 @@ func (a *agent) monitorHost(ctx context.Context, home, name, server string) {
 			previous = nil
 		}
 		a.Lock()
+		if a.refreshTools {
+			versions = nil
+			a.refreshTools = false
+		}
+		a.harnessUpdaters = nil
+		for tool, path := range harnessGrants(a.harnessPath) {
+			if slices.Contains(a.tools, tool) && safeUpdater(path) {
+				a.harnessUpdaters = append(a.harnessUpdaters, tool)
+			}
+		}
+		slices.Sort(a.harnessUpdaters)
 		a.host = usage
 		a.Unlock()
 		a.notify()

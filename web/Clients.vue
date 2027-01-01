@@ -355,7 +355,13 @@ const current = computed(
       <p v-else-if="client.seen">
         Last report · {{ new Date(client.seen).toLocaleString() }}
       </p>
-      <HarnessSetup v-if="ownerToken" :key="client.name" :client="client" />
+      <HarnessSetup
+        :node="nodes[client.name]"
+        :api="api"
+        v-if="ownerToken"
+        :key="client.name"
+        :client="client"
+      />
       <details>
         <summary>Client capabilities</summary>
         <q-btn

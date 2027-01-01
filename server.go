@@ -376,6 +376,9 @@ type codexInventory struct {
 	Partial bool `json:",omitempty"`
 }
 type Node struct {
+	HarnessUpdaters []string       `json:",omitempty"`
+	HarnessUpdate   *harnessUpdate `json:",omitempty"`
+
 	ChatHistory  bool          `json:",omitempty"`
 	Rollout      *rollout      `json:",omitempty"`
 	Update       *updateStatus `json:",omitempty"`
@@ -911,11 +914,17 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 			http.Error(w, "Exit notifications are not configured", 409)
 			return
 		}
-		if c.needsIdleUpdater() && (p.Update != nil && (p.Update.Draining || p.Update.Pending) || slices.ContainsFunc(p.queue, func(q Command) bool { return q.Action == "update-client" && q.Operation != "check" })) {
+		if c.needsIdleUpdater() && (p.HarnessUpdate != nil && p.HarnessUpdate.Running || p.Update != nil && (p.Update.Draining || p.Update.Pending) || slices.ContainsFunc(p.queue, func(q Command) bool { return q.Action == "update-client" && q.Operation != "check" })) {
 			http.Error(w, "Client is updating. Wait for it to reconnect.", 409)
 			return
 		}
 		switch c.Action {
+		case "update-harness":
+			if !slices.Contains(p.HarnessUpdaters, c.Tool) || !slices.Contains(p.Tools, c.Tool) || p.HarnessUpdate != nil && p.HarnessUpdate.Running || p.Update != nil && (p.Update.Draining || p.Update.Pending) || len(p.queue) > 0 || slices.ContainsFunc(p.Sessions, func(s *Session) bool { return s.Status == "running" }) {
+				http.Error(w, "Client busy or update not enabled", 409)
+				return
+			}
+			c = Command{Action: c.Action, Node: c.Node, Tool: c.Tool, ID: rand.Text()}
 		case "update-client":
 			if !p.Update.accepts(c.Operation) || slices.ContainsFunc(p.queue, func(q Command) bool { return q.Action == "update-client" }) {
 				http.Error(w, "Update unavailable or already queued", 409)

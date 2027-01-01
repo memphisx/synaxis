@@ -29,7 +29,7 @@ type supervision struct {
 }
 
 func (p *peer) slots() int {
-	if p.Update != nil && (p.Update.Pending || p.Update.Draining) {
+	if p.HarnessUpdate != nil && p.HarnessUpdate.Running || p.Update != nil && (p.Update.Pending || p.Update.Draining) {
 		return 0
 	}
 	available := 12
