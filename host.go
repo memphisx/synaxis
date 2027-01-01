@@ -127,7 +127,7 @@ func toolVersions(ctx context.Context, tools []string) map[string]string {
 	}
 	defer os.RemoveAll(dir)
 	for _, tool := range tools {
-		if tool == "Shell" || binaries[tool] == "" {
+		if tool == "Synaxis" || tool == "Shell" || binaries[tool] == "" {
 			continue
 		}
 		probe, cancel := context.WithTimeout(ctx, 3*time.Second)

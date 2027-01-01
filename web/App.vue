@@ -373,11 +373,13 @@ const canRunOnce = computed(
 // still need their native terminal unless a single prompt is requested.
 const oneShot = computed({
   get: () =>
-    modeChoice.value ??
-    (!runTask.value &&
-      !!canRunOnce.value &&
-      (['Codex', 'Claude Code'].includes(tool.value) ||
-        (tool.value === 'Hermes' && !!node.value?.HermesStream))),
+    tool.value === 'Synaxis'
+      ? true
+      : (modeChoice.value ??
+        (!runTask.value &&
+          !!canRunOnce.value &&
+          (['Codex', 'Claude Code'].includes(tool.value) ||
+            (tool.value === 'Hermes' && !!node.value?.HermesStream)))),
   set: (value) => {
     modeChoice.value = value
   },
@@ -517,11 +519,20 @@ watch(
 const customProfile = ref(false)
 const profileChoices = computed(() => [
   ...new Set([
-    'default',
+    ...(tool.value === 'Synaxis' ? [] : ['default']),
     ...(node.value?.Machine?.Profiles?.[tool.value] || []),
   ]),
 ])
-watch([name, tool, page], () => (customProfile.value = false))
+watch([name, tool, page], () => {
+  customProfile.value = false
+  if (
+    tool.value === 'Synaxis' &&
+    page.value === 'New session' &&
+    !runTask.value?.Assignment &&
+    !profileChoices.value.includes(profile.value)
+  )
+    profile.value = profileChoices.value[0] || ''
+})
 function setProfile(p) {
   profile.value = p
   customProfile.value = false
@@ -1082,7 +1093,10 @@ function send(Action, Input = '', Adjustment) {
     OneShot:
       Action === 'start' && oneShot.value
         ? {
-            Model: model.value,
+            Model:
+              tool.value === 'Synaxis'
+                ? node.value.Machine?.APIModels?.[profile.value]
+                : model.value,
             ACP:
               (tool.value === 'Hermes' &&
                 node.value.HermesACP &&
@@ -1097,7 +1111,8 @@ function send(Action, Input = '', Adjustment) {
                 (canStreamCodex.value && nativeCodex.value)) &&
               !!node.value.CanReview,
             Effort:
-              effort.value === 'Default' || tool.value === 'Hermes'
+              effort.value === 'Default' ||
+              ['Hermes', 'Synaxis'].includes(tool.value)
                 ? ''
                 : effort.value,
           }
@@ -1720,7 +1735,9 @@ watch(
                   :aria-pressed="tool === t"
                   @click="changeLaunchTarget(node, t)"
                 >
-                  <ProviderAvatar :tool="t" :size="28" />{{ t }}
+                  <ProviderAvatar :tool="t" :size="28" />{{
+                    t === 'Synaxis' ? 'Synaxis API' : t
+                  }}
                 </button>
               </div>
             </div>
@@ -1736,6 +1753,7 @@ watch(
                   {{ p }}
                 </button>
                 <button
+                  v-if="tool !== 'Synaxis'"
                   :aria-pressed="
                     customProfile || !profileChoices.includes(profile)
                   "
@@ -1746,7 +1764,10 @@ watch(
               </div>
             </div>
             <q-input
-              v-if="customProfile || !profileChoices.includes(profile)"
+              v-if="
+                tool !== 'Synaxis' &&
+                (customProfile || !profileChoices.includes(profile))
+              "
               outlined
               dense
               label="Profile"
@@ -1767,7 +1788,7 @@ watch(
               />
             </div>
             <div
-              v-if="canRunOnce && !runTask"
+              v-if="canRunOnce && !runTask && tool !== 'Synaxis'"
               class="pick"
               role="group"
               aria-label="Session mode"
@@ -1787,7 +1808,7 @@ watch(
               </div>
             </div>
             <q-toggle
-              v-if="canRunOnce && runTask"
+              v-if="canRunOnce && runTask && tool !== 'Synaxis'"
               v-model="oneShot"
               label="Use one-shot options" />
             <p v-if="node.Machine?.Links?.[tool]?.[profile]">
@@ -1871,7 +1892,14 @@ watch(
               </p>
             </template>
             <template v-if="oneShot">
+              <p v-if="tool === 'Synaxis'">
+                {{
+                  node.Machine?.APIModels?.[profile] || 'Choose an API profile'
+                }}
+                · Structured chat · Up to six previous exchanges in context
+              </p>
               <details
+                v-else
                 class="model-options"
                 :open="!!model || effort !== 'Default'"
               >
@@ -2216,6 +2244,7 @@ watch(
                   !validDir ||
                   !online(node) ||
                   !tools.includes(tool) ||
+                  (tool === 'Synaxis' && !node.Machine?.APIModels?.[profile]) ||
                   (runTask && runTask.To !== name) ||
                   !/^[a-zA-Z0-9_-]{1,48}$/.test(profile) ||
                   !limitsValid
@@ -2324,8 +2353,7 @@ watch(
                   codexLabel(name, job)?.Title ||
                   job?.Tool ||
                   'Conversation'
-                }}</strong
-                ><span>{{ name }} · {{ job?.Profile }}</span>
+                }}</strong><span>{{ name }} · {{ job?.Profile }}</span>
               </div>
             </div>
             <template v-if="job">
@@ -2643,8 +2671,7 @@ watch(
             ]"
             :key="label"
           >
-            <span>{{ label }}</span
-            ><b>{{ value }}</b>
+            <span>{{ label }}</span><b>{{ value }}</b>
           </div>
           <SessionUsage :job="job" :online="online(node)" />
           <details class="identifiers">

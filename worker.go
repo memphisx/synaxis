@@ -27,6 +27,7 @@ import (
 )
 
 type proc struct {
+	messages                  []apiMessage
 	limits                    map[string]claudeLimit
 	archive                   *turnArchive
 	timer                     *time.Timer
@@ -42,6 +43,7 @@ type proc struct {
 	input chan string
 }
 type agent struct {
+	apiProfiles            map[string]apiProfile
 	harnessPath            string
 	harnessUpdaters        []string
 	harnessResult          *harnessUpdate
@@ -319,6 +321,10 @@ func (a *agent) applyLocked(c Command) {
 		p.Output = []byte("The selected checkout must be clean and at the published commit. Review its Git state before retrying.")
 		return
 	}
+	if c.Tool == "Synaxis" && c.TaskID != "" && c.OneShot == nil {
+		c.OneShot = &runOptions{}
+		p.OneShot = c.OneShot
+	}
 	env, err := a.launchEnv(c.Tool, c.Profile)
 	if err != nil {
 		p.Output = []byte(err.Error())
@@ -365,7 +371,22 @@ func (a *agent) applyLocked(c Command) {
 		p.Output = []byte(err.Error())
 		return
 	}
-	cmd := exec.Command(binaries[c.Tool], args...)
+	var cmd *exec.Cmd
+	if c.Tool == "Synaxis" {
+		self, e := os.Executable()
+		if e != nil {
+			p.Output = []byte("API runner unavailable.")
+			return
+		}
+		cmd = exec.Command(self, "-api-turn")
+		cmd.Stdin, err = a.prepareAPI(c, p, parent, thread)
+		if err != nil {
+			p.Output = []byte(err.Error())
+			return
+		}
+	} else {
+		cmd = exec.Command(binaries[c.Tool], args...)
+	}
 	if c.Tool == "Claude Code" && c.Image != "" {
 		if a.host == nil || !a.host.Options[c.Tool].ImageStream || c.OneShot == nil {
 			p.Output = []byte("Claude image input unavailable.")
@@ -385,7 +406,7 @@ func (a *agent) applyLocked(c Command) {
 		}
 	}
 	var closeHook func()
-	if c.OneShot != nil && c.OneShot.Review && !c.OneShot.Native {
+	if (c.OneShot != nil && c.OneShot.Review && !c.OneShot.Native) || (c.Tool == "Synaxis" && len(a.apiProfiles[c.Profile].Files) > 0) {
 		closeHook, err = a.attachPermissionHook(cmd, p)
 		if err != nil {
 			releaseGroup(group)
@@ -453,7 +474,7 @@ func (a *agent) applyLocked(c Command) {
 		buf := make([]byte, 8192)
 		for {
 			n, err := tty.Read(buf)
-			if c.OneShot != nil && (c.Tool == "Codex" || c.Tool == "Claude Code" || p.HermesStream) {
+			if c.OneShot != nil && (c.Tool == "Synaxis" || c.Tool == "Codex" || c.Tool == "Claude Code" || p.HermesStream) {
 				usage.read(c.Tool, buf[:n], err != nil)
 			}
 			// Disk sync must not hold the agent mutex during terminal bursts.
@@ -509,7 +530,9 @@ func (a *agent) applyLocked(c Command) {
 		if closeHook != nil {
 			closeHook()
 		}
-		usage.totals.EstimatedUSD = hermesCost(costDir)
+		if c.Tool != "Synaxis" {
+			usage.totals.EstimatedUSD = hermesCost(costDir)
+		}
 		defer releaseGroup(group)
 		savedChat := chatLog != nil && chatLog.write(nil, true) == nil
 		a.Lock()
@@ -551,6 +574,12 @@ func (a *agent) applyLocked(c Command) {
 		if p.Status == "exited" && (!p.HermesStream || a.hermes.resume) && c.TaskID == "" && usage.thread != "" && (thread == "" || thread == usage.thread) {
 			p.saved = time.Now().UTC()
 			p.thread = usage.thread
+			if c.Tool == "Synaxis" {
+				p.messages = append(p.messages, apiMessage{"assistant", usage.answer.String()})
+				if len(p.messages) > 12 {
+					p.messages = slices.Clone(p.messages[len(p.messages)-12:])
+				}
+			}
 			p.CanContinue = true
 			a.checkpoint()
 		} else if !p.saved.IsZero() {
@@ -656,6 +685,14 @@ func (a *agent) sample() {
 func (a *agent) machineInfo() *machineInfo {
 	info := &machineInfo{Presets: a.presets.names(), MCPServers: a.presets.servers(), Defaults: map[string]map[string]profileDefaults{}, Archived: map[string][]string{}, OS: runtime.GOOS, Arch: runtime.GOARCH, CPUs: runtime.NumCPU(), Profiles: make(map[string][]string)}
 	for _, tool := range a.tools {
+		if tool == "Synaxis" {
+			info.APIModels = make(map[string]string)
+			for name, cfg := range a.apiProfiles {
+				info.APIModels[name] = cfg.Model
+			}
+			info.Profiles[tool] = slices.Sorted(maps.Keys(info.APIModels))
+			continue
+		}
 		dir := filepath.Join(a.root, tool)
 		stat, err := os.Lstat(dir)
 		if os.IsNotExist(err) {
@@ -776,6 +813,13 @@ func worker(name, server, key string, shell, local bool) {
 		if _, err := exec.LookPath(binaries[tool]); err == nil {
 			a.tools = append(a.tools, tool)
 		}
+	}
+	a.apiProfiles, err = loadAPIProfiles(os.Getenv("SYNAXIS_API_PROFILES"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	if len(a.apiProfiles) > 0 {
+		a.tools = append(a.tools, "Synaxis")
 	}
 	log.Printf("%s offers %v", name, a.tools)
 	var taskTools []string
@@ -1044,10 +1088,13 @@ func clientArgs(c Command, thread string, stream bool, costDir string) ([]string
 			return args, nil
 		}
 	}
-	if thread != "" && (!validThread(c.Tool, thread) || c.OneShot == nil || c.TaskID != "" || (c.Tool != "Codex" && c.Tool != "Claude Code" && !(c.Tool == "Hermes" && stream))) {
+	if thread != "" && (!validThread(c.Tool, thread) || c.OneShot == nil || c.TaskID != "" || (c.Tool != "Synaxis" && c.Tool != "Codex" && c.Tool != "Claude Code" && !(c.Tool == "Hermes" && stream))) {
 		return nil, fmt.Errorf("invalid continuation")
 	}
 	if c.TaskID == "" && c.OneShot == nil {
+		if c.Tool == "Synaxis" {
+			return nil, errors.New("API profiles require a prompt")
+		}
 		return nil, nil
 	}
 	if (c.TaskID != "" && !valid.MatchString(c.TaskID)) || !validInstruction(c.Input) || !c.OneShot.valid(c.Tool) {
@@ -1071,6 +1118,8 @@ func clientArgs(c Command, thread string, stream bool, costDir string) ([]string
 	}
 	var args []string
 	switch c.Tool {
+	case "Synaxis":
+		return []string{"-api-turn"}, nil
 	case "Codex":
 		args = []string{"exec"}
 		if thread != "" {

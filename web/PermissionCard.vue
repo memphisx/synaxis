@@ -10,6 +10,24 @@ const props = defineProps({
 const busy = ref(false)
 const answer = ref('')
 const picks = ref([])
+const share = computed(() => {
+  if (
+    props.session.Tool !== 'Synaxis' ||
+    props.session.Permission.Tool !== 'ShareFile'
+  )
+    return
+  try {
+    const { file, model, send_to } = JSON.parse(props.session.Permission.Input)
+    if ([file, model, send_to].every((v) => typeof v === 'string' && v))
+      return {
+        file: visible(file),
+        model: visible(model),
+        destination: visible(send_to),
+      }
+  } catch {
+    return
+  }
+})
 const question = computed(() => props.session.Permission.Question)
 const reply = computed(() =>
   props.session.Permission.Multiple ? picks.value : answer.value.trim(),
@@ -63,11 +81,16 @@ async function decide(Input) {
       {{ session.ID.slice(-8) }}</small
     >
     <h3 v-if="question">Hermes has a question</h3>
+    <h3 v-else-if="share">Share {{ share.file }} with {{ share.model }}?</h3>
     <h3 v-else>Permission requested · {{ session.Permission.Tool }}</h3>
     <p v-if="session.Permission.CWD">
       Directory · {{ visible(session.Permission.CWD) }}
     </p>
-    <pre>{{ visible(session.Permission.Input) }}</pre>
+    <p v-if="share">
+      The worker will send the contents of this file to {{ share.destination }}.
+      Only approve if the file is safe to share with this provider.
+    </p>
+    <pre v-else>{{ visible(session.Permission.Input) }}</pre>
     <p>
       Applies to this request only. Expires at
       {{ new Date(session.Permission.Expires).toLocaleTimeString() }}.

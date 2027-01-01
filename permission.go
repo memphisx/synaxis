@@ -79,9 +79,11 @@ func (a *agent) attachPermissionHook(cmd *exec.Cmd, p *proc) (func(), error) {
 	}
 	done := make(chan struct{})
 	closeHook := func() { close(done); listener.Close(); os.Remove(dir) }
-	command := "'" + strings.ReplaceAll(exe, "'", "'\\''") + "' -permission-hook"
-	settings, _ := json.Marshal(map[string]any{"hooks": map[string]any{"PermissionRequest": []any{map[string]any{"hooks": []any{map[string]any{"type": "command", "command": command, "timeout": 310}}}}}})
-	cmd.Args = append([]string{cmd.Args[0], "--settings", string(settings)}, cmd.Args[1:]...)
+	if p.Tool != "Synaxis" {
+		command := "'" + strings.ReplaceAll(exe, "'", "'\\''") + "' -permission-hook"
+		settings, _ := json.Marshal(map[string]any{"hooks": map[string]any{"PermissionRequest": []any{map[string]any{"hooks": []any{map[string]any{"type": "command", "command": command, "timeout": 310}}}}}})
+		cmd.Args = append([]string{cmd.Args[0], "--settings", string(settings)}, cmd.Args[1:]...)
+	}
 	cmd.Env = append(cmd.Env, "SYNAXIS_PERMISSION_SOCKET="+path)
 	go func() {
 		for {

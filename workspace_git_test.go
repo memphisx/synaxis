@@ -14,6 +14,10 @@ import (
 // The Go test binary replaces main. Exercise the same directory-descriptor
 // handoff that a packaged worker uses when launching Git.
 func TestMain(m *testing.M) {
+	if len(os.Args) == 2 && os.Args[1] == "-api-turn" {
+		apiMain()
+		os.Exit(0)
+	}
 	if len(os.Args) > 1 && os.Args[1] == "-workspace-exec" {
 		if err := workspaceExec(os.Args[2:]); err != nil {
 			fmt.Fprintln(os.Stderr, err)

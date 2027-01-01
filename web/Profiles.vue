@@ -149,7 +149,18 @@ watch(tool, () => {
           v-model="tool"
           :options="tools"
         />
-        <p v-else>No supported harness reported on this client.</p>
+        <p v-else-if="!node?.Machine?.APIModels">
+          No supported harness reported on this client.
+        </p>
+        <template v-if="node?.Machine?.APIModels">
+          <h3>Synaxis API</h3>
+          <p v-for="(model, name) in node.Machine.APIModels" :key="name">
+            {{ name }} · {{ model }}
+          </p>
+          <small
+            >Managed on this worker. Select a profile in New session.</small
+          >
+        </template>
         <template v-if="tool">
           <small>PROFILE DIRECTORIES</small>
           <p v-if="!names">

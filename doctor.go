@@ -33,7 +33,15 @@ func clientDoctor(w io.Writer) bool {
 			doctorChat(w, tool)
 		}
 	}
-	ok := available
+	profiles, profileErr := loadAPIProfiles(os.Getenv("SYNAXIS_API_PROFILES"))
+	if profileErr != nil {
+		fmt.Fprintln(w, profileErr)
+	}
+	if len(profiles) > 0 {
+		available = true
+		fmt.Fprintf(w, "Synaxis API  %d configured profiles (offline check)\n", len(profiles))
+	}
+	ok := available && profileErr == nil
 	if !available {
 		fmt.Fprintln(w, "Install a harness or add its directory to PATH before starting a harness client.")
 	}

@@ -245,8 +245,7 @@ const current = computed(
         >
           <template v-if="total && Number.isFinite(value)">
             <div class="row justify-between">
-              <span>{{ label }}</span
-              ><span>{{
+              <span>{{ label }}</span><span>{{
                 label === 'CPU'
                   ? value.toFixed(1) + '%'
                   : capacity(value) + ' / ' + capacity(total)
@@ -406,7 +405,12 @@ const current = computed(
             </thead>
             <tbody>
               <tr
-                v-for="tool in ['Codex', 'Claude Code', 'Hermes']"
+                v-for="tool in [
+                  'Codex',
+                  'Claude Code',
+                  'Hermes',
+                  ...(client.tools.includes('Synaxis') ? ['Synaxis'] : []),
+                ]"
                 :key="tool"
               >
                 <th scope="row">{{ tool }}</th>
@@ -436,6 +440,7 @@ const current = computed(
                   {{
                     client.tools.includes(tool) &&
                     nodes[client.name].CanCheckProfile &&
+                    tool !== 'Synaxis' &&
                     tool !== 'Hermes'
                       ? 'Yes'
                       : '—'

@@ -88,7 +88,7 @@ export function runEvents(raw, tool, finished = false) {
           }
         }
       }
-    } else if (tool === 'Codex') {
+    } else if (tool === 'Codex' || tool === 'Synaxis') {
       if (
         e.type === 'agent.delta' &&
         typeof e.id === 'string' &&

@@ -76,7 +76,7 @@ func (r *runOptions) valid(tool string) bool {
 	switch tool {
 	case "Codex", "Claude Code":
 		return r.Effort == "" || r.Effort == "low" || r.Effort == "medium" || r.Effort == "high" || r.Effort == "xhigh" || r.Effort == "max" && tool == "Claude Code"
-	case "Hermes":
+	case "Hermes", "Synaxis":
 		return r.Effort == ""
 	}
 	return false
@@ -184,6 +184,7 @@ func (d profileDefaults) valid(tool string) bool {
 }
 
 type machineInfo struct {
+	APIModels     map[string]string                     `json:",omitempty"`
 	MCPServers    map[string][]string                   `json:",omitempty"`
 	Presets       map[string][]string                   `json:",omitempty"`
 	LocalProfiles map[string]string                     `json:",omitempty"`
@@ -461,14 +462,14 @@ func (s *Session) followUp(c Command) (Command, bool) {
 	if c.Image != "" && (s.OneShot == nil || (s.Tool != "Claude Code" && (!s.OneShot.Native || s.Tool != "Codex"))) {
 		return Command{}, false
 	}
-	if !s.CanContinue || (s.Status != "exited" && !(s.Recovered && s.Status == "interrupted")) || s.OneShot == nil || (s.Tool != "Codex" && s.Tool != "Claude Code" && !(s.Tool == "Hermes" && s.HermesStream)) || c.Parent != s.ID || c.TaskID != "" || !validInstruction(c.Input) {
+	if !s.CanContinue || (s.Status != "exited" && !(s.Recovered && s.Status == "interrupted")) || s.OneShot == nil || (s.Tool != "Synaxis" && s.Tool != "Codex" && s.Tool != "Claude Code" && !(s.Tool == "Hermes" && s.HermesStream)) || c.Parent != s.ID || c.TaskID != "" || !validInstruction(c.Input) {
 		return Command{}, false
 	}
 	return Command{Action: "start", Node: c.Node, ID: c.ID, Parent: s.ID, Image: c.Image, Input: c.Input, Tool: s.Tool, Profile: s.Profile, WorkDir: s.WorkDir, Limits: s.Limits, TimeoutMinutes: s.TimeoutMinutes, OneShot: s.OneShot}, true
 }
 
 func (c Command) validProfileEdit() bool {
-	if c.Tool == "Shell" || binaries[c.Tool] == "" || !valid.MatchString(c.Profile) || !valid.MatchString(c.ID) {
+	if c.Tool == "Synaxis" || c.Tool == "Shell" || binaries[c.Tool] == "" || !valid.MatchString(c.Profile) || !valid.MatchString(c.ID) {
 		return false
 	}
 	if c.Operation == "defaults" {
@@ -582,7 +583,7 @@ type peer struct {
 }
 
 var valid = regexp.MustCompile("^[a-zA-Z0-9_-]{1,48}$")
-var binaries = map[string]string{"Codex": "codex", "Claude Code": "claude", "Hermes": "hermes", "Shell": "/bin/sh"}
+var binaries = map[string]string{"Synaxis": "builtin", "Codex": "codex", "Claude Code": "claude", "Hermes": "hermes", "Shell": "/bin/sh"}
 
 func authorized(r *http.Request, key string) bool {
 	return len(key) >= 24 && subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+key)) == 1
@@ -1092,6 +1093,10 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 			}
 			if binaries[c.Tool] == "" || !valid.MatchString(c.Profile) {
 				w.WriteHeader(400)
+				return
+			}
+			if c.Tool == "Synaxis" && (p.Machine == nil || p.Machine.APIModels[c.Profile] == "" || (c.OneShot == nil && c.TaskID == "") || c.OneShot != nil && c.OneShot.Model != "" && c.OneShot.Model != p.Machine.APIModels[c.Profile]) {
+				http.Error(w, "Choose a configured API profile and its default model", 400)
 				return
 			}
 			if p.Capacity.spent(h.rows[c.Node], c.Tool, c.Profile) {

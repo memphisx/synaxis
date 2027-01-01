@@ -5,7 +5,7 @@ tmp=$(mktemp -d)
 client=
 daemon=
 reviewer=
-unset SYNAXIS_GIT_SOURCES SYNAXIS_FIXTURE_REVIEW_REPO SYNAXIS_FIXTURE_START
+unset SYNAXIS_API_PROFILES SYNAXIS_GIT_SOURCES SYNAXIS_FIXTURE_REVIEW_REPO SYNAXIS_FIXTURE_START
 servers=()
 database=
 cleanup(){
@@ -171,6 +171,7 @@ gitpath=$(dirname "$(command -v git)")
 export SYNAXIS_FIXTURE_ATLAS="$tmp/start-atlas"
 (
  while [[ ! -e "$SYNAXIS_FIXTURE_ATLAS" ]];do sleep .2;done
+ export SYNAXIS_API_PROFILES="$SYNAXIS_FIXTURE_ATLAS.json"
  export SYNAXIS_PROFILE_PRESETS_FILE="$tmp/presets.json"
  echo '{"docs-server":{"Tool":"Codex","MCP":"/usr/bin/true"},"review-mode":{"Tool":"Codex","Env":{"TZ":"UTC"}}}' > "$SYNAXIS_PROFILE_PRESETS_FILE"
  chmod 600 "$SYNAXIS_PROFILE_PRESETS_FILE"

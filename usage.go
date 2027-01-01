@@ -11,6 +11,7 @@ import (
 // Assemble bounded JSON lines independently of the rolling terminal replay.
 // A long line is discarded through its delimiter, including any JSON suffix.
 type usageReader struct {
+	answer         strings.Builder
 	limits         map[string]claudeLimit
 	issue          string
 	failures       int
@@ -50,6 +51,7 @@ func (r *usageReader) read(tool string, data []byte, eof bool) {
 
 func (r *usageReader) event(tool string) {
 	var event struct {
+		Text    string
 		Limit   json.RawMessage `json:"rate_limit_info"`
 		IsError bool            `json:"is_error"`
 		Error   json.RawMessage
@@ -66,16 +68,26 @@ func (r *usageReader) event(tool string) {
 		Subtype string
 		Type    string
 		Usage   struct {
-			Input  *int64 `json:"input_tokens"`
-			Output *int64 `json:"output_tokens"`
-			Cached *int64 `json:"cached_input_tokens"`
-			Read   *int64 `json:"cache_read_input_tokens"`
-			Write  *int64 `json:"cache_creation_input_tokens"`
+			Estimate *float64 `json:"estimated_usd"`
+			Input    *int64   `json:"input_tokens"`
+			Output   *int64   `json:"output_tokens"`
+			Cached   *int64   `json:"cached_input_tokens"`
+			Read     *int64   `json:"cache_read_input_tokens"`
+			Write    *int64   `json:"cache_creation_input_tokens"`
 		}
 		Cost *float64 `json:"total_cost_usd"`
 	}
 	if json.Unmarshal(r.line, &event) != nil {
 		return
+	}
+	if tool == "Synaxis" {
+		if event.Type == "agent.delta" {
+			r.answer.WriteString(event.Text)
+		}
+		if event.Type == "turn.completed" {
+			r.totals.EstimatedUSD = event.Usage.Estimate
+		}
+		tool = "Codex" // shared structured event format
 	}
 	if tool == "Claude Code" && event.Type == "rate_limit_event" {
 		r.claudeLimit(event.Limit)

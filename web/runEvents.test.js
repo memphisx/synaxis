@@ -183,3 +183,14 @@ test('Codex streams one answer and replaces the draft with the final text', () =
     ['Reviewed tests', 'Good morning!', '25% context used'],
   )
 })
+test('Synaxis API combines streamed content and displays usage', () => {
+  const stream = raw([
+    { type: 'agent.delta', id: 'abc', text: 'Hello ' },
+    { type: 'agent.delta', id: 'abc', text: '🌊' },
+    { type: 'turn.completed', usage: { input_tokens: 5, output_tokens: 2 } },
+  ])
+  assert.deepEqual(
+    runEvents(stream, 'Synaxis').map((r) => r.text),
+    ['Hello 🌊', '5 input tokens · 2 output tokens'],
+  )
+})

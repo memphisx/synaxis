@@ -15,6 +15,10 @@ import (
 var clientChannel = "development"
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "-api-turn" {
+		apiMain()
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "harness" {
 		if err := configureHarness(os.Args[2:]); err != nil {
 			log.Fatal(err)

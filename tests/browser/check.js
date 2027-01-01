@@ -1,9 +1,17 @@
+import { createServer } from 'node:http'
 import { spawn, execFileSync } from 'node:child_process'
 import { once } from 'node:events'
 import jsQR from 'jsqr'
 import { chromium } from 'playwright-core'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
+const provider = createServer((req, res) => {
+  req.resume()
+  res.setHeader('Content-Type', 'text/event-stream')
+  res.end(
+    'data: {"choices":[{"delta":{"content":"API fixture reply"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n',
+  )
+})
 const b = await chromium.launch({ executablePath: process.env.CHROME })
 try {
   const page = await b.newPage({ viewport: { width: 1440, height: 1000 } })
@@ -114,6 +122,18 @@ try {
     await click('Pair your first client')
     await page.getByLabel('New client name').waitFor()
     await page.getByText(/synaxis -client desk/).waitFor()
+    provider.listen(0, '127.0.0.1')
+    await once(provider, 'listening')
+    await writeFile(
+      process.env.SYNAXIS_FIXTURE_ATLAS + '.json',
+      JSON.stringify({
+        default: {
+          Model: 'test-model',
+          Endpoint: `http://127.0.0.1:${provider.address().port}/v1/chat/completions`,
+        },
+      }),
+      { mode: 0o600 },
+    )
     await writeFile(process.env.SYNAXIS_FIXTURE_ATLAS, 'start')
     await page
       .locator('.clients strong')
@@ -564,6 +584,15 @@ try {
   )
   await nav('Sessions')
   await click('+ New session')
+  if (process.env.SYNAXIS_FIXTURE_ATLAS) {
+    await click('Synaxis API')
+    await page.getByText(/test-model · Structured chat/).waitFor()
+    await page.getByLabel('Prompt', { exact: true }).fill('Try API')
+    await click('Start session')
+    await page.getByText('API fixture reply', { exact: true }).waitFor()
+    await page.getByRole('link', { name: '← Sessions' }).click()
+    await click('+ New session')
+  }
   await click('Hermes')
   await page.getByText('Structured chat').click()
   await click('Recover from snapshot')
@@ -589,9 +618,12 @@ try {
     mimeType: 'text/plain',
     buffer: Buffer.from('Test notes'),
   }
-  const pick = () =>
-    page.getByLabel('Choose a text file').setInputFiles(attachment)
-  await pick()
+  const pick = (scope) =>
+    page
+      .locator(scope)
+      .getByLabel('Choose a text file')
+      .setInputFiles(attachment)
+  await pick('.launch')
   await click('Insert into prompt')
   assert.match(
     await page.getByLabel('Prompt', { exact: true }).inputValue(),
@@ -621,7 +653,7 @@ try {
   assert.match(rerun.Input, /Test notes/)
   await page.getByText('First reply', { exact: true }).waitFor()
   await page.getByLabel('Message the session').fill('Continue')
-  await pick()
+  await pick('.session-panel')
   await click('Discard file')
   assert.equal(
     await page.getByLabel('Message the session').inputValue(),
@@ -1616,5 +1648,6 @@ try {
   assert.deepEqual(errors, [])
   console.log('Dashboard smoke test passed')
 } finally {
+  provider.close()
   await b.close()
 }

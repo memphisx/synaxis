@@ -703,7 +703,7 @@ func directory(keys map[string]string, peers map[string]*peer, actor string, now
 		if p := peers[name]; p != nil && now.Sub(p.Seen) < 5*time.Second {
 			info.Online = true
 			info.Available = max(0, p.slots())
-			for _, tool := range []string{"Codex", "Claude Code", "Hermes"} {
+			for _, tool := range []string{"Codex", "Claude Code", "Hermes", "Synaxis"} {
 				if p.supportsTask(tool) {
 					info.Harnesses = append(info.Harnesses, tool)
 				}

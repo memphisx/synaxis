@@ -93,7 +93,12 @@ export function diagnosticSnapshot(n, connected) {
     slots: numeric(n.Capacity?.Limit),
     draining: !!n.Capacity?.Drain,
     capacityError: !!n.CapacityError,
-    providers: ['Codex', 'Claude Code', 'Hermes'].map((tool) => {
+    providers: [
+      'Codex',
+      'Claude Code',
+      'Hermes',
+      ...(n.Tools?.includes('Synaxis') ? ['Synaxis'] : []),
+    ].map((tool) => {
       const version = h.Versions?.[tool]
       return {
         tool,

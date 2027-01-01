@@ -109,6 +109,12 @@ func (s clientService) render() (string, error) {
 	} else if mode != "" {
 		env = append(env, [2]string{"SYNAXIS_WORKSPACE_GIT", mode})
 	}
+	if raw := os.Getenv("SYNAXIS_API_PROFILES"); raw != "" {
+		if _, err := loadAPIProfiles(raw); err != nil {
+			return "", err
+		}
+		env = append(env, [2]string{"SYNAXIS_API_PROFILES", raw})
+	}
 	if raw := os.Getenv("SYNAXIS_PROFILE_PRESETS_FILE"); raw != "" {
 		if _, err := readPresets(raw); err != nil {
 			return "", err

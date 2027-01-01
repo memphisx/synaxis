@@ -20,6 +20,8 @@ import (
 
 // Explicit allowlist. Never include a Command, raw Session, or process environment.
 type checkpoint struct {
+	APIContext                         []apiMessage        `json:",omitempty"`
+	APIProfile                         string              `json:",omitempty"`
 	Transcript                         *turnArchive        `json:",omitempty"`
 	Interrupted                        bool                `json:",omitempty"`
 	ReadOnly                           bool                `json:",omitempty"`
@@ -162,10 +164,16 @@ func (a *agent) restore() error {
 		if store.record && len(r.Output) <= 32768 && r.Offset >= 0 && r.Offset <= 1<<60 {
 			session.Output, session.Offset, session.Parent, session.LastPermission = r.Output, r.Offset, r.Parent, r.Decision
 		}
+		if r.Tool == "Synaxis" {
+			cfg, ok := a.apiProfiles[r.Profile]
+			if !ok || !store.extended || r.Interrupted || len(r.APIContext) == 0 || len(r.APIContext) > 12 || r.APIProfile != cfg.identity() {
+				continue
+			}
+		}
 		if !store.extended {
 			r.Transcript = nil
 		}
-		a.jobs = append(a.jobs, &proc{archive: r.Transcript, thread: r.Thread, saved: r.Saved, Session: session})
+		a.jobs = append(a.jobs, &proc{messages: r.APIContext, archive: r.Transcript, thread: r.Thread, saved: r.Saved, Session: session})
 	}
 	return a.persistRecovery()
 }
@@ -191,6 +199,13 @@ func (a *agent) persistRecovery() error {
 			}
 		}
 		r := checkpoint{TimeoutMinutes: p.TimeoutMinutes, ID: p.ID, Tool: p.Tool, Profile: p.Profile, WorkDir: dir, Thread: p.thread, Options: *p.OneShot, Limits: p.Limits, Usage: p.Usage, Saved: p.saved, Interrupted: inFlight || p.Status == "interrupted", ReadOnly: !inFlight && !p.CanContinue}
+		if p.Tool == "Synaxis" {
+			if !store.extended || p.Status != "exited" || len(p.messages) == 0 {
+				continue
+			}
+			r.APIContext = p.messages
+			r.APIProfile = a.apiProfiles[p.Profile].identity()
+		}
 		if store.extended && store.record {
 			r.Transcript = p.archive
 		}
