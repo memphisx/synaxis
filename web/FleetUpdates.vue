@@ -1,24 +1,19 @@
 <script setup>
-import { ref, computed, onUnmounted } from 'vue'
-import { batchPlan, batchResult, eligible, updateLabel } from './updates.js'
+import { ref, computed } from 'vue'
+import { batchPlan, eligible, updateLabel } from './updates.js'
 const props = defineProps({ nodes: Object, api: Function, connected: Boolean })
 const scope = ref([])
 const limit = ref(1)
-const queue = ref([])
-const running = ref([])
-const completed = ref(0)
-const message = ref('')
-const busy = computed(() => !!(queue.value.length || running.value.length))
+const rollout=computed(()=>Object.values(props.nodes).find(n=>n.Rollout)?.Rollout)
+const message=ref('')
+const busy=computed(()=>rollout.value&&!rollout.value.Message)
+const completed=computed(()=>rollout.value?.Items.filter(p=>p.Done).length)
+const queue=computed(()=>rollout.value?.Items.filter(p=>!p.Done&&p.Started.startsWith("0001")))
+const running=computed(()=>rollout.value?.Items.filter(p=>!p.Done&&!p.Started.startsWith("0001")))
 const available = computed(() => batchPlan(props.nodes))
 const rows = computed(() =>
   Object.entries(props.nodes).filter(([, n]) => n.Update),
 )
-let timer,
-  closed = false
-onUnmounted(() => {
-  closed = true
-  clearTimeout(timer)
-})
 async function check(name) {
   try {
     await props.api({ Node: name, Action: 'update-client', Operation: 'check' })
@@ -27,66 +22,15 @@ async function check(name) {
     message.value = e.message
   }
 }
-function stop(reason) {
-  queue.value = []
-  message.value = reason
+async function stop(){
+try{ await props.api({Action:'stop-rollout',ID:rollout.value.ID});message.value='' }catch(e){message.value=e.message}
 }
-async function advance() {
-  if (closed) return
-  for (const item of [...running.value]) {
-    const result = batchResult(item, props.nodes[item.name])
-    if (result === 'waiting' && Date.now() < item.until) continue
-    running.value = running.value.filter((p) => p.name !== item.name)
-    if (result === 'done') completed.value++
-    else
-      stop(
-        'Paused at ' +
-          item.name +
-          '. Check its connection and update history before continuing.',
-      )
-  }
-  while (
-    !closed &&
-    props.connected &&
-    queue.value.length &&
-    running.value.length < limit.value
-  ) {
-    const item = queue.value.shift()
-    const node = props.nodes[item.name]
-    if (
-      !eligible(node) ||
-      node.Update.Target !== item.target ||
-      node.Update.Available !== item.tag
-    ) {
-      stop(
-        'Release or availability changed on ' +
-          item.name +
-          '. Review the remaining machines.',
-      )
-      break
-    }
-    running.value.push({ ...item, until: Date.now() + 30 * 60 * 1000 })
-    try {
-      await props.api({
-        Action: 'update-client',
-        Node: item.name,
-        Operation: 'install:' + item.tag,
-      })
-    } catch (e) {
-      running.value = running.value.filter((p) => p.name !== item.name)
-      stop(e.message)
-    }
-  }
-  if (!closed && busy.value) timer = setTimeout(advance, 1500)
-  else if (!message.value)
-    message.value = completed.value + ' updated and reconnected.'
-}
-function start() {
-  queue.value = scope.value
-  scope.value = []
-  completed.value = 0
-  message.value = ''
-  advance()
+async function start(){
+try{
+await props.api({Action:'start-rollout',Batch:{Limit:limit.value,Items:scope.value.map(({name,tag,target})=>({Name:name,Tag:tag,Target:target}))}})
+scope.value=[]
+message.value=''
+}catch(e){message.value=e.message}
 }
 </script>
 <template>
@@ -148,8 +92,7 @@ function start() {
     <div v-if="scope.length">
       <p>
         Update {{ scope.map((p) => p.name + ' to ' + p.tag).join(', ') }}? Each
-        client will wait for active sessions to finish before restarting. Stay
-        on this page to dispatch the next batch.
+        client will wait for active sessions to finish before restarting. You can close the dashboard after starting.
       </p>
       <template v-if="scope.length > 1"
         >At a time
@@ -177,14 +120,14 @@ function start() {
       {{ completed }} complete · {{ queue.length }} queued ·
       {{ running.map((p) => p.name).join(', ') }} in progress
       <q-btn
-        v-if="queue.length"
+        v-if="busy"
         flat
         no-caps
-        label="Stop after current batch"
-        @click="stop('Remaining clients removed from queue.')"
+        label="Stop dispatch"
+        @click="stop()"
       />
     </div>
-    <p v-if="message" role="status">{{ message }}</p>
+    <p v-if="message || rollout?.Message" role="status">{{ message || rollout.Message }}</p>
   </details>
 </template>
 <style scoped>

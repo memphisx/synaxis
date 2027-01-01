@@ -50,6 +50,7 @@ type record struct {
 }
 
 type history struct {
+	rollout  *rollout
 	sender   *alertSender
 	metrics  map[string]metricHours
 	pairs    *pairings
@@ -67,6 +68,9 @@ func openHistory(dir string, keys map[string]string) (*history, error) {
 		return h, nil
 	}
 	if err := os.MkdirAll(dir, 0700); err != nil {
+		return nil, err
+	}
+	if err := h.loadRollout(); err != nil {
 		return nil, err
 	}
 	for name := range keys {

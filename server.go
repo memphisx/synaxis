@@ -374,6 +374,7 @@ type codexInventory struct {
 	Partial bool `json:",omitempty"`
 }
 type Node struct {
+	Rollout      *rollout      `json:",omitempty"`
 	Update       *updateStatus `json:",omitempty"`
 	CanWarnHost  bool          `json:",omitempty"`
 	HostWarnings []string      `json:",omitempty"`
@@ -496,6 +497,7 @@ func (c Command) validOpen() bool {
 }
 
 type Command struct {
+	Batch                                  *rollout         `json:",omitempty"`
 	BranchRef                              string           `json:",omitempty"`
 	Image                                  string           `json:",omitempty"`
 	Open                                   string           `json:",omitempty"`
@@ -622,6 +624,7 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 				continue
 			}
 			n := p.Node
+			n.Rollout = h.rollout
 			if n.Host != nil {
 				host := *n.Host
 				host.Recent = p.recent
@@ -755,6 +758,7 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 			}
 		}
 		h.samplePressure(name, p, &report.Node)
+		report.Node.Rollout = nil
 		p.Node = report.Node
 		p.Name = name
 		p.Seen = time.Now()
@@ -765,6 +769,9 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 		}
 		for len(p.queue) > 0 && p.queue[0].Seq <= report.Ack {
 			p.queue = p.queue[1:]
+		}
+		if err := h.advanceRollout(name, p, enqueue); err != nil {
+			return false
 		}
 		if b != nil && reconcile {
 			err := b.reconcile(name, p.Sessions, p.queue)
@@ -859,6 +866,17 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 		}
 		mu.Lock()
 		defer mu.Unlock()
+		if c.Action == "start-rollout" || c.Action == "stop-rollout" {
+			if err := h.planRollout(c, peers, time.Now().UTC()); err != nil {
+				http.Error(w, err.Error(), 409)
+				return
+			}
+			close(changed)
+			changed = make(chan struct{})
+			w.WriteHeader(204)
+			return
+		}
+		c.Batch = nil
 		if h.pairs.revoked(c.Node) {
 			w.WriteHeader(409)
 			return

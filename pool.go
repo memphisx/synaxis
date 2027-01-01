@@ -243,6 +243,9 @@ func (p *pool) attempt(ctx context.Context, name string, board, live bool, fn fu
 	h.enabled = p.push != nil
 	u := &unit{h: h, b: b}
 	if live {
+		if err = h.loadRollout(); err != nil {
+			return err
+		}
 		u.peers, err = p.readFrames(tx, name, keys)
 		if err != nil {
 			return err
@@ -345,7 +348,7 @@ func (p *pool) request(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		// Workflow budget checks need retained history across destinations.
-		if cmd.Action != "supervise" && !(cmd.Action == "start" && cmd.TaskID != "") {
+		if cmd.Action != "start-rollout" && cmd.Action != "stop-rollout" && cmd.Action != "supervise" && !(cmd.Action == "start" && cmd.TaskID != "") {
 			name = cmd.Node
 		}
 	}
