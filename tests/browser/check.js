@@ -493,7 +493,9 @@ try {
   )
   await page.getByLabel('Authorization code').fill('demo-reply')
   await click('Submit code')
-  await page.getByText('Provider setup completed.').waitFor()
+  await page
+    .getByText('Signed in. The provider confirmed this profile is ready.')
+    .waitFor()
   await click('Close')
   await page.getByText(/CLI confirmed sign-in/).waitFor()
   await page.getByLabel('Harness', { exact: true }).click()
