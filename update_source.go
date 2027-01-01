@@ -101,6 +101,9 @@ func lookupRelease(ctx context.Context, tag string) (clientRelease, error) {
 		return r, errors.New("invalid stable release metadata")
 	}
 	_, err = r.digest()
+	if err == nil {
+		err = r.verifyPublisher(ctx)
+	}
 	return r, err
 }
 func (r clientRelease) download(ctx context.Context, dst string) error {

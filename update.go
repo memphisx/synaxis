@@ -84,6 +84,15 @@ func updateCommand(args []string) error {
 		return fmt.Errorf("installed client: %w", err)
 	}
 	if mode == "check" {
+		key, e := publisherKey()
+		if e != nil {
+			return e
+		}
+		if key == nil {
+			fmt.Println("Verification: published archive digest only")
+		} else {
+			fmt.Println("Verification: pinned publisher signature required")
+		}
 		r, err := lookupRelease(ctx, *tag)
 		if err != nil {
 			return err

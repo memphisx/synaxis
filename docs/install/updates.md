@@ -34,7 +34,7 @@ synaxis update history
 synaxis update rollback
 ```
 
-Replace the example tag with a published stable version. The updater reads release metadata and the tagged commit from GitHub, verifies the platform archive against the published SHA-256 digest and checks the executable's build revision. This trusts GitHub and the release publisher. It does not verify an independent publisher signature. A service upgrade also checks for the update protocol before replacing anything. Older releases without that protocol require a manual installation.
+Replace the example tag with a published stable version. The updater reads release metadata and the tagged commit from GitHub, verifies the platform archive against the published SHA-256 digest and checks the executable's build revision. This trusts GitHub and the release publisher. For independent verification, [require a publisher signature](#require-a-publisher-signature). A service upgrade also checks for the update protocol before replacing anything. Older releases without that protocol require a manual installation.
 
 Development builds are protected. Use `synaxis update --switch-to-release` to explicitly switch to stable releases. The default update refuses a busy service. Add `--when-idle` to pause new launches while existing sessions finish. A running terminal counts as work even when it is waiting for input.
 
@@ -75,3 +75,11 @@ synaxis harness disable codex
 ```
 
 Provider names are `codex`, `claude` and `hermes`. In **Clients → Install or update a harness**, select the provider and confirm the update. The service refuses busy clients and blocks launches while the installer runs. It checks the CLI version afterwards and refreshes capabilities. An installer has ten minutes. Its output stays out of the dashboard. Rollback for a provider is handled by its package manager.
+
+## Require a publisher signature
+
+By default, release verification trusts the archive digest and commit published by GitHub. To require a separate signature, install the publisher's independently verified Ed25519 public key in `~/.synaxis/publisher.pem` as a regular PEM public key file. It must not be writable by other users. Run `synaxis update check` to see the active policy. The same check applies to manual, scheduled and dashboard release updates. Local builds, trusted local files and rollback use local artifacts.
+
+A pinned client refuses a release without a valid signature. Only enable pinning after the publisher has made signed releases available. Obtain the public key separately from the download channel. A release cannot rotate the pinned key.
+
+Publishers sign the exact bytes of `SYNAXIS-SHA256`. The first line is the stable version tag including the leading v, followed by a newline and the contents of SHA256SUMS. Each archive entry uses lowercase hexadecimal SHA-256, two spaces and the archive basename. Publish the manifest and its raw 64-byte Ed25519 signature as `SYNAXIS-SHA256` and `SYNAXIS-SHA256.sig`. Keep the private key outside the repository and client machines.
