@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -83,7 +84,7 @@ func (a *agent) sessionFile(base string, c Command) ([]byte, bool) {
 	if c.Operation == "preview" && c.Input == "" {
 		return sessionPreview()
 	}
-	if c.Operation == "diff" || slices.Contains([]string{"snapshot", "snapshot-file", "snapshot-status"}, c.Operation) {
+	if c.Operation == "diff" || slices.Contains([]string{"snapshot", "snapshot-file", "snapshot-status", "search"}, c.Operation) {
 		if a.gitMode == "" || c.Input != "" && c.Operation != "snapshot-file" {
 			return nil, false
 		}
@@ -108,6 +109,9 @@ func (a *agent) sessionFile(base string, c Command) ([]byte, bool) {
 		} else {
 			unix.Close(fd)
 		}
+		if c.Operation == "search" {
+			return a.searchProject(base, root, c.BranchRef)
+		}
 		if c.Operation != "diff" {
 			return a.projectReview(base, root, c)
 		}
@@ -124,7 +128,7 @@ func (a *agent) sessionFile(base string, c Command) ([]byte, bool) {
 		return []byte(text), err == nil && !partial
 	}
 	path := c.Input
-	if c.Operation == "read" {
+	if c.Operation == "read" || c.Operation == "media" {
 		if path == "" {
 			return nil, false
 		}
@@ -161,7 +165,7 @@ func (a *agent) sessionFile(base string, c Command) ([]byte, bool) {
 			Partial bool
 		}{names, len(entries) > 2048 || len(names) == 256})
 		return data, err == nil
-	case "read":
+	case "read", "media":
 		fd, err := unix.Openat(int(dir.Fd()), filepath.Base(c.Input), unix.O_RDONLY|unix.O_CLOEXEC|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0)
 		if err != nil {
 			return nil, false
@@ -173,6 +177,10 @@ func (a *agent) sessionFile(base string, c Command) ([]byte, bool) {
 			return nil, false
 		}
 		data, err := io.ReadAll(io.LimitReader(f, chatBlock+1))
+		if c.Operation == "media" {
+			kind := http.DetectContentType(data)
+			return data, err == nil && len(data) <= chatBlock && slices.Contains([]string{"image/png", "image/jpeg", "image/webp", "application/pdf"}, kind)
+		}
 		return data, err == nil && len(data) <= chatBlock && utf8.Valid(data) && !slices.Contains(data, byte(0))
 	}
 	return nil, false

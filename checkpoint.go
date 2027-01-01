@@ -66,8 +66,9 @@ func (a *agent) restoreFile(base string, c Command) bool {
 		return false
 	}
 	defer dir.Close()
-	d := int(dir.Fd())
-	name := filepath.Base(c.Input)
+	return replaceReviewed(int(dir.Fd()), filepath.Base(c.Input), old.data, replacement)
+}
+func replaceReviewed(d int, name string, expected, replacement []byte) bool {
 	read := func(path string) (os.FileInfo, bool) {
 		fd, err := unix.Openat(d, path, unix.O_RDONLY|unix.O_CLOEXEC|unix.O_NONBLOCK|unix.O_NOFOLLOW, 0)
 		if err != nil {
@@ -80,11 +81,11 @@ func (a *agent) restoreFile(base string, c Command) bool {
 			return nil, false
 		}
 		info, err := f.Stat()
-		if err != nil || !info.Mode().IsRegular() || info.Size() != int64(len(old.data)) {
+		if err != nil || !info.Mode().IsRegular() || info.Size() != int64(len(expected)) {
 			return nil, false
 		}
 		data, err := io.ReadAll(io.LimitReader(f, chatBlock+1))
-		return info, err == nil && bytes.Equal(data, old.data)
+		return info, err == nil && bytes.Equal(data, expected)
 	}
 	info, ok := read(name)
 	if !ok {

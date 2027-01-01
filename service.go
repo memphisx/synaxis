@@ -100,6 +100,9 @@ func (s clientService) render() (string, error) {
 		env = append(env, [2]string{"SYNAXIS_WORKSPACE_STRICT", "1"})
 		if os.Getenv("SYNAXIS_CHAT_FILES") == "1" {
 			env = append(env, [2]string{"SYNAXIS_CHAT_FILES", "1"})
+			if os.Getenv("SYNAXIS_CHAT_AUTOSAVE") == "1" {
+				env = append(env, [2]string{"SYNAXIS_CHAT_AUTOSAVE", "1"})
+			}
 			if os.Getenv("SYNAXIS_CHAT_RESTORE") == "1" {
 				env = append(env, [2]string{"SYNAXIS_CHAT_RESTORE", "1"})
 			}

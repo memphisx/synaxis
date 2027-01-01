@@ -22,6 +22,8 @@ import (
 // Only the profile name is advertised. Credentials stay in worker memory and
 // travel to the isolated turn process over its stdin pipe.
 type apiProfile struct {
+	EditFiles                         []string            `json:",omitempty"`
+	Tests                             map[string][]string `json:",omitempty"`
 	Files                             []string
 	Endpoint, Model, Key, System      string
 	InputPerMillion, OutputPerMillion float64
@@ -64,6 +66,9 @@ func loadAPIProfiles(path string) (map[string]apiProfile, error) {
 		return nil, errors.New("invalid API profiles file")
 	}
 	for name, c := range profiles {
+		if !c.validActions() {
+			return nil, errors.New("invalid editable filenames or test commands in API profile")
+		}
 		if len(c.Files) > 16 {
 			return nil, errors.New("too many workspace filenames")
 		}
@@ -84,7 +89,7 @@ func (a *agent) prepareAPI(c Command, p, parent *proc, thread string) (io.Reader
 	if !ok || (c.OneShot != nil && c.OneShot.Model != "" && c.OneShot.Model != cfg.Model) {
 		return nil, errors.New("choose a configured API profile and its default model")
 	}
-	if len(cfg.Files) > 0 && a.launchRoot == nil {
+	if cfg.hasTools() && a.launchRoot == nil {
 		return nil, errors.New("file sharing requires a configured workspace root")
 	}
 	if parent != nil {
@@ -132,8 +137,8 @@ func (t apiTurn) run(client *http.Client, out *json.Encoder) error {
 		messages = append([]any{apiMessage{"system", cfg.System}}, messages...)
 	}
 	payload := map[string]any{"messages": messages, "model": cfg.Model, "stream": true, "stream_options": map[string]bool{"include_usage": true}}
-	if len(cfg.Files) > 0 && len(t.tools) < 6 {
-		payload["tools"] = []any{apiTool(cfg.Files)}
+	if cfg.hasTools() && len(t.tools) < 6 {
+		payload["tools"] = cfg.availableTools()
 		payload["parallel_tool_calls"] = false
 	}
 	body, err := json.Marshal(payload)
@@ -213,12 +218,12 @@ func (t apiTurn) run(client *http.Client, out *json.Encoder) error {
 	}
 	if scan.Err() == nil && needsTool && len(t.tools) < 6 {
 		res.Body.Close()
-		content, err := t.readFile(call, askLocal)
+		content, summary, err := t.perform(call, askLocal)
 		if err != nil {
 			return err
 		}
 		t.tools = append(t.tools, map[string]any{"role": "assistant", "content": text.String(), "tool_calls": []apiCall{call}}, map[string]any{"role": "tool", "tool_call_id": call.ID, "content": content})
-		out.Encode(map[string]any{"type": "provider.summary", "text": "Shared approved workspace file"})
+		out.Encode(map[string]any{"type": "provider.summary", "text": summary})
 		return t.run(client, out)
 	}
 	if t.missingUsage {

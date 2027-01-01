@@ -43,6 +43,7 @@ type proc struct {
 	input chan string
 }
 type agent struct {
+	snapshotLock           sync.Mutex
 	snapshots              [2]projectSnapshot
 	versions               []fileVersion
 	apiProfiles            map[string]apiProfile
@@ -133,9 +134,18 @@ func (a *agent) gracefulStop(p *proc, reason string) {
 	a.notify()
 }
 func (a *agent) apply(c Command) {
+	capture := a.beforeTurn(c)
 	a.Lock()
 	defer a.Unlock()
 	a.applyLocked(c)
+	if capture != nil {
+		for _, p := range a.jobs {
+			if p.ID == c.ID {
+				p.Capture = capture
+				break
+			}
+		}
+	}
 }
 func (a *agent) applyLocked(c Command) {
 	if c.Action == "session-files" {
@@ -439,7 +449,7 @@ func (a *agent) applyLocked(c Command) {
 		}
 	}
 	var closeHook func()
-	if (c.OneShot != nil && c.OneShot.Review && !c.OneShot.Native) || (c.Tool == "Synaxis" && len(a.apiProfiles[c.Profile].Files) > 0) {
+	if (c.OneShot != nil && c.OneShot.Review && !c.OneShot.Native) || (c.Tool == "Synaxis" && a.apiProfiles[c.Profile].hasTools()) {
 		closeHook, err = a.attachPermissionHook(cmd, p)
 		if err != nil {
 			releaseGroup(group)

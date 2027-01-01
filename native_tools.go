@@ -28,7 +28,7 @@ type apiCall struct {
 }
 
 func (c *apiCall) merge(fragment apiCall) error {
-	if fragment.Index != 0 || len(fragment.ID)+len(c.ID) > 256 || len(fragment.Function.Arguments)+len(c.Function.Arguments) > 1024 || len(fragment.Function.Name)+len(c.Function.Name) > 64 {
+	if fragment.Index != 0 || len(fragment.ID)+len(c.ID) > 256 || len(fragment.Function.Arguments)+len(c.Function.Arguments) > 16384 || len(fragment.Function.Name)+len(c.Function.Name) > 64 {
 		return errors.New("expected one bounded tool call")
 	}
 	c.ID += fragment.ID
@@ -64,7 +64,10 @@ func (t apiTurn) readFile(call apiCall, approve func(io.Reader) bool) (string, e
 		return "", errors.New("file sharing was not approved")
 	}
 	// Only direct children of the pinned working directory. Never follow links.
-	f, err := os.OpenFile(args.Name, os.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0)
+	return readLocalText(args.Name)
+}
+func readLocalText(name string) (string, error) {
+	f, err := os.OpenFile(name, os.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0)
 	if err != nil {
 		return "", errors.New("cannot open approved file")
 	}

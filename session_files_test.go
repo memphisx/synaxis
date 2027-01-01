@@ -209,6 +209,15 @@ func TestProjectReview(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	t.Setenv("SYNAXIS_CHAT_AUTOSAVE", "1")
+	turn := Command{Action: "start", OneShot: &runOptions{}, WorkDir: base}
+	if snap := a.beforeTurn(turn); snap == nil || snap.ID == "" || snap.Count != 2 {
+		t.Fatal(snap)
+	}
+	results, ok := a.sessionFile(base, Command{Operation: "search", BranchRef: "FIRST"})
+	if !ok || !strings.Contains(string(results), `"Path":"file"`) {
+		t.Fatal(string(results))
+	}
 	b, ok := a.sessionFile(base, Command{Operation: "snapshot"})
 	var r struct {
 		ID             string

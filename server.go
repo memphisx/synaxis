@@ -104,7 +104,13 @@ type permissionDecision struct {
 
 const maxRunMinutes = 7 * 24 * 60
 
+type ProjectCapture struct {
+	ID             string
+	Count, Skipped int
+	At             time.Time
+}
 type Session struct {
+	Capture      *ProjectCapture   `json:",omitempty"`
 	BranchedFrom string            `json:",omitempty"`
 	ChatState    *chatState        `json:",omitempty"`
 	ChatLimits   []quotaWindow     `json:",omitempty"`
@@ -1077,7 +1083,7 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 				w.WriteHeader(409)
 				return
 			}
-			if files && (!p.CanInspectFiles || !slices.Contains([]string{"list", "read", "diff", "poll", "restore", "restore-hunk", "snapshot", "snapshot-file", "snapshot-status", "preview"}, c.Operation) || len(c.Input) > 4096 || len(c.BranchRef) > 255) {
+			if files && (!p.CanInspectFiles || !slices.Contains([]string{"list", "read", "diff", "poll", "restore", "restore-hunk", "snapshot", "snapshot-file", "snapshot-status", "search", "media", "preview"}, c.Operation) || len(c.Input) > 4096 || len(c.BranchRef) > 255) {
 				w.WriteHeader(400)
 				return
 			}

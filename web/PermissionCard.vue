@@ -1,6 +1,34 @@
 <script setup>
 import { ref, computed, onUnmounted } from 'vue'
 import { Notify } from 'quasar'
+import { createPatch } from 'diff'
+import ChangePreview from './ChangePreview.vue'
+const action = computed(() => {
+  const p = props.session.Permission
+  if (
+    props.session.Tool !== 'Synaxis' ||
+    !['EditFile', 'RunTest'].includes(p.Tool)
+  )
+    return
+  try {
+    const data = JSON.parse(p.Input)
+    if (p.Tool === 'RunTest')
+      return {
+        suite: data.suite,
+        command: data.argv.map((x) => JSON.stringify(x)).join(' '),
+      }
+    const patch = createPatch(
+      data.file,
+      data.before,
+      data.after,
+      'Current',
+      'Proposed',
+      { timeout: 150, maxEditLength: 3000 },
+    )
+    if (patch) return { file: data.file, patch }
+  } catch {}
+  return { invalid: true }
+})
 const props = defineProps({
   api: Function,
   client: String,
@@ -82,6 +110,8 @@ async function decide(Input) {
     >
     <h3 v-if="question">Hermes has a question</h3>
     <h3 v-else-if="share">Share {{ share.file }} with {{ share.model }}?</h3>
+    <h3 v-else-if="action?.file">Apply this edit to {{ action.file }}?</h3>
+    <h3 v-else-if="action?.suite">Run {{ action.suite }}?</h3>
     <h3 v-else>Permission requested · {{ session.Permission.Tool }}</h3>
     <p v-if="session.Permission.CWD">
       Directory · {{ visible(session.Permission.CWD) }}
@@ -89,6 +119,17 @@ async function decide(Input) {
     <p v-if="share">
       The worker will send the contents of this file to {{ share.destination }}.
       Only approve if the file is safe to share with this provider.
+    </p>
+    <ChangePreview v-else-if="action?.patch" :text="action.patch" />
+    <template v-else-if="action?.suite">
+      <pre>{{ visible(action.command) }}</pre>
+      <p>
+        Tests run project code with the client user’s permissions. Only the
+        outcome goes to the provider.
+      </p>
+    </template>
+    <p v-else-if="action?.invalid">
+      Cannot show the complete proposed edit. Deny this request.
     </p>
     <pre v-else>{{ visible(session.Permission.Input) }}</pre>
     <p>
@@ -152,8 +193,14 @@ async function decide(Input) {
       <q-btn
         color="primary"
         no-caps
-        label="Allow once"
-        :disable="busy || !online"
+        :label="
+          action?.file
+            ? 'Apply edit'
+            : action?.suite
+              ? 'Run tests'
+              : 'Allow once'
+        "
+        :disable="busy || !online || action?.invalid"
         @click="decide('allow')"
       />
       <span v-if="busy" role="status">Awaiting client…</span>
