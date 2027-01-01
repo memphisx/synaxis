@@ -533,8 +533,9 @@ type Command struct {
 // Private login output travels only on the authenticated worker stream and
 // owner POSTs holding the flow ID. Keep it out of Node and dashboard snapshots.
 type loginFrame struct {
-	ID, State string
-	Output    []byte `json:",omitempty"`
+	Verification string `json:",omitempty"`
+	ID, State    string
+	Output       []byte `json:",omitempty"`
 }
 type Report struct {
 	Chat          *chatPage               `json:",omitempty"`

@@ -29,7 +29,14 @@ const messages = {
   keychain:
     'Claude could not save the login in macOS Keychain. Check the client’s macOS login session and Keychain access.',
   lost: 'The connection to this sign-in was lost. Check the profile status before retrying.',
-  complete: 'Provider setup completed.',
+  complete:'Provider setup completed.',
+  checking:'Checking that the provider saved the session…',
+  confirmed:'Signed in. The provider confirmed this profile is ready.',
+  unconfirmed:'Authorization finished, but the provider could not confirm a saved session. Check this profile before starting work.',
+  unavailable:'Authorization finished. The provider could not report its sign-in status.',
+  expired:'The provider code expired. Start again to get a new code.',
+  network:'The provider could not be reached. Check connectivity on the client and try again.',
+  permissions:'The provider could not access its profile. Check the directory permissions for the service user.',
 }
 let timer,
   term,
@@ -99,6 +106,12 @@ async function poll(g) {
     const frame = JSON.parse(await request('poll'))
     if (g !== generation) return
     state.value = frame.State
+    if(frame.State==='complete'&&frame.Verification){
+      clear()
+      state.value=messages[frame.Verification]?frame.Verification:'complete'
+      if(frame.Verification==='checking')timer=setTimeout(()=>poll(g),500)
+      return
+    }
     if (!active.value) {
       clear()
       return
@@ -130,6 +143,8 @@ function submit() {
   code.value = ''
 }
 async function begin() {
+  clear()
+  id=''
   const g = ++generation
   state.value = 'starting'
   open.value = true
@@ -174,6 +189,8 @@ async function begin() {
         <small>{{ client }} · {{ profile }}</small>
         <h2>{{ action }}</h2>
         <p role="status">{{ messages[state] }}</p>
+<p v-if="state==='keychain'">On {{client}}, unlock the login keychain for the macOS user running Synaxis. Keep that user signed in, then retry here. Never enter your Mac password in this dialog.</p>
+<q-btn v-if="!active && !['complete','checking','confirmed'].includes(state)" no-caps color="primary" :disable="disabled" label="Try sign-in again" @click="begin"/>
         <template v-if="active">
           <p v-if="insecure" class="text-negative">
             HTTP sends sign-in prompts and replies unencrypted. Use a trusted

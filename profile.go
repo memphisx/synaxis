@@ -167,6 +167,9 @@ func (a *agent) checkProfile(c Command) {
 		if _, ok := a.watched[k]; ok {
 			a.setWatched(k, state, result.At, expires)
 		}
+		if c.Action == "profile-login" && a.login != nil && a.login.frame.ID == c.ID {
+			a.login.frame.Verification = state
+		}
 		a.check = result
 		a.Unlock()
 		a.notify()

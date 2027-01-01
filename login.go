@@ -151,8 +151,16 @@ func (a *agent) runLogin(l *profileLogin, c Command) {
 	state := l.frame.State
 	if state == "running" {
 		state = "failed"
-		if bytes.Contains(bytes.ToLower(l.frame.Output), []byte("keychain")) {
+		text := bytes.ToLower(l.frame.Output)
+		switch {
+		case c.Tool == "Claude Code" && (bytes.Contains(text, []byte("keychain")) || bytes.Contains(text, []byte("couldn't save your login"))):
 			state = "keychain"
+		case bytes.Contains(text, []byte("expired")):
+			state = "expired"
+		case bytes.Contains(text, []byte("permission denied")):
+			state = "permissions"
+		case bytes.Contains(text, []byte("timed out")) || bytes.Contains(text, []byte("network error")):
+			state = "network"
 		}
 		if err == nil {
 			state = "complete"
@@ -161,6 +169,9 @@ func (a *agent) runLogin(l *profileLogin, c Command) {
 	a.login = &profileLogin{frame: loginFrame{ID: c.ID, State: state}}
 	if state == "complete" {
 		a.checkProfile(c)
+		if a.check != nil && a.check.State == "checking" {
+			a.login.frame.Verification = "checking"
+		}
 	}
 	a.notify()
 }
