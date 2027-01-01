@@ -456,7 +456,13 @@ func (a *agent) applyLocked(c Command) {
 			if c.OneShot != nil && (c.Tool == "Codex" || c.Tool == "Claude Code" || p.HermesStream) {
 				usage.read(c.Tool, buf[:n], err != nil)
 			}
+			// Disk sync must not hold the agent mutex during terminal bursts.
+			chatFailed := chatLog != nil && chatLog.write(buf[:n], false) != nil
 			a.Lock()
+			if chatFailed {
+				p.ChatError = true
+				chatLog = nil
+			}
 			if usage.limits != nil {
 				if p.limits == nil {
 					p.limits = map[string]claudeLimit{}
@@ -470,12 +476,6 @@ func (a *agent) applyLocked(c Command) {
 				if usage.issue != "" {
 					now := time.Now().UTC()
 					p.ProviderIssueAt = &now
-				}
-			}
-			if chatLog != nil {
-				if err := chatLog.write(buf[:n], false); err != nil {
-					p.ChatError = true
-					chatLog = nil
 				}
 			}
 			if p.archive != nil {
@@ -511,6 +511,7 @@ func (a *agent) applyLocked(c Command) {
 		}
 		usage.totals.EstimatedUSD = hermesCost(costDir)
 		defer releaseGroup(group)
+		savedChat := chatLog != nil && chatLog.write(nil, true) == nil
 		a.Lock()
 		defer a.Unlock()
 		if p.timer != nil {
@@ -518,7 +519,7 @@ func (a *agent) applyLocked(c Command) {
 			p.timer = nil
 		}
 		if chatLog != nil {
-			p.ChatError = chatLog.write(nil, true) != nil
+			p.ChatError = !savedChat
 			p.ChatSaved = !p.ChatError
 		}
 		p.Stopping = false
@@ -790,20 +791,26 @@ func worker(name, server, key string, shell, local bool) {
 	if err != nil {
 		log.Fatal(err)
 	}
-	if a.recovery != nil && os.Getenv("SYNAXIS_CHAT_HISTORY") == "1" {
-		a.recovery.expireChat()
-		go func() {
-			for range time.Tick(time.Hour) {
-				a.recovery.expireChat()
-			}
-		}()
-	}
 	if err := a.restore(); err != nil {
 		log.Fatal(err)
 	}
 	rep := Report{Node: Node{CanWarnHost: true, CanChooseLocalProfile: local, LocalTerminal: local, CanOpenProvider: true, CanJoinCodex: true, CanSetBudgets: true, CanReportIssues: true, ClientBuild: buildRevision, CanScheduleMaintenance: true, CanLimitProfiles: true, CanHandoff: a.gitMode != "", GitMode: a.gitMode, LaunchRoot: launchRoot, CanReview: true, Recovery: a.recovery != nil, CanTimeRuns: true, CanSetDefaults: true, CanEditProfiles: true, CanPurge: true, CanBrowse: a.workspaceRoot != "", HermesStream: a.hermes.stream, CanWatchSignIn: true, CanCheckProfile: true, CanHermesUsage: a.hermes.usage, CanProfileLogin: true, CanAdjust: true, CanRunOnce: true, CanSetWorkDir: true, Name: name, Tools: a.tools, TaskTools: taskTools, LimitMode: a.mode}, Instance: rand.Text()}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
+	if a.recovery != nil && os.Getenv("SYNAXIS_CHAT_HISTORY") == "1" {
+		go func() {
+			ticker := time.NewTicker(time.Hour)
+			defer ticker.Stop()
+			for {
+				a.recovery.expireChat()
+				select {
+				case <-ctx.Done():
+					return
+				case <-ticker.C:
+				}
+			}
+		}()
+	}
 	if s, e := installedService(); e == nil && s.name == name && s.server == server {
 		exe, _ := os.Executable()
 		running, _ := os.Stat(exe)

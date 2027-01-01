@@ -126,7 +126,7 @@ func (h *history) advanceRollout(name string, p *peer, enqueue func(*peer, Comma
 	}
 	item := r.Items[index]
 	u := p.Update
-	if u == nil || u.Pending || u.Draining {
+	if u == nil || u.Pending || u.Draining || p.HarnessUpdate != nil && p.HarnessUpdate.Running {
 		return nil
 	}
 	r.Updated = now
@@ -146,11 +146,11 @@ func (h *history) advanceRollout(name string, p *peer, enqueue func(*peer, Comma
 			item.Previous = u.History[0].At
 		}
 	} else {
-		if u.Problem != "" {
-			r.Message = "Update failed on " + name
-			return h.saveRollout(r)
-		}
 		if len(u.History) == 0 || u.History[0].At.Equal(item.Previous) {
+			if u.Problem != "" {
+				r.Message = "Update failed on " + name
+				return h.saveRollout(r)
+			}
 			return nil
 		}
 		if u.History[0].Result != "successful" || p.ClientBuild != item.Target {

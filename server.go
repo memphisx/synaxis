@@ -642,12 +642,15 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 		mu.Lock()
 		defer mu.Unlock()
 		nodes := map[string]Node{}
+		var first string
 		for k, p := range peers {
 			if h.pairs.revoked(k) {
 				continue
 			}
 			n := p.Node
-			n.Rollout = h.rollout
+			if first == "" || k < first {
+				first = k
+			}
 			if n.Host != nil {
 				host := *n.Host
 				host.Recent = p.recent
@@ -675,6 +678,11 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 			}
 			n.Online = time.Since(n.Seen) < 5*time.Second
 			nodes[k] = n
+		}
+		if first != "" && h.rollout != nil {
+			n := nodes[first]
+			n.Rollout = h.rollout
+			nodes[first] = n
 		}
 		return nodes, changed
 	}

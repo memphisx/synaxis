@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"time"
 )
@@ -23,9 +24,18 @@ func (s *recoveryStore) chatFile(id string, index int) string {
 func (s *recoveryStore) chatScope(id string, index int) []byte {
 	return []byte(fmt.Sprintf("%s\x00chat\x00%s\x00%d", s.scope, id, index))
 }
+
+var chatFilename = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,48}\.[0-9]{9}$`)
+
 func (s *recoveryStore) expireChat() {
+	if info, err := os.Lstat(s.chatDir()); err != nil || !info.IsDir() {
+		return
+	}
 	files, _ := os.ReadDir(s.chatDir())
 	for _, f := range files {
+		if !chatFilename.MatchString(f.Name()) {
+			continue
+		}
 		if info, e := f.Info(); e == nil && info.Mode().IsRegular() && time.Since(info.ModTime()) > s.age {
 			_ = os.Remove(filepath.Join(s.chatDir(), f.Name()))
 		}
@@ -53,6 +63,9 @@ func (w *chatWriter) write(data []byte, last bool) error {
 		s := w.store
 		if err = os.MkdirAll(s.chatDir(), 0700); err != nil {
 			return err
+		}
+		if info, e := os.Lstat(s.chatDir()); e != nil || !info.IsDir() || info.Mode().Perm()&0077 != 0 {
+			return fmt.Errorf("chat directory must be private")
 		}
 		sealed := s.cipher.Seal(nil, nil, raw, s.chatScope(w.page.ID, w.page.Index))
 		if err = saveJSON(s.chatFile(w.page.ID, w.page.Index), sealed); err != nil {
