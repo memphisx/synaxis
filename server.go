@@ -883,6 +883,10 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 			http.Error(w, "Exit notifications are not configured", 409)
 			return
 		}
+		if c.needsIdleUpdater() && (p.Update != nil && (p.Update.Draining || p.Update.Pending) || slices.ContainsFunc(p.queue, func(q Command) bool { return q.Action == "update-client" && q.Operation != "check" })) {
+			http.Error(w, "Client is updating. Wait for it to reconnect.", 409)
+			return
+		}
 		switch c.Action {
 		case "update-client":
 			if !p.Update.accepts(c.Operation) || slices.ContainsFunc(p.queue, func(q Command) bool { return q.Action == "update-client" }) {

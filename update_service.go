@@ -121,6 +121,7 @@ type updateReply struct {
 	PID             int
 	Revision, Nonce string
 	Busy, Connected bool
+	Heartbeat       int64
 }
 
 func updateLock(path string) (*os.File, error) {
@@ -135,8 +136,6 @@ func updateLock(path string) (*os.File, error) {
 	return f, nil
 }
 func (a *agent) serviceMonitor(ctx context.Context, s clientService) {
-	dir := s.updateDir()
-	lock := filepath.Join(dir, "lock")
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
 	for {
@@ -145,40 +144,46 @@ func (a *agent) serviceMonitor(ctx context.Context, s clientService) {
 			return
 		case <-tick.C:
 		}
-		raw, err := os.ReadFile(filepath.Join(dir, "request"))
-		held := false
-		if err == nil && len(raw) == 32 {
-			f, e := updateLock(lock)
-			held = errors.Is(e, syscall.EWOULDBLOCK)
-			if f != nil {
-				f.Close()
-			}
+		a.pollService(s)
+	}
+}
+func (a *agent) pollService(s clientService) {
+	dir := s.updateDir()
+	lock := filepath.Join(dir, "lock")
+	raw, err := os.ReadFile(filepath.Join(dir, "request"))
+	held := false
+	if err == nil && len(raw) == 32 {
+		f, e := updateLock(lock)
+		held = errors.Is(e, syscall.EWOULDBLOCK)
+		if f != nil {
+			f.Close()
 		}
-		a.Lock()
-		a.updateDrain = held
-		if a.updates == nil || a.updates.Draining != held {
-			state := updateStatus{Policy: "manual"}
-			if a.updates != nil {
-				state = *a.updates
-			}
-			state.Draining = held
-			a.updates = &state
-			a.notify()
+	}
+	a.Lock()
+	a.updateDrain = held
+	if a.updates == nil || a.updates.Draining != held {
+		state := updateStatus{Policy: "manual"}
+		if a.updates != nil {
+			state = *a.updates
 		}
-		busy := a.loggingIn() || a.check != nil && a.check.State == "checking"
-		for _, p := range a.jobs {
-			if p.Status == "running" {
-				busy = true
-			}
+		state.Draining = held
+		a.updates = &state
+		a.notify()
+	}
+	busy := a.loggingIn() || a.check != nil && a.check.State == "checking"
+	for _, p := range a.jobs {
+		if p.Status == "running" {
+			busy = true
 		}
-		reply := updateReply{os.Getpid(), buildRevision, string(raw), busy, a.connected}
-		a.Unlock()
-		if held {
-			_ = saveJSON(filepath.Join(dir, "reply"), reply)
-		}
+	}
+	reply := updateReply{os.Getpid(), buildRevision, string(raw), busy, a.connected, time.Now().UnixNano()}
+	a.Unlock()
+	if held {
+		_ = saveJSON(filepath.Join(dir, "reply"), reply)
 	}
 }
 func (s clientService) await(ctx context.Context, nonce string, pid int, rev string, idle, wait bool) error {
+	var heartbeat int64
 	deadline := time.Now().Add(40 * time.Second)
 	if idle {
 		deadline = time.Now().Add(6 * time.Second)
@@ -201,7 +206,10 @@ func (s clientService) await(ctx context.Context, nonce string, pid int, rev str
 				if !wait {
 					return errors.New("client busy; retry with --when-idle")
 				}
-				deadline = time.Now().Add(6 * time.Second)
+				if heartbeat != r.Heartbeat {
+					heartbeat = r.Heartbeat
+					deadline = time.Now().Add(6 * time.Second)
+				}
 			} else if !idle && r.PID != pid && r.Revision == rev && r.Connected && s.pid() == r.PID {
 				return nil
 			}

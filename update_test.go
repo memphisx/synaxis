@@ -142,3 +142,30 @@ func TestUpdateWindow(t *testing.T) {
 		}
 	}
 }
+
+func TestUpdateStartupDrain(t *testing.T) {
+	s := clientService{home: t.TempDir(), name: "desk"}
+	dir := s.updateDir()
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	lock, err := updateLock(filepath.Join(dir, "lock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "request"), []byte(strings.Repeat("a", 32)), 0600); err != nil {
+		t.Fatal(err)
+	}
+	a := agent{jobs: []*proc{{Session: &Session{Status: "running"}}}}
+	a.pollService(s)
+	raw, err := os.ReadFile(filepath.Join(dir, "reply"))
+	var r updateReply
+	if err != nil || json.Unmarshal(raw, &r) != nil || !r.Busy || !a.updateDrain || !a.updates.Draining || r.Heartbeat == 0 {
+		t.Fatal("startup failed to honor update lock", err)
+	}
+	lock.Close()
+	a.pollService(s)
+	if a.updateDrain || a.updates.Draining {
+		t.Fatal("stale request blocked launches")
+	}
+}

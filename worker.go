@@ -133,7 +133,7 @@ func (a *agent) applyLocked(c Command) {
 		a.queueUpdate(c)
 		return
 	}
-	if a.updateDrain && (c.Action == "start" || c.Action == "profile-login" && c.Operation == "begin" || c.Action == "edit-profile" || c.Action == "check-profile") {
+	if a.updateDrain && c.needsIdleUpdater() {
 		return
 	}
 	if c.Action == "profile-login" {
@@ -764,6 +764,17 @@ func worker(name, server, key string, shell, local bool) {
 	rep := Report{Node: Node{CanWarnHost: true, CanChooseLocalProfile: local, LocalTerminal: local, CanOpenProvider: true, CanJoinCodex: true, CanSetBudgets: true, CanReportIssues: true, ClientBuild: buildRevision, CanScheduleMaintenance: true, CanLimitProfiles: true, CanHandoff: a.gitMode != "", GitMode: a.gitMode, LaunchRoot: launchRoot, CanReview: true, Recovery: a.recovery != nil, CanTimeRuns: true, CanSetDefaults: true, CanEditProfiles: true, CanPurge: true, CanBrowse: a.workspaceRoot != "", HermesStream: a.hermes.stream, CanWatchSignIn: true, CanCheckProfile: true, CanHermesUsage: a.hermes.usage, CanProfileLogin: true, CanAdjust: true, CanRunOnce: true, CanSetWorkDir: true, Name: name, Tools: a.tools, TaskTools: taskTools, LimitMode: a.mode}, Instance: rand.Text()}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
+	if s, e := installedService(); e == nil && s.name == name && s.server == server {
+		exe, _ := os.Executable()
+		running, _ := os.Stat(exe)
+		installed, _ := os.Stat(s.exe)
+		if running != nil && installed != nil && os.SameFile(running, installed) {
+			a.updateActions = make(chan string, 1)
+			a.pollService(s)
+			go a.releaseMonitor(ctx, s, a.updateActions)
+			go a.serviceMonitor(ctx, s)
+		}
+	}
 	var closeBroker func()
 	if local {
 		a.localName, a.localServer = name, strings.TrimRight(server, "/")
@@ -780,16 +791,6 @@ func worker(name, server, key string, shell, local bool) {
 		if tool == "Codex" {
 			go a.monitorCodex(ctx)
 			break
-		}
-	}
-	if s, e := installedService(); e == nil && s.name == name && s.server == server {
-		exe, _ := os.Executable()
-		running, _ := os.Stat(exe)
-		installed, _ := os.Stat(s.exe)
-		if running != nil && installed != nil && os.SameFile(running, installed) {
-			a.updateActions = make(chan string, 1)
-			go a.releaseMonitor(ctx, s, a.updateActions)
-			go a.serviceMonitor(ctx, s)
 		}
 	}
 	go a.monitor(ctx)

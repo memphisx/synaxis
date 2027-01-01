@@ -98,6 +98,9 @@ func (a *agent) localJob(r localRequest) (*proc, error) {
 	a.Lock()
 	defer a.Unlock()
 	if r.ID == "" {
+		if a.updateDrain {
+			return nil, errors.New("client is updating; wait for it to reconnect")
+		}
 		if a.capacityError || a.capacity != nil && (a.capacity.HostUSD > 0 || a.capacity.ProfileUSD > 0) {
 			return nil, errors.New("launch through the dashboard for server budget checks")
 		}

@@ -17,3 +17,7 @@ type updateStatus struct {
 func (u *updateStatus) accepts(action string) bool {
 	return u != nil && !u.Development && !u.Draining && !u.Pending && (u.Policy == "managed" || u.Policy == "automatic") && (action == "check" || u.Available != "" && action == "install:"+u.Available)
 }
+
+func (c Command) needsIdleUpdater() bool {
+	return c.Action == "start" || c.Action == "profile-login" && c.Operation == "begin" || c.Action == "edit-profile" || c.Action == "check-profile"
+}
