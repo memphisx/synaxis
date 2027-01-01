@@ -251,8 +251,24 @@ const mention = computed(
 )
 const fork = ref('')
 const editingFork = ref(false)
+const forkPoint = ref('')
+function forkNative() {
+  if (
+    !forkPoint.value ||
+    draft.value ||
+    props.disabled ||
+    props.state.attachments.length ||
+    picture.value ||
+    props.state.outbox.length
+  )
+    return
+  draft.value = '/fork ' + forkPoint.value
+  editingFork.value = false
+  emit('send')
+}
 const forkBytes = computed(() => new TextEncoder().encode(fork.value).length)
 function selectReply(message) {
+  forkPoint.value = message.forkPoint
   fork.value = forkDraft(messages.value, message, props.tool)
   editingFork.value = true
 }
@@ -666,6 +682,42 @@ function enter(event) {
         <q-card style="width: 620px; max-width: 96vw">
           <q-card-section>
             <h3>Fork conversation</h3>
+            <template
+              v-if="
+                forkPoint &&
+                node.CanForkTurn &&
+                job.OneShot?.Native &&
+                canContinue
+              "
+            >
+              <p>
+                Continue from this completed turn in a separate Codex thread.
+                The original thread and workspace files stay unchanged.
+              </p>
+              <q-btn
+                no-caps
+                color="primary"
+                label="Fork in Codex"
+                :disable="
+                  !!draft ||
+                  disabled ||
+                  !!state.attachments.length ||
+                  !!picture ||
+                  !!state.outbox.length
+                "
+                @click="forkNative"
+              />
+              <small
+                v-if="
+                  draft ||
+                  state.attachments.length ||
+                  picture ||
+                  state.outbox.length
+                "
+                >Clear the draft, attachments and queue first.</small
+              >
+              <h4>Or start from edited text</h4>
+            </template>
             <p>
               Review retained prompts and replies through this answer. Remove
               sensitive text and add your next request. The new session starts

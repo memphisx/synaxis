@@ -5,6 +5,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -101,8 +102,11 @@ requires_openai_auth = false
 	if err := os.WriteFile(dir+"/config.toml", []byte(config), 0600); err != nil {
 		t.Fatal(err)
 	}
-	var thread string
-	for i, input := range []string{"hello", "hello", "/skills", "/rename fixture", "/models", "/hooks", "/permissions", "/experimental", "/fork", "/skills"} {
+	var thread, firstTurn string
+	for i, input := range []string{"hello", "hello", "/skills", "/rename fixture", "/models", "/hooks", "/permissions", "/experimental", "/fork", "/skills", "selected"} {
+		if input == "selected" {
+			input = "/fork " + firstTurn
+		}
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		cmd := exec.CommandContext(ctx, "codex", "app-server", "--listen", "stdio://")
@@ -121,8 +125,21 @@ requires_openai_auth = false
 		read.Close()
 		var usage usageReader
 		usage.read("Codex", b, true)
+		if i == 0 {
+			for _, line := range bytes.Split(b, []byte("\n")) {
+				var event struct {
+					ID string `json:"turn_id"`
+				}
+				if json.Unmarshal(line, &event) == nil && event.ID != "" {
+					firstTurn = event.ID
+				}
+			}
+			if !threadID.MatchString(firstTurn) {
+				t.Fatalf("missing turn id %q", firstTurn)
+			}
+		}
 		if i >= 2 {
-			if err != nil || finishCodex(res) != nil || !bytes.Contains(b, []byte("item.completed")) || (usage.thread != thread) != (input == "/fork") {
+			if err != nil || finishCodex(res) != nil || !bytes.Contains(b, []byte("item.completed")) || (usage.thread != thread) != strings.HasPrefix(input, "/fork") {
 				t.Fatalf("%s: %s %v", input, b, err)
 			}
 			thread = usage.thread

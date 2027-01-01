@@ -113,6 +113,10 @@ export function runEvents(raw, tool, finished = false) {
       )
         usage.context = Math.round((100 * e.used) / e.limit)
 
+      if (e.type === 'turn.completed' && /^[a-f0-9-]{36}$/i.test(e.turn_id)) {
+        const reply = rows.findLast((row) => row.label === 'Codex')
+        if (reply) reply.forkPoint = e.turn_id
+      }
       if (e.type === 'turn.completed' && e.usage) {
         usage.input = e.usage.input_tokens
         usage.output = e.usage.output_tokens

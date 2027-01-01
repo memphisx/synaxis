@@ -1204,6 +1204,7 @@ function freshChat() {
     pins: [],
     reviewed: [],
     library: [],
+    checkpoints: [],
   }
 }
 // Only dispatch an explicitly queued prompt while its original conversation
@@ -1316,7 +1317,14 @@ async function submitChat() {
         state.picture || state.attachments.length,
       )
       const child = freshChat()
-      for (const field of ['outbox', 'paused', 'pins', 'reviewed', 'library'])
+      for (const field of [
+        'outbox',
+        'paused',
+        'pins',
+        'reviewed',
+        'library',
+        'checkpoints',
+      ])
         child[field] = state[field]
       state.outbox = []
       conversations.value.set(JSON.stringify([client, next]), child)

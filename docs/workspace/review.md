@@ -35,8 +35,14 @@ With Git access enabled, compare tracked changes against HEAD or a local branch 
 
 Use **Save version** before asking for an edit. Reopen the file afterwards and compare the two versions. Saved views live in the browser tab. Download a copy for longer retention.
 
-Optional `SYNAXIS_CHAT_RESTORE=1` enables confirmed whole-file replacement. The client remembers the last 32 file reads for up to an hour in memory. Both versions must still be available and the current contents must match the reviewed file. Restore requires a writable, singly linked regular file owned by the client user. Replacement may lose extended metadata. Keep Git backups for project-wide recovery.
+For a larger change, open **Saved** at the Git root and choose **Capture project checkpoint** before the next turn. Select **Check for changes** afterwards. Open a changed path to compare it with the checkpoint. Unavailable paths include deleted files. The client keeps the last two checkpoints across projects in memory for up to one hour. Closing the tab loses the references.
+
+Each checkpoint reads up to 1,024 tracked text files and 16 MiB of content. Check the skipped count. Untracked files, subsequently created files, hidden files, symlinks, binaries and files over 128 KiB are outside the comparison. Capture reads files sequentially, so wait for external writers to finish. A tracked path listing above 128 KiB prevents capture.
+
+Optional `SYNAXIS_CHAT_RESTORE=1` enables confirmed restoration. Choose **Restore this hunk** on a comparison header to reverse just that section, or **Restore earlier version** for the whole file. After each restore, compare again before selecting another hunk. Both operations replace the file on disk. The client remembers the last 32 file reads for up to an hour in memory. Both versions must still be available and the current contents must match the reviewed file. Restore requires a writable, singly linked regular file owned by the client user. Replacement may lose extended metadata. Keep Git backups for project-wide recovery.
 
 ## Preview artifacts
 
-Open **Artifacts** to inspect code blocks, diagrams, structured data or static markup. For a trusted development server, set `SYNAXIS_CHAT_PREVIEW_PORT` on the client to a dedicated loopback port serving HTML at `/`. Sessions with access can see that same endpoint. Preview refreshes the HTML with scripts disabled. Avoid pointing it at private admin services.
+Open **Artifacts** to inspect code blocks, diagrams, structured data or static markup. For a trusted development server, set `SYNAXIS_CHAT_PREVIEW_PORT` on the client to a dedicated loopback port serving HTML at `/`. Sessions with access can see that same endpoint. This live preview refreshes the HTML with scripts disabled. Avoid pointing it at private admin services.
+
+For a self-contained HTML reply or workspace file, review **Raw source**, then turn raw view off and choose **Run interactive preview**. Confirm **Run once** only for code you trust. The separate sandbox allows inline JavaScript without access to the Synaxis page. External scripts and fetch requests are blocked. A script can still navigate its own frame or consume browser resources. **Stop preview** discards that frame and its state.

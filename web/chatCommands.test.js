@@ -41,3 +41,21 @@ test('Codex commands require native support and Hermes receives its own model co
   assert.deepEqual(chatAction(h, '/model beta'), {})
   assert.deepEqual(chatAction(h, '/skill'), {})
 })
+test('only the completed answer offers a provider fork point', () => {
+  const id = '12345678-1234-1234-1234-123456789abc'
+  const raw =
+    [
+      {
+        type: 'item.completed',
+        item: { type: 'agent_message', text: 'answer' },
+      },
+      { type: 'turn.completed', turn_id: id },
+    ]
+      .map((e) => JSON.stringify(e))
+      .join('\n') + '\n'
+  assert.equal(runEvents(raw, 'Codex')[0].forkPoint, id)
+  assert.deepEqual(
+    chatAction({ Tool: 'Codex', OneShot: { Native: true } }, '/fork ' + id),
+    {},
+  )
+})

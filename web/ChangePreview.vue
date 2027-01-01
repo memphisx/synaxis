@@ -1,10 +1,14 @@
 <script setup>
 import { computed, ref } from 'vue'
-import { patchRows } from './review.js'
-const props = defineProps({ text: String, interactive: Boolean })
+import { patchRows, hunkRange } from './review.js'
+const props = defineProps({
+  text: String,
+  interactive: Boolean,
+  restorable: Boolean,
+})
 const split = ref(false)
 const rows = computed(() => patchRows(props.text, split.value))
-defineEmits(['comment'])
+defineEmits(['comment', 'restore'])
 </script>
 <template>
   <div v-if="interactive" class="row items-center justify-between">
@@ -20,6 +24,13 @@ defineEmits(['comment'])
   </div>
   <div class="patch" :class="{ split, interactive }">
     <div v-for="(row, i) in rows" :key="i" class="patch-row">
+      <button
+        v-if="restorable && hunkRange(row[0]?.line)"
+        class="cell meta"
+        @click="$emit('restore', hunkRange(row[0].line))"
+      >
+        Restore this hunk
+      </button>
       <template v-for="(cell, j) in row" :key="j">
         <button
           v-if="cell"

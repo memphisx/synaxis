@@ -68,6 +68,8 @@ Chat keeps retained turns together in one session tab. The dedicated conversatio
 
 ## Forking chat
 
+For a completed Codex App Server answer with a retained turn ID, choose **Fork here → Fork in Codex**. Clear pending drafts, attachments and queued prompts first. Codex creates a separate provider thread through the selected turn. Subsequent messages continue on that branch. Later turns from the original thread may remain visible in the Synaxis transcript. The fork preserves the original thread and leaves files on disk unchanged. Use [checkpoint comparisons](review.md) to review filesystem changes separately.
+
 In a finished structured Chat, clear search and choose **Fork here** under a reply. Review the retained prompts and answers, remove private information and add the next request. **Prepare new session** opens the launch form without sending anything. The fork uses a new conversation and initially points to the same workspace. Change the directory for filesystem isolation. Tool events and later turns are excluded. The draft must fit in 4096 UTF-8 bytes.
 
 ## Claude Code permission cards

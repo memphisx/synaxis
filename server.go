@@ -389,6 +389,8 @@ type codexInventory struct {
 }
 type Node struct {
 	ChatPreview     bool           `json:",omitempty"`
+	CanCheckpoint   bool           `json:",omitempty"`
+	CanForkTurn     bool           `json:",omitempty"`
 	CanRestoreFiles bool           `json:",omitempty"`
 	CanAttach       bool           `json:",omitempty"`
 	CanInspectFiles bool           `json:",omitempty"`
@@ -544,6 +546,7 @@ func (c Command) validOpen() bool {
 
 type Command struct {
 	NextEffort                             *string          `json:",omitempty"`
+	Hunk                                   []int            `json:",omitempty"`
 	Version, Expected                      string           `json:",omitempty"`
 	Attachments                            []chatAttachment `json:",omitempty"`
 	NextModel                              *string          `json:",omitempty"`
@@ -1035,7 +1038,11 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 			return
 		case "chat-page", "claude-list", "session-files":
 			files := c.Action == "session-files"
-			if files && (!p.CanInspectFiles || !slices.Contains([]string{"list", "read", "diff", "poll", "restore", "preview"}, c.Operation) || len(c.Input) > 4096 || len(c.BranchRef) > 255) {
+			if files && !p.CanCheckpoint && (strings.HasPrefix(c.Operation, "snapshot") || c.Operation == "restore-hunk") {
+				w.WriteHeader(409)
+				return
+			}
+			if files && (!p.CanInspectFiles || !slices.Contains([]string{"list", "read", "diff", "poll", "restore", "restore-hunk", "snapshot", "snapshot-file", "snapshot-status", "preview"}, c.Operation) || len(c.Input) > 4096 || len(c.BranchRef) > 255) {
 				w.WriteHeader(400)
 				return
 			}
@@ -1055,11 +1062,11 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 				return
 			}
 			if files {
-				if c.Operation == "restore" && (!p.CanRestoreFiles || !valid.MatchString(c.Expected) || !valid.MatchString(c.Version)) {
+				if (c.Operation == "restore" || c.Operation == "restore-hunk") && (!p.CanRestoreFiles || !valid.MatchString(c.Expected) || !valid.MatchString(c.Version)) {
 					w.WriteHeader(400)
 					return
 				}
-				c = Command{Action: c.Action, Node: c.Node, ID: c.ID, RequestID: c.RequestID, Input: c.Input, Operation: c.Operation, BranchRef: c.BranchRef, Version: c.Version, Expected: c.Expected}
+				c = Command{Action: c.Action, Node: c.Node, ID: c.ID, RequestID: c.RequestID, Input: c.Input, Operation: c.Operation, BranchRef: c.BranchRef, Version: c.Version, Expected: c.Expected, Hunk: c.Hunk}
 			} else {
 				c = Command{Action: c.Action, Node: c.Node, ID: c.ID, Profile: c.ID, RequestID: c.RequestID, Input: c.Input}
 			}
@@ -1107,6 +1114,10 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 			}
 			if len(c.Attachments) > 0 && (!p.CanAttach || !c.validImage()) {
 				http.Error(w, "Attachments unavailable for this client or provider", 409)
+				return
+			}
+			if name, arg := slash(c.Input); c.Tool == "Codex" && c.OneShot != nil && name == "fork" && arg != "" && !p.CanForkTurn {
+				http.Error(w, "Update this client to fork through a selected turn.", 409)
 				return
 			}
 			if reason := c.commandError(p.CanChatCommands); reason != "" {

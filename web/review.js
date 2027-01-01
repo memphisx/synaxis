@@ -1,5 +1,9 @@
 // Preserve hunk coordinates and pair replacement runs without treating
 // file headers or the no-newline marker as changed lines.
+export function hunkRange(line) {
+  const m = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(line)
+  return m ? m.slice(1).map((n) => Number(n ?? 1)) : null
+}
 export function patchRows(text, split = false) {
   const rows = []
   let old = 1,
@@ -139,6 +143,7 @@ export async function inspect(
     BranchRef,
     Version: versions.version,
     Expected: versions.expected,
+    Hunk: versions.hunk,
   }
   await api(cmd)
   for (let i = 0; i < 36; i++) {

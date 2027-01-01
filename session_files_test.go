@@ -9,10 +9,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func TestSessionWorkspace(t *testing.T) {
@@ -173,5 +175,78 @@ func TestAttachmentTransport(t *testing.T) {
 	c.OneShot.ACP = true
 	if !c.validImage() {
 		t.Fatal("ACP text rejected")
+	}
+}
+
+func TestProjectReview(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git unavailable")
+	}
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.Open(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	a := agent{workspaceRoot: base, launchRoot: root, gitMode: "read"}
+	t.Setenv("SYNAXIS_CHAT_FILES", "1")
+	write := func(name, s string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(base, name), []byte(s), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("file", "first\n")
+	write(".env", "excluded")
+	write("other", "keep")
+	for _, args := range [][]string{{"init"}, {"add", "file", ".env", "other"}} {
+		cmd := exec.Command("git", args...)
+		cmd.Dir = base
+		if err := cmd.Run(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b, ok := a.sessionFile(base, Command{Operation: "snapshot"})
+	var r struct {
+		ID             string
+		Count, Skipped int
+		Changed        []string
+	}
+	if !ok || json.Unmarshal(b, &r) != nil || r.Count != 2 || r.Skipped != 1 || r.ID == "" {
+		t.Fatal(string(b))
+	}
+	write("file", "second\n")
+	b, ok = a.sessionFile(base, Command{Operation: "snapshot-status", Version: r.ID})
+	if !ok || json.Unmarshal(b, &r) != nil || strings.Join(r.Changed, ",") != "file" {
+		t.Fatal(string(b))
+	}
+	c := Command{Operation: "snapshot-file", Input: "file", Version: r.ID}
+	if b, ok = a.sessionFile(base, c); !ok || string(b) != "first\n" {
+		t.Fatal(string(b))
+	}
+	a.snapshots[0].expires = time.Now().Add(-time.Hour)
+	if _, ok = a.sessionFile(base, c); ok {
+		t.Fatal("read expired checkpoint")
+	}
+}
+func TestRestoreHunk(t *testing.T) {
+	for _, tc := range []struct {
+		saved, current string
+		h              []int
+		expected       string
+	}{
+		{"a\r\nb\r\nc", "x\r\ny\r\nz", []int{2, 1, 2, 1}, "x\r\nb\r\nz"},
+		{"first\nlast", "last", []int{1, 1, 0, 0}, "first\nlast"},
+		{"", "added", []int{0, 0, 1, 1}, ""},
+		{"a", "x", []int{1, 1, 2, 1}, "invalid"},
+		{"a", "x", nil, "invalid"},
+	} {
+		b, ok := restoreHunk([]byte(tc.saved), []byte(tc.current), tc.h)
+		if ok != (tc.expected != "invalid") || ok && string(b) != tc.expected {
+			t.Errorf("%+v: %q %v", tc, b, ok)
+		}
 	}
 }

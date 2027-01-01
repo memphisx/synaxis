@@ -49,6 +49,7 @@ export function chatAction(job, text, image) {
         error:
           'This Codex session uses exec. Commands need an App Server conversation.',
       }
+    if (name === 'fork' && arg && /^[a-f0-9-]{36}$/i.test(arg)) return {}
     if (name === 'rename' && !arg)
       return { error: 'Enter a conversation name after /rename.' }
     if (

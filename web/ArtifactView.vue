@@ -8,6 +8,28 @@ const lang = computed(
   () => props.item.lang || props.item.path.split('.').at(-1).toLowerCase(),
 )
 const source = ref(false)
+const running = ref(false)
+const consent = ref(false)
+const interactive = computed(
+  () => lang.value === 'html' && props.item.source !== 'Preview',
+)
+watch(
+  [() => props.item, source],
+  () => {
+    running.value = false
+    consent.value = false
+  },
+  { flush: 'sync' },
+)
+function startDemo() {
+  consent.value = false
+  running.value = true
+}
+const demo = computed(
+  () =>
+    `<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'"><meta name="referrer" content="no-referrer">` +
+    props.item.text,
+)
 const table = computed(() =>
   lang.value === 'csv'
     ? Papa.parse(props.item.text, { preview: 101, skipEmptyLines: true }).data
@@ -114,9 +136,53 @@ const code = computed(() => {
 <template>
   <div class="artifact">
     <q-toggle dense label="Raw source" v-model="source" />
+    <template v-if="interactive && !source">
+      <q-btn
+        dense
+        flat
+        no-caps
+        v-if="!running"
+        label="Run interactive preview"
+        @click="consent = true"
+      />
+      <q-btn
+        dense
+        flat
+        no-caps
+        v-else
+        label="Stop preview"
+        @click="running = false"
+      />
+      <q-dialog v-model="consent">
+        <q-card style="max-width: 420px"
+          ><q-card-section>
+            <strong>Run JavaScript from {{ item.path }}?</strong>
+            <p>
+              Review the source first. Only run code you trust. The frame cannot
+              read your Synaxis page, but code can navigate its own frame or
+              slow your browser. Keep private data out of the preview.
+            </p> </q-card-section
+          ><q-card-actions align="right">
+            <q-btn flat no-caps label="Cancel" v-close-popup />
+            <q-btn
+              color="primary"
+              no-caps
+              label="Run once"
+              @click="startDemo"
+            /> </q-card-actions
+        ></q-card>
+      </q-dialog>
+    </template>
     <small v-if="diagramError">{{ diagramError }}</small>
     <iframe
-      v-if="!source && page"
+      v-if="interactive && running && !source"
+      sandbox="allow-scripts"
+      referrerpolicy="no-referrer"
+      title="Interactive artifact preview"
+      :srcdoc="demo"
+    />
+    <iframe
+      v-else-if="!source && page"
       sandbox=""
       referrerpolicy="no-referrer"
       title="Static artifact preview"
@@ -134,8 +200,10 @@ const code = computed(() => {
       <table>
         <tr v-for="(row, i) in table" :key="i">
           <td v-for="(cell, j) in row.slice(0, 40)" :key="j">
-            <button v-if="!i" @click="metric = j">{{ cell }}</button
-            ><template v-else>{{ cell }}</template>
+            <button v-if="!i" @click="metric = j">{{ cell }}</button><template
+              v-else
+              >{{ cell }}</template
+            >
           </td>
         </tr>
       </table>

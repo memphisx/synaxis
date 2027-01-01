@@ -31,7 +31,7 @@ func (a *agent) inspectSession(c Command) {
 		if p.ID != c.ID || p.OneShot == nil || p.WorkDir == "" || a.listing {
 			continue
 		}
-		if c.Operation == "restore" {
+		if c.Operation == "restore" || c.Operation == "restore-hunk" {
 			if !slices.ContainsFunc(a.jobs, func(j *proc) bool { return j.Status == "running" && j.WorkDir == p.WorkDir }) {
 				page.Missing = !a.restoreFile(p.WorkDir, c)
 			}
@@ -47,7 +47,7 @@ func (a *agent) inspectSession(c Command) {
 				page.Missing = false
 			}
 			a.Lock()
-			if !page.Missing && c.Operation == "read" && a.canRestoreFiles() {
+			if !page.Missing && (c.Operation == "read" || c.Operation == "snapshot-file") && a.canRestoreFiles() {
 				page.Version = a.rememberVersion(path, c.Input, data)
 			}
 			a.listing = false
@@ -83,8 +83,8 @@ func (a *agent) sessionFile(base string, c Command) ([]byte, bool) {
 	if c.Operation == "preview" && c.Input == "" {
 		return sessionPreview()
 	}
-	if c.Operation == "diff" {
-		if a.gitMode == "" || c.Input != "" {
+	if c.Operation == "diff" || slices.Contains([]string{"snapshot", "snapshot-file", "snapshot-status"}, c.Operation) {
+		if a.gitMode == "" || c.Input != "" && c.Operation != "snapshot-file" {
 			return nil, false
 		}
 		// Permit linked worktrees only when their Git metadata is also inside the configured root.
@@ -107,6 +107,9 @@ func (a *agent) sessionFile(base string, c Command) ([]byte, bool) {
 			}
 		} else {
 			unix.Close(fd)
+		}
+		if c.Operation != "diff" {
+			return a.projectReview(base, root, c)
 		}
 		ref := "HEAD"
 		if c.BranchRef != "" {

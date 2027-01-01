@@ -64,3 +64,12 @@ test('ZIP selection restricts paths, entry counts and expanded bytes', async () 
     unpack(zipSync({ 'over.txt': new Uint8Array(1024 * 1024) })),
   )
 })
+import { hunkRange } from './review.js'
+import { createPatch } from 'diff'
+test('restore coordinates match generated patches with omitted counts and empty files', () => {
+  const hunks = (a, b) =>
+    createPatch('file', a, b).split('\n').map(hunkRange).filter(Boolean)
+  assert.deepEqual(hunks('', 'new\n'), [[0, 0, 1, 1]])
+  assert.deepEqual(hunks('first\n', ''), [[1, 1, 0, 0]])
+  assert.deepEqual(hunkRange('@@ -9 +12 @@'), [9, 1, 12, 1])
+})

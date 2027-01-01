@@ -53,6 +53,14 @@ func (a *agent) restoreFile(base string, c Command) bool {
 	if want == nil || old == nil {
 		return false
 	}
+	replacement := want.data
+	if c.Operation == "restore-hunk" {
+		var ok bool
+		replacement, ok = restoreHunk(want.data, old.data, c.Hunk)
+		if !ok {
+			return false
+		}
+	}
 	dir, err := openLaunchDir(a.launchRoot, a.workspaceRoot, filepath.Dir(filepath.Join(base, c.Input)))
 	if err != nil {
 		return false
@@ -94,7 +102,7 @@ func (a *agent) restoreFile(base string, c Command) bool {
 		}
 	}()
 	f := os.NewFile(uintptr(fd), tmp)
-	_, err = f.Write(want.data)
+	_, err = f.Write(replacement)
 	if err == nil {
 		err = f.Chmod(info.Mode().Perm())
 	}
@@ -115,4 +123,45 @@ func (a *agent) restoreFile(base string, c Command) bool {
 		return false
 	}
 	return true
+}
+
+// A unified diff hunk identifies two line ranges. Splice only bytes from
+// versions already retained for this file, preserving CRLF and final newlines.
+func restoreHunk(saved, current []byte, h []int) ([]byte, bool) {
+	if len(h) != 4 {
+		return nil, false
+	}
+	span := func(data []byte, start, count int) (int, int, bool) {
+		if count > 0 {
+			if start < 1 {
+				return 0, 0, false
+			}
+			start--
+		}
+		if count < 0 || start < 0 || start > len(data) || count > len(data) {
+			return 0, 0, false
+		}
+		pos, first := 0, 0
+		for i := 0; i < start+count; i++ {
+			if pos >= len(data) {
+				return 0, 0, false
+			}
+			if j := bytes.IndexByte(data[pos:], '\n'); j >= 0 {
+				pos += j + 1
+			} else {
+				pos = len(data)
+			}
+			if i+1 == start {
+				first = pos
+			}
+		}
+		return first, pos, true
+	}
+	a, b, ok := span(saved, h[0], h[1])
+	x, y, valid := span(current, h[2], h[3])
+	if !ok || !valid || len(current)-(y-x)+(b-a) > chatBlock {
+		return nil, false
+	}
+	result := bytes.Join([][]byte{current[:x], saved[a:b], current[y:]}, nil)
+	return result, !bytes.Equal(result, current)
 }

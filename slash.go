@@ -43,6 +43,9 @@ func (c Command) commandError(supported bool) string {
 		if name == "rename" && arg == "" {
 			return "Supply a name after /rename."
 		}
+		if name == "fork" && arg != "" && !threadID.MatchString(arg) {
+			return "Choose a completed Codex turn to fork."
+		}
 		if name == "fork" && c.Parent == "" {
 			return "Use /fork in an existing Codex conversation."
 		}

@@ -185,6 +185,44 @@ function compare(before, after) {
   })
 }
 const confirming = ref(false)
+const hunk = ref(null)
+function confirmRestore(value = null) {
+  hunk.value = value
+  confirming.value = true
+}
+async function checkpoint(snapshot, path) {
+  if (busy.value) return
+  busy.value = true
+  error.value = ''
+  const read = (operation, input = '') =>
+    inspect(props.api, props.job, props.client, operation, input, '', {
+      version: snapshot?.ID,
+    })
+  try {
+    if (path) {
+      const before = await read('snapshot-file', path)
+      const after = await read('read', path)
+      if (props.tab === 'Saved')
+        compare({ ...before, path, at: snapshot.at }, { ...after, path })
+    } else {
+      const report = JSON.parse(
+        (await read(snapshot ? 'snapshot-status' : 'snapshot')).text,
+      )
+      if (snapshot) Object.assign(snapshot, report, { checked: true })
+      else
+        props.state.checkpoints = [
+          { ...report, at: new Date().toLocaleTimeString() },
+          ...props.state.checkpoints.slice(0, 1),
+        ]
+    }
+  } catch {
+    error.value = snapshot
+      ? 'Could not read this checkpoint. It may have expired or the file may be unavailable.'
+      : 'Could not capture tracked text files. Check the Git root and repository size.'
+  } finally {
+    busy.value = false
+  }
+}
 async function restore() {
   const item = current.value
   confirming.value = false
@@ -194,10 +232,10 @@ async function restore() {
       props.api,
       props.job,
       props.client,
-      'restore',
+      hunk.value ? 'restore-hunk' : 'restore',
       item.path,
       '',
-      item.restore,
+      { ...item.restore, hunk: hunk.value },
     )
     Notify.create('Restored ' + item.path)
     busy.value = false
@@ -375,26 +413,40 @@ const prior = computed(() =>
           <template v-if="current.restore && node.CanRestoreFiles">
             <button
               :disabled="busy || job.Status === 'running'"
-              @click="confirming = true"
+              @click="confirmRestore()"
             >
               Restore earlier version
             </button>
             <q-dialog v-model="confirming"
               ><q-card
                 ><q-card-section
-                  >Replace {{ current.path }} with the version saved at
-                  {{ current.restore.at }}? This reverses the changes shown in
-                  the comparison.</q-card-section
+                  ><span v-if="hunk"
+                    >Restore the hunk starting at current line {{ hunk[2] }} in
+                    {{ current.path }} from {{ current.restore.at }}? Other
+                    hunks will stay unchanged.</span
+                  ><span v-else
+                    >Replace {{ current.path }} with the version saved at
+                    {{ current.restore.at }}? This reverses the changes shown in
+                    the comparison.</span
+                  ></q-card-section
                 ><q-card-actions align="right"
                   ><q-btn flat label="Cancel" v-close-popup /><q-btn
                     color="negative"
-                    label="Restore file"
+                    :label="hunk ? 'Restore hunk' : 'Restore file'"
                     @click="restore" /></q-card-actions></q-card
             ></q-dialog>
           </template>
           <ChangePreview
             interactive
             :text="current.text"
+            :restorable="
+              node.CanCheckpoint &&
+              !!current.restore &&
+              node.CanRestoreFiles &&
+              !busy &&
+              job.Status !== 'running'
+            "
+            @restore="confirmRestore"
             @comment="line = $event"
           />
           <div v-if="line" class="actions">
@@ -645,7 +697,48 @@ const prior = computed(() =>
         </template></template
       >
       <template v-else-if="tab === 'Saved'">
-        <p v-if="!state.library.length && !state.pins.length">
+        <template v-if="node.CanCheckpoint && node.GitMode && job.WorkDir">
+          <button
+            :disabled="busy || job.Status === 'running'"
+            @click="checkpoint()"
+          >
+            Capture project checkpoint
+          </button>
+          <small
+            >Tracked text files only · Last two checkpoints per client · 1
+            hour</small
+          >
+          <div class="entry" v-for="snap in state.checkpoints" :key="snap.ID">
+            <strong
+              >{{ snap.at }} · {{ snap.Count }} files ·
+              {{ snap.Skipped }} skipped</strong
+            >
+            <button :disabled="busy" @click="checkpoint(snap)">
+              Check for changes
+            </button>
+            <span v-if="snap.checked && !snap.Changed?.length"
+              >No changes in readable files</span
+            >
+            <button
+              v-for="path in snap.Changed"
+              :key="path"
+              :disabled="busy"
+              @click="checkpoint(snap, path)"
+            >
+              {{ path }}
+            </button>
+            <small v-for="path in snap.Unavailable" :key="path"
+              >Unavailable · {{ path }}</small
+            >
+          </div>
+        </template>
+        <p
+          v-if="
+            !state.checkpoints.length &&
+            !state.library.length &&
+            !state.pins.length
+          "
+        >
           Pin a reply or save a version to keep it in this tab.
         </p>
         <button

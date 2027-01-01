@@ -136,7 +136,14 @@ func runCodexTurn(reader io.Reader, input, output io.Writer, c Command, resume s
 						method = "thread/fork"
 					}
 					params["threadId"] = resume
-					params["excludeTurns"] = true
+					if name == "fork" && arg != "" {
+						if !threadID.MatchString(arg) {
+							return false
+						}
+						params["lastTurnId"] = arg
+					} else {
+						params["excludeTurns"] = true
+					}
 				}
 				if c.WorkDir != "" {
 					// Resolve relative to the directory pinned by the launcher.
@@ -149,8 +156,18 @@ func runCodexTurn(reader io.Reader, input, output io.Writer, c Command, resume s
 					return false
 				}
 			case 2:
-				var r struct{ Thread struct{ ID string } }
+				var r struct {
+					Thread struct {
+						ID    string
+						Turns []json.RawMessage
+					}
+				}
 				if json.Unmarshal(msg.Result, &r) != nil || !threadID.MatchString(r.Thread.ID) || resume != "" && (resume != r.Thread.ID) != (name == "fork") {
+					return false
+				}
+				var last struct{ ID string }
+				if name == "fork" && arg != "" && (len(r.Thread.Turns) == 0 || json.Unmarshal(r.Thread.Turns[len(r.Thread.Turns)-1], &last) != nil || last.ID != arg) {
+					emit.Encode(rpcMap{"type": "error", "message": "Codex could not verify the selected fork point. The original thread is unchanged."})
 					return false
 				}
 				thread = r.Thread.ID
@@ -266,7 +283,7 @@ func runCodexTurn(reader io.Reader, input, output io.Writer, c Command, resume s
 			if method == "thread/compact/start" {
 				emit.Encode(rpcMap{"type": "item.completed", "item": rpcMap{"type": "agent_message", "text": "Context compacted."}})
 			}
-			event := rpcMap{"type": "turn.completed"}
+			event := rpcMap{"type": "turn.completed", "turn_id": turn}
 			if usage.TotalTokens > 0 {
 				event["usage"] = rpcMap{"input_tokens": usage.InputTokens, "output_tokens": usage.OutputTokens, "cached_input_tokens": usage.CachedInputTokens}
 			}

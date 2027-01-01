@@ -74,7 +74,7 @@ test "$(cat fixture.txt)" = original || exit 2
 echo reviewed > fixture.txt
 echo '{"type":"thread.started","thread_id":"01912345-aaaa-4444-bbbb-123456789012"}'
 echo '{"type":"item.completed","item":{"type":"command_execution","status":"completed","command":"go test ./...","aggregated_output":"ok"}}'
-printf '%s\n' '{"type":"item.completed","item":{"type":"agent_message","text":"## Review\n\n**All tests passed.**\n\n```diff\n-old\n+new\n```\n\n![remote](https://example.invalid/pixel)\n\n<script>bad()</script>"}}'
+printf '%s\n' '{"type":"item.completed","item":{"type":"agent_message","text":"## Review\n\n**All tests passed.**\n\n```diff\n-old\n+new\n```\n\n```html\n<button onclick=\"this.textContent=42\">Answer</button>\n```\n\n![remote](https://example.invalid/pixel)\n\n<script>bad()</script>"}}'
 echo '{"type":"turn.completed","usage":{"input_tokens":120,"output_tokens":34}}'
 FAKE
 cat >"$tmp/hermes" <<'FAKE'
@@ -179,7 +179,7 @@ export SYNAXIS_FIXTURE_ATLAS="$tmp/start-atlas"
  echo '{"docs-server":{"Tool":"Codex","MCP":"/usr/bin/true"},"review-mode":{"Tool":"Codex","Env":{"TZ":"UTC"}}}' > "$SYNAXIS_PROFILE_PRESETS_FILE"
  chmod 600 "$SYNAXIS_PROFILE_PRESETS_FILE"
  export SYNAXIS_GIT_REMOTES='{"demo":"https://example.invalid/demo.git"}'
- export SYNAXIS_CHAT_FILES=1 SYNAXIS_WORKSPACE_GIT=worktree SYNAXIS_WORKSPACE_STRICT=1 SYNAXIS_WORKSPACE_ROOT="$tmp/work" HOME="$tmp" PATH="$tmp:/bin:/usr/bin:$gitpath" SYNAXIS_KEY=test-only-client-123456789
+ export SYNAXIS_CHAT_RESTORE=1 SYNAXIS_CHAT_FILES=1 SYNAXIS_WORKSPACE_GIT=worktree SYNAXIS_WORKSPACE_STRICT=1 SYNAXIS_WORKSPACE_ROOT="$tmp/work" HOME="$tmp" PATH="$tmp:/bin:/usr/bin:$gitpath" SYNAXIS_KEY=test-only-client-123456789
  mkdir -p "$HOME/.codex"
  "$tmp/native" -client Atlas -server "http://127.0.0.1:$worker_port" -link codex fixture
  exec "$tmp/native" -client Atlas -server "http://127.0.0.1:$worker_port"
