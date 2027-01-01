@@ -117,7 +117,7 @@ case "$2" in *PermissionRequest*) ;; *) exit 2;; esac
 test "$3" = --include-partial-messages || exit 5
 case "$*" in *"--input-format stream-json"*)
  IFS= read -r turn || exit 6
- case "$turn" in *'"media_type":"image/jpeg"'*'Run tests'*) ;; *) exit 7;; esac ;;
+ case "$turn" in *'"media_type":"image/jpeg"'*'hello fixture'*'Run tests'*) ;; *) exit 7;; esac ;;
  *) exit 8;;
 esac
 echo '{"type":"system","subtype":"init","model":"demo","slash_commands":["context","project:check","exit"],"terminal_slash_commands":["exit"]}'
@@ -179,7 +179,7 @@ export SYNAXIS_FIXTURE_ATLAS="$tmp/start-atlas"
  echo '{"docs-server":{"Tool":"Codex","MCP":"/usr/bin/true"},"review-mode":{"Tool":"Codex","Env":{"TZ":"UTC"}}}' > "$SYNAXIS_PROFILE_PRESETS_FILE"
  chmod 600 "$SYNAXIS_PROFILE_PRESETS_FILE"
  export SYNAXIS_GIT_REMOTES='{"demo":"https://example.invalid/demo.git"}'
- export SYNAXIS_WORKSPACE_GIT=worktree SYNAXIS_WORKSPACE_STRICT=1 SYNAXIS_WORKSPACE_ROOT="$tmp/work" HOME="$tmp" PATH="$tmp:/bin:/usr/bin:$gitpath" SYNAXIS_KEY=test-only-client-123456789
+ export SYNAXIS_CHAT_FILES=1 SYNAXIS_WORKSPACE_GIT=worktree SYNAXIS_WORKSPACE_STRICT=1 SYNAXIS_WORKSPACE_ROOT="$tmp/work" HOME="$tmp" PATH="$tmp:/bin:/usr/bin:$gitpath" SYNAXIS_KEY=test-only-client-123456789
  mkdir -p "$HOME/.codex"
  "$tmp/native" -client Atlas -server "http://127.0.0.1:$worker_port" -link codex fixture
  exec "$tmp/native" -client Atlas -server "http://127.0.0.1:$worker_port"
@@ -195,7 +195,7 @@ if [[ ${SYNAXIS_TEST_REPLICAS:-0} == 1 ]]; then
  export SYNAXIS_FIXTURE_START="$tmp/start-reviewer"
  (
   while [[ ! -e "$SYNAXIS_FIXTURE_START" ]];do sleep .2;done
-  export SYNAXIS_WORKSPACE_GIT=worktree SYNAXIS_WORKSPACE_STRICT=1 SYNAXIS_WORKSPACE_ROOT="$tmp/review-home/repositories"
+  export SYNAXIS_CHAT_FILES=1 SYNAXIS_WORKSPACE_GIT=worktree SYNAXIS_WORKSPACE_STRICT=1 SYNAXIS_WORKSPACE_ROOT="$tmp/review-home/repositories"
   export HOME="$tmp/review-home" PATH="$tmp:/bin:/usr/bin:$gitpath" SYNAXIS_KEY=test-only-second-client-123456789
   SYNAXIS_GIT_SOURCES=$("$nodebin" -e 'console.log(JSON.stringify({[process.argv[1]]:process.argv[2]}))' "$SYNAXIS_FIXTURE_REVIEW_REPO" "$(cd "$repo" && pwd -P)")
   export SYNAXIS_GIT_SOURCES

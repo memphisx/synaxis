@@ -28,6 +28,7 @@ import { harnessOptions } from './harnessOptions.js'
 import TranscriptDialog from './TranscriptDialog.vue'
 import { useChatHistory } from './chatHistory.js'
 import { mergeReplay } from './replay.js'
+import AttachmentTray from './AttachmentTray.vue'
 import PromptImage from './PromptImage.vue'
 import PromptFile from './PromptFile.vue'
 import { ref, computed, watch, nextTick, shallowRef } from 'vue'
@@ -460,6 +461,17 @@ function applyDefaults() {
 const options = computed(() =>
   harnessOptions(node.value, tool.value, profile.value),
 )
+const attachments = ref([])
+async function projectFiles(project, file) {
+  const response = await apiFetch(
+    '/auth/files/' +
+      encodeURIComponent(project) +
+      (file ? '?id=' + encodeURIComponent(file.ID) : ''),
+    { headers: { Authorization: 'Bearer ' + key.value }, cache: 'no-store' },
+  )
+  if (!response.ok) throw Error()
+  return file ? new File([await response.blob()], file.Name) : response.json()
+}
 const picture = ref('')
 const readingImage = ref(false)
 const imageEnabled = computed(
@@ -470,8 +482,21 @@ const imageEnabled = computed(
       (tool.value === 'Claude Code' &&
         node.value?.Host?.Options?.['Claude Code']?.ImageStream)),
 )
-watch([name, tool, profile, page, imageEnabled], () => {
+const canAttach = computed(
+  () =>
+    node.value?.CanAttach &&
+    oneShot.value &&
+    !runTask.value &&
+    (imageEnabled.value ||
+      ['Codex', 'Synaxis'].includes(tool.value) ||
+      (tool.value === 'Hermes' &&
+        node.value.HermesACP &&
+        useACP.value &&
+        !model.value)),
+)
+watch([name, tool, profile, page, imageEnabled, canAttach], () => {
   picture.value = ''
+  attachments.value = []
   readingImage.value = false
 })
 const validRun = computed(
@@ -500,6 +525,7 @@ function recoverText(text) {
 }
 function resetRun() {
   picture.value = ''
+  attachments.value = []
   readingImage.value = false
   nativeCodex.value = true
   reviewTools.value = false
@@ -918,7 +944,9 @@ async function api(command) {
   const res = await apiFetch('/api', {
     headers: {
       Authorization: 'Bearer ' + key.value,
-      ...(command.Image ? { 'X-Synaxis-Image': '1' } : {}),
+      ...(command.Image || command.Attachments?.length
+        ? { 'X-Synaxis-Image': '1' }
+        : {}),
     },
     method: 'POST',
     body: JSON.stringify(command),
@@ -1089,6 +1117,10 @@ function send(Action, Input = '', Adjustment) {
       Action === 'watch'
         ? alertState.value !== 'watching'
         : Action === 'start' && node.value.Pushover && watchNext.value,
+    Attachments:
+      Action === 'start' && canAttach.value && attachments.value.length
+        ? attachments.value
+        : undefined,
     Image:
       (Action === 'start' && imageEnabled.value && picture.value) || undefined,
     OneShot:
@@ -1130,7 +1162,12 @@ function send(Action, Input = '', Adjustment) {
   const request = queue.then(async () => {
     const result = await api(command)
     if (command.OneShot && !command.TaskID)
-      rememberPrompt(command.Node, result, command.Input, command.Image)
+      rememberPrompt(
+        command.Node,
+        result,
+        command.Input,
+        command.Image || command.Attachments?.length,
+      )
     if (
       Action === 'start' &&
       name.value === command.Node &&
@@ -1155,6 +1192,70 @@ function send(Action, Input = '', Adjustment) {
     })
   return request
 }
+function freshChat() {
+  return {
+    draft: '',
+    picture: '',
+    turns: [],
+    pending: false,
+    attachments: [],
+    outbox: [],
+    paused: false,
+    pins: [],
+    reviewed: [],
+    library: [],
+  }
+}
+// Only dispatch an explicitly queued prompt while its original conversation
+// is still visible. Remove it before the request so ambiguous failures never replay.
+watch(
+  () => [
+    job.value?.CanContinue,
+    conversation.value,
+    conversation.value?.paused,
+    conversation.value?.attachments.length,
+    conversation.value?.picture,
+    job.value?.Status,
+    node.value && online(node.value),
+    conversation.value?.outbox.length,
+    chat.value,
+    conversation.value?.pending,
+    launchBlocked.value,
+    inSessions.value,
+    conversation.value?.draft,
+    connected.value,
+  ],
+  (_, [, previous]) => {
+    const state = conversation.value
+    if (previous !== state && previous?.outbox.length) previous.paused = true
+    if (
+      !connected.value ||
+      !inSessions.value ||
+      !chat.value ||
+      !online(node.value)
+    ) {
+      if (state?.outbox.length) state.paused = true
+      return
+    }
+    if (
+      state?.paused ||
+      !chat.value ||
+      !online(node.value) ||
+      !state?.outbox.length ||
+      state.pending ||
+      state.draft ||
+      state.attachments.length ||
+      state.picture ||
+      launchBlocked.value ||
+      !job.value?.CanContinue ||
+      job.value.Status !== 'exited'
+    )
+      return
+    state.draft = state.outbox.shift()
+    submitChat()
+  },
+  { flush: 'post' },
+)
 async function submitChat() {
   if (pickingConversation.value) return
   const state = conversation.value
@@ -1168,7 +1269,11 @@ async function submitChat() {
   )
     return
   const text = state.draft
-  const action = chatAction(job.value, text, state.picture)
+  const action = chatAction(
+    job.value,
+    text,
+    state.picture || state.attachments.length,
+  )
   if (action.error) return Notify.create(action.error)
   if (action.fresh !== undefined) {
     state.draft = ''
@@ -1199,15 +1304,30 @@ async function submitChat() {
         Node: client,
         Parent: parent,
         NextModel: state.nextModel,
+        NextEffort: state.nextEffort,
         Image: state.picture || undefined,
+        Attachments: state.attachments.length ? state.attachments : undefined,
         Input: text,
       })
-      rememberPrompt(client, next, text, state.picture)
+      rememberPrompt(
+        client,
+        next,
+        text,
+        state.picture || state.attachments.length,
+      )
+      const child = freshChat()
+      for (const field of ['outbox', 'paused', 'pins', 'reviewed', 'library'])
+        child[field] = state[field]
+      state.outbox = []
+      conversations.value.set(JSON.stringify([client, next]), child)
+      state.attachments = []
       delete state.nextModel
+      delete state.nextEffort
       state.picture = ''
       state.draft = ''
       advanceConversation(client, parent, next)
     } catch (e) {
+      state.paused = true
       Notify.create(e.message)
     } finally {
       state.pending = false
@@ -1367,6 +1487,7 @@ watch(accessIssue, (issue) => {
       conversations.value.clear()
       prompts.value.clear()
       picture.value = ''
+      attachments.value = []
       error.value = ''
     }
   } else if (key.value) {
@@ -1434,6 +1555,7 @@ function connect() {
       conversations.value.clear()
       prompts.value.clear()
       picture.value = ''
+      attachments.value = []
       error.value =
         code === 4001
           ? 'Access denied. Sign in again.'
@@ -1450,12 +1572,7 @@ watch(
     if (selected !== sessionKey) {
       rendered.value = ''
       if (s && s.Tool !== 'Shell' && !conversations.value.has(sessionKey))
-        conversations.value.set(sessionKey, {
-          draft: '',
-          picture: '',
-          turns: [],
-          pending: false,
-        })
+        conversations.value.set(sessionKey, freshChat())
       terminal?.dispose()
       terminal = null
       selected = sessionKey
@@ -2205,8 +2322,19 @@ watch(
                   :key="JSON.stringify(['snapshot', name, tool, profile])"
                   @restore="recoverText"
                 />
+                <AttachmentTray
+                  v-if="canAttach"
+                  :images="imageEnabled"
+                  :key="JSON.stringify([name, tool, profile])"
+                  v-model="attachments"
+                  :tool="tool"
+                  :disabled="starting"
+                  :projects="delegations?.projects"
+                  :project-files="projectFiles"
+                  @reading="readingImage = $event"
+                />
                 <PromptImage
-                  v-if="imageEnabled"
+                  v-else-if="imageEnabled"
                   :key="JSON.stringify(['image', name, tool, profile])"
                   v-model="picture"
                   :disabled="starting || readingImage"
@@ -2617,6 +2745,13 @@ watch(
               />
             </div>
             <SessionChat
+              :nodes="nodes"
+              :online="online(node)"
+              :node="node"
+              :api="api"
+              :state="conversation"
+              :projects="delegations?.projects"
+              :project-files="projectFiles"
               :job="job"
               :next-model="conversation.nextModel"
               :choices="harnessOptions(node, job.Tool, job.Profile)"
@@ -2656,6 +2791,7 @@ watch(
               v-model="conversation.draft"
               @send="submitChat"
               @restart="preparePrompt"
+              @delegate="delegations.reviewFromChat($event)"
             />
             <div v-if="!job && focused" class="session-empty">
               <p>This conversation is not currently reported by {{ name }}.</p>

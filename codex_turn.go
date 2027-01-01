@@ -20,6 +20,10 @@ import (
 type rpcMap = map[string]any
 type codexTokens struct{ TotalTokens, InputTokens, OutputTokens, CachedInputTokens int64 }
 type codexTurn struct {
+	Plan []struct {
+		Step   string `json:"step"`
+		Status string `json:"status"`
+	}
 	ThreadID string
 	TurnID   string
 	ItemID   string
@@ -33,9 +37,11 @@ type codexTurn struct {
 		ModelContextWindow int64
 	}
 	Item struct {
-		ID, Type, Text, Review, Command, Status, AggregatedOutput, Tool string
-		Summary                                                         []string
-		Changes                                                         []struct{ Path, Diff string }
+		ID, Type, Text, Review, Command, Status, AggregatedOutput, Tool, Server, Model string
+		ExitCode, DurationMs                                                           *int64
+		ReceiverThreadIds                                                              []string
+		Summary                                                                        []string
+		Changes                                                                        []struct{ Path, Diff string }
 	}
 }
 
@@ -162,8 +168,15 @@ func runCodexTurn(reader io.Reader, input, output io.Writer, c Command, resume s
 					continue
 				}
 				items := []rpcMap{{"type": "text", "text": c.Input}}
-				if c.Image != "" {
-					items = append(items, rpcMap{"type": "image", "url": c.Image})
+				for _, a := range c.media() {
+					switch a.Kind {
+					case "image":
+						items = append(items, rpcMap{"type": "image", "url": a.Data})
+					case "text":
+						items = append(items, rpcMap{"type": "text", "text": a.text()})
+					default:
+						return false
+					}
 				}
 				params := rpcMap{"threadId": thread, "input": items}
 				if c.OneShot.Effort != "" {
@@ -264,6 +277,12 @@ func runCodexTurn(reader io.Reader, input, output io.Writer, c Command, resume s
 		}
 		item := v.Item
 		switch msg.Method {
+		case "turn/plan/updated":
+			if len(v.Plan) > 0 {
+				emit.Encode(rpcMap{"type": "plan.updated", "plan": v.Plan})
+			}
+		case "item/commandExecution/outputDelta":
+			emit.Encode(rpcMap{"type": "command.delta", "id": v.ItemID, "text": v.Delta})
 		case "item/agentMessage/delta":
 			emit.Encode(rpcMap{"type": "agent.delta", "id": v.ItemID, "text": v.Delta})
 		case "thread/tokenUsage/updated":
@@ -281,6 +300,9 @@ func runCodexTurn(reader io.Reader, input, output io.Writer, c Command, resume s
 			}
 		case "item/started", "item/completed":
 			data := rpcMap{"id": item.ID, "status": item.Status}
+			if item.DurationMs != nil {
+				data["duration_ms"] = *item.DurationMs
+			}
 			switch item.Type {
 			case "exitedReviewMode":
 				data["type"] = "agent_message"
@@ -288,11 +310,20 @@ func runCodexTurn(reader io.Reader, input, output io.Writer, c Command, resume s
 			case "agentMessage":
 				data["type"] = "agent_message"
 				data["text"] = item.Text
+			case "collabAgentToolCall":
+				data["type"] = "subagent"
+				data["tool"] = item.Tool
+				data["model"] = item.Model
+				data["count"] = len(item.ReceiverThreadIds)
 			case "commandExecution":
+				if item.ExitCode != nil {
+					data["exit_code"] = *item.ExitCode
+				}
 				data["type"] = "command_execution"
 				data["command"] = item.Command
 				data["aggregated_output"] = item.AggregatedOutput
 			case "mcpToolCall":
+				data["server"] = item.Server
 				data["type"] = "mcp_tool_call"
 				data["tool"] = item.Tool
 			case "reasoning":

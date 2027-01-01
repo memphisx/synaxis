@@ -251,6 +251,60 @@ try {
   await page.getByRole('link', { name: '← Sessions' }).click()
   await page.locator('.feed strong').getByText('All tests passed.').waitFor()
   await page.getByText(/120 input tokens/).waitFor()
+  await page
+    .locator('.chat-header')
+    .getByText('Workspace', { exact: true })
+    .click()
+  const inspector = page.getByRole('complementary', {
+    name: 'Session workspace',
+  })
+  await inspector.getByText('fixture.txt', { exact: true }).click()
+  await inspector.getByText('Save version', { exact: true }).click()
+  await inspector.getByLabel('Lines (optional)').fill('1')
+  await inspector.getByText('Quote lines').click()
+  const workspaceComposer = page.getByLabel('Message the session')
+  assert.match(await workspaceComposer.inputValue(), /fixture.txt:1.*reviewed/s)
+  await workspaceComposer.fill('@client')
+  await page
+    .getByRole('group', { name: 'Context references' })
+    .getByText('@client')
+    .click()
+  assert.match(await workspaceComposer.inputValue(), /Atlas/)
+  await workspaceComposer.fill('x'.repeat(220))
+  await page.getByText(/draft tokens/).waitFor()
+  await workspaceComposer.fill('')
+  await page
+    .locator('.chat-header')
+    .getByText('Workspace', { exact: true })
+    .click()
+  await inspector.getByText('Artifacts', { exact: true }).click()
+  await inspector.getByText(/Block 1.diff/).click()
+  await inspector.getByText('Raw source').click()
+  await inspector.getByText(/new/).first().waitFor()
+  await inspector.getByRole('button', { name: 'Changes', exact: true }).click()
+  await inspector.getByText('Compare checkout').click()
+  await inspector.getByText('fixture.txt', { exact: true }).click()
+  assert.equal(await page.locator('q-menu,q-item,q-list').count(), 0)
+  await inspector.getByLabel('More file actions').click()
+  await page.getByText('Copy contents', { exact: true }).waitFor()
+  await page.keyboard.press('Escape')
+  await inspector.getByText('Side by side').click()
+  await inspector.getByText('+reviewed', { exact: true }).click()
+  await inspector.getByLabel('Comment on line 1').fill('Check this value')
+  if (process.env.SYNAXIS_CAPTURE_WORKSPACE)
+    await page.locator('.chat-layout').screenshot({
+      path: process.env.SYNAXIS_CAPTURE_WORKSPACE + 'desktop.png',
+    })
+  await page.setViewportSize({ width: 390, height: 844 })
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= 390))
+  if (process.env.SYNAXIS_CAPTURE_WORKSPACE)
+    await page
+      .locator('.chat-layout')
+      .screenshot({ path: process.env.SYNAXIS_CAPTURE_WORKSPACE + 'phone.png' })
+  await inspector.getByText('Add to draft').click()
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  assert.match(await workspaceComposer.inputValue(), /Check this value/)
+  await workspaceComposer.fill('')
   await page.getByText('Review workspace changes').click()
   await click('Inspect Git')
   await page.getByText('synaxis/test-task', { exact: true }).first().waitFor()
@@ -894,11 +948,18 @@ try {
   const png = await page.evaluate(
     () => document.createElement('canvas').toDataURL().split(',')[1],
   )
-  await page.getByLabel('Choose an image').setInputFiles({
-    name: 'demo.png',
-    mimeType: 'image/png',
-    buffer: Buffer.from(png, 'base64'),
-  })
+  await page.getByLabel('Choose an image').setInputFiles([
+    {
+      name: 'demo.png',
+      mimeType: 'image/png',
+      buffer: Buffer.from(png, 'base64'),
+    },
+    {
+      name: 'extra.md',
+      mimeType: 'text/plain',
+      buffer: Buffer.from('hello fixture'),
+    },
+  ])
   await page.getByAltText('Prepared image attachment').waitFor()
   await page.getByLabel('Prompt', { exact: true }).fill('Run tests')
   await click('Start session')

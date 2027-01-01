@@ -388,6 +388,10 @@ type codexInventory struct {
 	Partial bool `json:",omitempty"`
 }
 type Node struct {
+	ChatPreview     bool           `json:",omitempty"`
+	CanRestoreFiles bool           `json:",omitempty"`
+	CanAttach       bool           `json:",omitempty"`
+	CanInspectFiles bool           `json:",omitempty"`
 	CanChatCommands bool           `json:",omitempty"`
 	ClaudeList      bool           `json:",omitempty"`
 	HermesACP       bool           `json:",omitempty"`
@@ -463,25 +467,30 @@ func (s *Session) followUp(c Command) (Command, bool) {
 		}
 		return Command{Action: "start", Open: c.Open, Node: c.Node, ID: c.ID, Parent: s.ID, Tool: s.Tool, Profile: s.Profile, WorkDir: s.WorkDir, Limits: s.Limits, TimeoutMinutes: s.TimeoutMinutes}, true
 	}
-	if c.Image != "" && (s.OneShot == nil || (s.Tool != "Claude Code" && (!s.OneShot.Native || s.Tool != "Codex"))) {
+	if c.hasMedia() && !c.supportsMedia(s.Tool, s.OneShot) {
 		return Command{}, false
 	}
 	if !s.CanContinue || (s.Status != "exited" && !(s.Recovered && s.Status == "interrupted")) || s.OneShot == nil || (s.Tool != "Synaxis" && s.Tool != "Codex" && s.Tool != "Claude Code" && !(s.Tool == "Hermes" && s.HermesStream)) || c.Parent != s.ID || c.TaskID != "" || !validInstruction(c.Input) {
 		return Command{}, false
 	}
 	opts := s.OneShot
-	if c.NextModel != nil {
+	if c.NextModel != nil || c.NextEffort != nil {
 		if s.Tool != "Codex" && s.Tool != "Claude Code" {
 			return Command{}, false
 		}
 		changed := *opts
-		changed.Model = *c.NextModel
+		if c.NextModel != nil {
+			changed.Model = *c.NextModel
+		}
+		if c.NextEffort != nil {
+			changed.Effort = *c.NextEffort
+		}
 		if !changed.valid(s.Tool) {
 			return Command{}, false
 		}
 		opts = &changed
 	}
-	return Command{Action: "start", Node: c.Node, ID: c.ID, Parent: s.ID, Image: c.Image, Input: c.Input, Tool: s.Tool, Profile: s.Profile, WorkDir: s.WorkDir, Limits: s.Limits, TimeoutMinutes: s.TimeoutMinutes, OneShot: opts, NextModel: c.NextModel}, true
+	return Command{Action: "start", Node: c.Node, ID: c.ID, Parent: s.ID, Attachments: c.Attachments, Image: c.Image, Input: c.Input, Tool: s.Tool, Profile: s.Profile, WorkDir: s.WorkDir, Limits: s.Limits, TimeoutMinutes: s.TimeoutMinutes, OneShot: opts, NextModel: c.NextModel, NextEffort: c.NextEffort}, true
 }
 
 func (c Command) validProfileEdit() bool {
@@ -509,7 +518,7 @@ var threadID = regexp.MustCompile(`^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}
 
 func (c Command) validOpen() bool {
 	if c.Open == "interactive" {
-		return valid.MatchString(c.Parent) && c.Conversation == "" && c.Input == "" && c.Image == "" && c.OneShot == nil && c.TaskID == ""
+		return valid.MatchString(c.Parent) && c.Conversation == "" && c.Input == "" && !c.hasMedia() && c.OneShot == nil && c.TaskID == ""
 	}
 	if c.Open == "" {
 		return c.Conversation == ""
@@ -534,6 +543,9 @@ func (c Command) validOpen() bool {
 }
 
 type Command struct {
+	NextEffort                             *string          `json:",omitempty"`
+	Version, Expected                      string           `json:",omitempty"`
+	Attachments                            []chatAttachment `json:",omitempty"`
 	NextModel                              *string          `json:",omitempty"`
 	Batch                                  *rollout         `json:",omitempty"`
 	BranchRef                              string           `json:",omitempty"`
@@ -1021,8 +1033,13 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 			changed = make(chan struct{})
 			w.WriteHeader(http.StatusNoContent)
 			return
-		case "chat-page", "claude-list":
-			if (c.Action == "chat-page" && !p.ChatHistory) || (c.Action == "claude-list" && (!p.ClaudeList || c.Profile != c.ID)) || !valid.MatchString(c.ID) || !valid.MatchString(c.RequestID) || len(c.Input) > 9 {
+		case "chat-page", "claude-list", "session-files":
+			files := c.Action == "session-files"
+			if files && (!p.CanInspectFiles || !slices.Contains([]string{"list", "read", "diff", "poll", "restore", "preview"}, c.Operation) || len(c.Input) > 4096 || len(c.BranchRef) > 255) {
+				w.WriteHeader(400)
+				return
+			}
+			if (c.Action == "chat-page" && !p.ChatHistory) || (c.Action == "claude-list" && (!p.ClaudeList || c.Profile != c.ID)) || !valid.MatchString(c.ID) || !valid.MatchString(c.RequestID) || !files && len(c.Input) > 9 {
 				w.WriteHeader(400)
 				return
 			}
@@ -1037,7 +1054,15 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 				w.WriteHeader(204)
 				return
 			}
-			c = Command{Action: c.Action, Node: c.Node, ID: c.ID, Profile: c.ID, RequestID: c.RequestID, Input: c.Input}
+			if files {
+				if c.Operation == "restore" && (!p.CanRestoreFiles || !valid.MatchString(c.Expected) || !valid.MatchString(c.Version)) {
+					w.WriteHeader(400)
+					return
+				}
+				c = Command{Action: c.Action, Node: c.Node, ID: c.ID, RequestID: c.RequestID, Input: c.Input, Operation: c.Operation, BranchRef: c.BranchRef, Version: c.Version, Expected: c.Expected}
+			} else {
+				c = Command{Action: c.Action, Node: c.Node, ID: c.ID, Profile: c.ID, RequestID: c.RequestID, Input: c.Input}
+			}
 		case "codex-captions":
 			if !p.CanJoinCodex {
 				w.WriteHeader(409)
@@ -1047,8 +1072,8 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 			json.NewEncoder(w).Encode(p.captions)
 			return
 		case "start":
-			if c.Image != "" && slices.ContainsFunc(p.queue, func(q Command) bool { return q.Image != "" }) {
-				http.Error(w, "An image is already awaiting delivery", 409)
+			if c.hasMedia() && slices.ContainsFunc(p.queue, func(q Command) bool { return q.hasMedia() }) {
+				http.Error(w, "An attachment is already awaiting delivery", 409)
 				return
 			}
 			if c.Open == "join" && (c.WorkDir != "" || !p.CanJoinCodex || p.LoadedCodex.find(c.Profile, c.Conversation) == nil) {
@@ -1080,15 +1105,19 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 					return
 				}
 			}
+			if len(c.Attachments) > 0 && (!p.CanAttach || !c.validImage()) {
+				http.Error(w, "Attachments unavailable for this client or provider", 409)
+				return
+			}
 			if reason := c.commandError(p.CanChatCommands); reason != "" {
 				http.Error(w, reason, http.StatusConflict)
 				return
 			}
-			if c.Image != "" && c.Tool == "Claude Code" && (p.Host == nil || !p.Host.Options[c.Tool].ImageStream) {
+			if c.hasMedia() && c.Tool == "Claude Code" && (p.Host == nil || !p.Host.Options[c.Tool].ImageStream) {
 				http.Error(w, "Claude image input unavailable", 409)
 				return
 			}
-			if r := c.OneShot; c.Parent == "" && r != nil && r.Effort != "" {
+			if r := c.OneShot; (c.Parent == "" || c.NextEffort != nil) && r != nil && r.Effort != "" {
 				var options toolOptions
 				var known bool
 				if p.Host != nil {

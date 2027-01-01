@@ -150,7 +150,7 @@ func runHermesACP(reader io.Reader, input, output io.Writer, c Command, resume s
 				if pending.SessionID == session {
 					events.Encode(rpcMap{"type": "commands", "commands": pending.Update.AvailableCommands})
 				}
-				if !request(3, "session/prompt", rpcMap{"sessionId": session, "prompt": []rpcMap{{"type": "text", "text": c.Input}}}) {
+				if !request(3, "session/prompt", rpcMap{"sessionId": session, "prompt": []rpcMap{{"type": "text", "text": c.textInput()}}}) {
 					return false
 				}
 				stage = 3

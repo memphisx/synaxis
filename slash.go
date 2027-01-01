@@ -23,7 +23,7 @@ func (c Command) commandError(supported bool) string {
 		return ""
 	}
 	name, arg := slash(c.Input)
-	if name == "" && c.NextModel == nil {
+	if name == "" && c.NextModel == nil && c.NextEffort == nil {
 		return ""
 	}
 	if !supported {
@@ -32,7 +32,7 @@ func (c Command) commandError(supported bool) string {
 	if name == "" {
 		return ""
 	}
-	if c.Image != "" {
+	if c.hasMedia() {
 		return "Send images separately from commands."
 	}
 	switch c.Tool {

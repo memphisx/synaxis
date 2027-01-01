@@ -101,6 +101,8 @@ export function runEvents(raw, tool, finished = false) {
         }
         partial.get(e.id).text += e.text
       }
+      if (e.type === 'plan.updated' && Array.isArray(e.plan))
+        add('Plan', JSON.stringify(e.plan, null, 2), true)
       if (e.type === 'provider.summary') add('Provider summary', e.text, true)
       if (
         e.type === 'context.updated' &&
@@ -118,6 +120,18 @@ export function runEvents(raw, tool, finished = false) {
       }
       if (e.type === 'error' || e.type === 'turn.failed')
         add('Error', e.message || e.error?.message)
+      if (
+        e.type === 'command.delta' &&
+        typeof e.text === 'string' &&
+        running.has(e.id)
+      ) {
+        const row = running.get(e.id)
+        if (!row.streaming) {
+          row.text += '\n'
+          row.streaming = true
+        }
+        row.text += e.text
+      }
       const item = e.item
       if (item?.type === 'command_execution' && typeof item.id === 'string') {
         if (e.type === 'item.started' && !finished && !running.has(item.id)) {
@@ -134,13 +148,42 @@ export function runEvents(raw, tool, finished = false) {
           running.delete(item.id)
         }
       }
+      if (
+        e.type === 'item.started' &&
+        ['subagent', 'mcp_tool_call'].includes(item?.type) &&
+        !finished &&
+        item.id &&
+        !running.has(item.id)
+      ) {
+        const row = {
+          label: item.type === 'subagent' ? 'Subagent running' : 'MCP running',
+          text: [item.server, item.tool, item.model]
+            .filter(Boolean)
+            .join(' · '),
+          detail: true,
+        }
+        running.set(item.id, row)
+        rows.push(row)
+      }
       if (e.type !== 'item.completed' || !item) continue
+      if (running.has(item.id)) {
+        rows.splice(rows.indexOf(running.get(item.id)), 1)
+        running.delete(item.id)
+      }
+      const duration = Number.isFinite(item.duration_ms)
+        ? ' · ' + (item.duration_ms / 1000).toFixed(1) + 's'
+        : ''
       if (item.type === 'agent_message') {
         if (item.text) dropPartial(item.id)
         add(tool, item.text)
       } else if (item.type === 'command_execution')
         add(
-          'Command · ' + item.status,
+          'Command · ' +
+            item.status +
+            (Number.isInteger(item.exit_code)
+              ? ' · exit ' + item.exit_code
+              : '') +
+            duration,
           [item.command, item.aggregated_output].filter(Boolean).join('\n'),
           true,
         )
@@ -162,7 +205,20 @@ export function runEvents(raw, tool, finished = false) {
               )
           }
         } else add('File changes', JSON.stringify(item.changes, null, 2), true)
-      } else if (item.type === 'mcp_tool_call') add('MCP tool', item.tool, true)
+      } else if (item.type === 'mcp_tool_call')
+        add(
+          'MCP tool' + duration,
+          [item.server, item.tool, item.status].filter(Boolean).join(' · '),
+          true,
+        )
+      else if (item.type === 'subagent')
+        add(
+          'Subagent · ' + item.status,
+          [item.tool, item.model, item.count ? item.count + ' recipients' : '']
+            .filter(Boolean)
+            .join(' · '),
+          true,
+        )
     } else if (tool === 'Claude Code') {
       if (e.type === 'system' && e.subtype === 'local_command_output')
         add('Command', e.content)

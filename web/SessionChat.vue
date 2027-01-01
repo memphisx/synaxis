@@ -4,6 +4,7 @@ import ProviderAvatar from './ProviderAvatar.vue'
 import TranscriptDialog from './TranscriptDialog.vue'
 import ChangePreview from './ChangePreview.vue'
 import Dictation from './Dictation.vue'
+import AttachmentTray from './AttachmentTray.vue'
 import PromptImage from './PromptImage.vue'
 import PromptFile from './PromptFile.vue'
 import { computed, ref, watch, defineAsyncComponent } from 'vue'
@@ -16,10 +17,19 @@ import {
   chatExport,
   forkDraft,
 } from './chat.js'
+import { nativeDownload, reviewItems } from './review.js'
 import { chatCommands } from './chatCommands.js'
 import { runEvents } from './runEvents.js'
+const ReviewPanel = defineAsyncComponent(() => import('./ReviewPanel.vue'))
 const MessageText = defineAsyncComponent(() => import('./MessageText.vue'))
 const props = defineProps({
+  online: Boolean,
+  nodes: Object,
+  node: Object,
+  state: Object,
+  api: Function,
+  projects: Array,
+  projectFiles: Function,
   job: Object,
   choices: Object,
   nextModel: String,
@@ -41,6 +51,7 @@ const props = defineProps({
   disabled: Boolean,
 })
 const draft = defineModel()
+const draftBytes = computed(() => new TextEncoder().encode(draft.value).length)
 const info = computed(() => props.job.ChatState)
 const commands = computed(() => (props.oneShot ? chatCommands(props.job) : []))
 const modelMenu = computed(
@@ -71,7 +82,35 @@ function choose(value) {
 }
 const picture = defineModel('picture')
 const reading = ref(false)
-const emit = defineEmits(['reload-history', 'send', 'restart', 'retry'])
+const tray = ref()
+function acceptFiles(event) {
+  if (!tray.value) return
+  const files = (event.dataTransfer || event.clipboardData)?.files
+  if (files?.length) {
+    event.preventDefault()
+    tray.value.add(files)
+  }
+}
+function enqueuePrompt() {
+  if (
+    !draft.value.trim() ||
+    draft.value.trimStart().startsWith('/') ||
+    props.state.outbox.length >= 8 ||
+    new TextEncoder().encode(draft.value).length > 4096 ||
+    /[\x00-\x09\x0b-\x1f\x7f-\x9f]/.test(draft.value)
+  )
+    return Notify.create('Queue up to eight plain prompts of 4096 bytes each.')
+  props.state.outbox.push(draft.value)
+  draft.value = ''
+}
+
+const emit = defineEmits([
+  'reload-history',
+  'send',
+  'restart',
+  'retry',
+  'delegate',
+])
 const confirmRetry = ref(false)
 function retry() {
   confirmRetry.value = false
@@ -115,13 +154,101 @@ const messages = computed(() => {
           text: 'The start of this turn is outside the retained output window.',
         })
       messages.push(...runEvents(turn.raw, props.tool, turn.finished))
-      return messages
+      return messages.map((m) => ({ ...m, turn: index + 1 }))
     })
   const rows = chatMessages(props.turns, props.output)
   return props.tool === 'Codex'
     ? rows.flatMap((m) => (m.mine ? m : codexScreen(m.text)))
     : rows
 })
+const panel = ref(''),
+  selection = ref(),
+  width = ref(46)
+const items = computed(() => ({
+  ...reviewItems(messages.value, props.tool),
+  usage: messages.value.filter((m) => m.label === 'Reported usage'),
+}))
+function show(tab, item) {
+  panel.value = tab
+  selection.value = item
+}
+function insert(text) {
+  const base = draft.value.replace(/(?:^|\s)@[\w.:-]*$/, '')
+  const result = [base, text].filter(Boolean).join('\n\n')
+  if (new TextEncoder().encode(result).length > 4096)
+    return Notify.create(
+      'This selection exceeds the prompt limit. Attach the file or select fewer lines.',
+    )
+  draft.value = result.replace(/\r\n?/g, '\n').replace(/\t/g, '    ')
+  panel.value = ''
+  editor.value?.focus()
+}
+function attach(item) {
+  if (!tray.value)
+    return Notify.create('Wait for this turn to finish before attaching files.')
+  draft.value = draft.value.replace(/(?:^|\s)@[\w.:-]*$/, '')
+  tray.value.add([
+    new File(
+      [item.text],
+      item.path.split('/').at(-1) + (item.patch ? '.patch' : ''),
+    ),
+  ])
+  panel.value = ''
+}
+function handoff(item) {
+  const text =
+    'Review this ' +
+    item.path +
+    ' from ' +
+    props.tool +
+    ' on ' +
+    props.client +
+    '. Report issues and suggest changes.\n\n' +
+    item.text
+  if (new TextEncoder().encode(text).length > 4096)
+    return Notify.create(
+      'Select a shorter excerpt for handoff (4096 bytes maximum).',
+    )
+  emit('delegate', text)
+}
+const answers = computed(() =>
+  messages.value.filter((m) => m.label === props.tool && !m.detail && !m.mine),
+)
+const references = computed(() => {
+  if (!mention.value) return []
+  const query = draft.value.split('@').at(-1).toLowerCase()
+  return [
+    ...(props.node.CanInspectFiles && props.job.WorkDir
+      ? [
+          { name: 'file', tab: 'Files' },
+          { name: 'folder', text: props.job.WorkDir },
+        ]
+      : []),
+    { name: 'git:changes', tab: 'Changes' },
+    { name: 'tools', tab: 'Activity' },
+    {
+      name: 'client',
+      text: [props.client, props.tool, props.profile, props.job.WorkDir]
+        .filter(Boolean)
+        .join(' · '),
+    },
+    { name: 'session', tab: 'Compare' },
+    { name: 'saved', tab: 'Saved' },
+    ...(props.projects || []).map((p) => ({
+      name: 'project:' + p.Name,
+      text: [p.Name, p.Goal, p.Instructions].filter(Boolean).join('\n'),
+    })),
+    ...answers.value
+      .slice(-5)
+      .reverse()
+      .map((m) => ({ name: 'turn:' + m.turn, text: m.text })),
+  ]
+    .filter((r) => r.name.toLowerCase().includes(query))
+    .slice(0, 12)
+})
+const mention = computed(
+  () => props.oneShot && /(?:^|\s)@[\w.:-]*$/.test(draft.value),
+)
 const fork = ref('')
 const editingFork = ref(false)
 const forkBytes = computed(() => new TextEncoder().encode(fork.value).length)
@@ -132,7 +259,18 @@ function selectReply(message) {
 const query = ref('')
 const editor = ref()
 const visible = computed(() => filterChat(messages.value, query.value))
+function resize(event) {
+  const target = event.currentTarget
+  if (!target.hasPointerCapture(event.pointerId)) return
+  const rect = target.parentElement.getBoundingClientRect()
+  width.value = Math.max(
+    32,
+    Math.min(67, Math.round(((rect.right - event.clientX) * 100) / rect.width)),
+  )
+}
 function download() {
+  if (nativeDownload('synaxis-chat.txt', chatExport(visible.value, props.tool)))
+    return
   if (
     exportFile(
       'synaxis-chat.txt',
@@ -188,347 +326,630 @@ function enter(event) {
 </script>
 
 <template>
-  <div class="conversation">
-    <div class="chat-header">
-      <button
-        v-if="tool !== 'Hermes' && commands.includes('model')"
-        class="chat-choice"
-        :disabled="!!draft"
-        @click="choose('/model')"
-      >
-        {{
-          nextModel !== undefined
-            ? (nextModel || 'Default') + ' · next'
-            : info?.Model || job.OneShot.Model || 'Model'
-        }}
-      </button>
-      <span
-        v-if="info?.Used > 0"
-        :title="
-          info.Estimated
-            ? 'Estimated from the latest input and cache tokens'
-            : 'Provider-reported context'
-        "
-        >Context {{ info.Estimated ? '≈' : '' }}{{ info.Used.toLocaleString()
-        }}<template v-if="info.Window > 0">
-          / {{ info.Window.toLocaleString() }} ·
-          {{ Math.round((100 * info.Used) / info.Window) }}%</template
-        ></span
-      >
-      <span v-if="info?.MaxOutput > 0"
-        >{{ info.MaxOutput.toLocaleString() }} max output</span
-      >
-      <span
-        v-for="q in job.ChatLimits"
-        :key="q.Label"
-        :title="'Resets ' + new Date(q.Reset).toLocaleString()"
-        >{{ q.Label }} · {{ q.Used }}% used</span
-      >
-      <details v-if="info?.Jobs?.length" class="chat-jobs">
-        <summary>
-          {{ info.Jobs.length }}
-          {{ finished ? 'last reported' : 'active' }}
-          {{ info.Jobs.length === 1 ? 'task' : 'tasks' }}
-        </summary>
-        <div v-for="task in info.Jobs" :key="task.task_id">
-          {{ task.is_backgrounded ? 'Background · ' : ''
-          }}{{ task.description || task.task_type || task.task_id }}
-          <span v-if="task.usage?.total_tokens"
-            >· {{ task.usage.total_tokens.toLocaleString() }} tokens</span
-          >
-        </div>
-      </details>
-      <span v-if="oneShot && !finished" class="working" role="status"
-        >{{ tool }} is working…</span
-      >
-      <span v-else-if="oneShot && thread.length > 1"
-        >{{ thread.length }} turns</span
-      >
-      <span v-if="historyState === 'loading'" role="status"
-        >Loading conversation…</span
-      >
-      <span v-if="historyState === 'missing'"
-        >Earlier recording unavailable</span
-      >
-      <span v-if="historyState === 'error'" role="alert"
-        >Recording failed on this client</span
-      >
-      <q-btn
-        v-if="historyState === 'retry'"
-        dense
-        flat
-        no-caps
-        label="Retry history"
-        @click="emit('reload-history')"
-      />
-      <details class="chat-utilities">
-        <summary>
-          Search and export{{ query ? ' · Filter active' : '' }}
-        </summary>
-        <div class="chat-tools">
-          <q-input
-            v-model="query"
-            dense
-            outlined
-            type="search"
-            label="Find in chat"
-            maxlength="256"
-          />
-          <small v-if="query" role="status"
-            >{{ visible.length }} / {{ messages.length }}</small
-          >
-          <q-btn
-            dense
-            flat
-            no-caps
-            color="primary"
-            :disable="!visible.length"
-            :label="query.trim() ? 'Export matches' : 'Export chat'"
-            @click="download"
-          />
-          <TranscriptDialog
-            v-if="visible.length"
-            :source="() => chatExport(visible, tool)"
-          />
-        </div>
-      </details>
-    </div>
-    <div v-if="retryLabel && thread.at(-1)?.prompt" class="q-mt-sm">
-      <q-btn
-        v-if="!confirmRetry"
-        dense
-        flat
-        no-caps
-        label="Retry last prompt"
-        @click="confirmRetry = true"
-      />
-      <div v-else class="retry-box" role="group" aria-label="Confirm retry">
-        <b>{{ retryLabel }}</b>
-        <p>
-          Start a separate session with only the last prompt and the same
-          workspace, model and limits. Earlier messages and exit watches stay
-          with the original session. This can repeat changes and incur charges.
-        </p>
-        <pre>{{ thread.at(-1).prompt }}</pre>
+  <div
+    class="chat-layout"
+    :class="{ expanded: !!panel }"
+    :style="{ '--inspector': width + '%' }"
+  >
+    <div
+      class="conversation"
+      @dragover.prevent
+      @drop.prevent="acceptFiles"
+      @paste="acceptFiles"
+    >
+      <div class="chat-header">
+        <button
+          class="chat-choice"
+          v-if="oneShot"
+          @click="
+            panel
+              ? show('')
+              : show(
+                  items.changes.length
+                    ? 'Changes'
+                    : node.CanInspectFiles && job.WorkDir
+                      ? 'Files'
+                      : 'Activity',
+                )
+          "
+          :aria-expanded="!!panel"
+        >
+          Workspace{{
+            items.changes.length ? ' · ' + items.changes.length : ''
+          }}
+        </button>
+        <button
+          class="chat-choice"
+          v-if="oneShot && items.artifacts.length"
+          @click="show('Artifacts')"
+        >
+          {{ items.artifacts.length }}
+          {{ items.artifacts.length === 1 ? 'artifact' : 'artifacts' }}
+        </button>
+        <button
+          class="chat-choice"
+          v-if="oneShot && items.plan.length"
+          @click="show('Activity')"
+        >
+          Plan
+          {{ items.plan.filter((x) => x.status === 'completed').length }}/{{
+            items.plan.length
+          }}
+        </button>
+        <button
+          v-if="tool !== 'Hermes' && commands.includes('model')"
+          class="chat-choice"
+          :disabled="!!draft"
+          @click="choose('/model')"
+        >
+          {{
+            nextModel !== undefined
+              ? (nextModel || 'Default') + ' · next'
+              : info?.Model || job.OneShot.Model || 'Model'
+          }}
+        </button>
         <q-btn
+          v-if="
+            oneShot &&
+            node.CanChatCommands &&
+            ['Claude Code', 'Codex'].includes(tool) &&
+            choices.efforts.length > 1
+          "
+          dense
           flat
           no-caps
-          label="Cancel retry"
-          @click="confirmRetry = false"
+          aria-label="Reasoning effort"
+          :label="(state.nextEffort ?? job.OneShot.Effort) || 'Effort'"
+        >
+          <q-menu auto-close
+            ><q-list dense
+              ><q-item
+                v-for="option in choices.efforts"
+                :key="option"
+                clickable
+                @click="state.nextEffort = option === 'Default' ? '' : option"
+                >{{ option }}</q-item
+              ></q-list
+            ></q-menu
+          >
+        </q-btn>
+        <span
+          v-if="info?.Used > 0"
+          :title="
+            info.Estimated
+              ? 'Estimated from the latest input and cache tokens'
+              : 'Provider-reported context'
+          "
+          >Context {{ info.Estimated ? '≈' : '' }}{{ info.Used.toLocaleString()
+          }}<template v-if="info.Window > 0">
+            / {{ info.Window.toLocaleString() }} ·
+            {{ Math.round((100 * info.Used) / info.Window) }}%</template
+          ></span
+        >
+        <span v-if="info?.MaxOutput > 0"
+          >{{ info.MaxOutput.toLocaleString() }} max output</span
+        >
+        <span
+          v-for="q in job.ChatLimits"
+          :key="q.Label"
+          :title="'Resets ' + new Date(q.Reset).toLocaleString()"
+          >{{ q.Label }} · {{ q.Used }}% used</span
+        >
+        <details v-if="info?.Jobs?.length" class="chat-jobs">
+          <summary>
+            {{ info.Jobs.length }}
+            {{ finished ? 'last reported' : 'active' }}
+            {{ info.Jobs.length === 1 ? 'task' : 'tasks' }}
+          </summary>
+          <div v-for="task in info.Jobs" :key="task.task_id">
+            {{ task.is_backgrounded ? 'Background · ' : ''
+            }}{{ task.description || task.task_type || task.task_id }}
+            <span v-if="task.usage?.total_tokens"
+              >· {{ task.usage.total_tokens.toLocaleString() }} tokens</span
+            >
+          </div>
+        </details>
+        <span v-if="oneShot && !finished" class="working" role="status"
+          >{{ tool }} is working…</span
+        >
+        <span v-else-if="oneShot && thread.length > 1"
+          >{{ thread.length }} turns</span
+        >
+        <span v-if="historyState === 'loading'" role="status"
+          >Loading conversation…</span
+        >
+        <span v-if="historyState === 'missing'"
+          >Earlier recording unavailable</span
+        >
+        <span v-if="historyState === 'error'" role="alert"
+          >Recording failed on this client</span
+        >
+        <q-btn
+          v-if="historyState === 'retry'"
+          dense
+          flat
+          no-caps
+          label="Retry history"
+          @click="emit('reload-history')"
         />
-        <q-btn color="primary" no-caps label="Run again" @click="retry" />
+        <details class="chat-utilities">
+          <summary>
+            Search and export{{ query ? ' · Filter active' : '' }}
+          </summary>
+          <div class="chat-tools">
+            <q-input
+              v-model="query"
+              dense
+              outlined
+              type="search"
+              label="Find in chat"
+              maxlength="256"
+            />
+            <small v-if="query" role="status"
+              >{{ visible.length }} / {{ messages.length }}</small
+            >
+            <q-btn
+              dense
+              flat
+              no-caps
+              color="primary"
+              :disable="!visible.length"
+              :label="query.trim() ? 'Export matches' : 'Export chat'"
+              @click="download"
+            />
+            <TranscriptDialog
+              v-if="visible.length"
+              :source="() => chatExport(visible, tool)"
+            />
+          </div>
+        </details>
       </div>
-    </div>
-    <div
-      class="feed"
-      ref="feed"
-      @scroll="track"
-      tabindex="0"
-      aria-label="Session output"
-    >
-      <p v-if="!messages.length">
-        {{
-          readOnly
-            ? 'No recorded messages available.'
-            : finished
-              ? 'No readable events. Check Terminal for raw output.'
-              : 'Waiting for session output…'
-        }}
-      </p>
-      <p v-else-if="!visible.length">No messages match your search.</p>
-      <article
-        v-for="(message, i) in visible"
-        :key="i"
-        :class="{ mine: message.mine }"
-      >
-        <div v-if="message.label === 'Reported usage'" class="usage">
-          {{ message.text }}
-        </div>
-        <details v-else-if="message.detail" :open="!!query.trim()">
-          <summary>{{ message.label }}</summary>
-          <ChangePreview v-if="message.patch" :text="message.text" />
-          <pre v-else>{{ message.text }}</pre>
+      <div v-if="retryLabel && thread.at(-1)?.prompt" class="q-mt-sm">
+        <q-btn
+          v-if="!confirmRetry"
+          dense
+          flat
+          no-caps
+          label="Retry last prompt"
+          @click="confirmRetry = true"
+        />
+        <div v-else class="retry-box" role="group" aria-label="Confirm retry">
+          <b>{{ retryLabel }}</b>
+          <p>
+            Start a separate session with only the last prompt and the same
+            workspace, model and limits. Earlier messages and exit watches stay
+            with the original session. This can repeat changes and incur
+            charges.
+          </p>
+          <pre>{{ thread.at(-1).prompt }}</pre>
           <q-btn
-            dense
             flat
             no-caps
-            label="Copy output"
-            @click="copyText(message.text)"
+            label="Cancel retry"
+            @click="confirmRetry = false"
           />
-        </details>
-        <template v-else>
-          <div class="author" v-if="!message.mine">
-            <ProviderAvatar :tool="tool" :size="34" />{{
-              message.label || tool
-            }}
-            <small>{{ client }} · {{ profile }}</small>
+          <q-btn color="primary" no-caps label="Run again" @click="retry" />
+        </div>
+      </div>
+      <div
+        class="feed"
+        ref="feed"
+        @scroll="track"
+        tabindex="0"
+        aria-label="Session output"
+      >
+        <p v-if="!messages.length">
+          {{
+            readOnly
+              ? 'No recorded messages available.'
+              : finished
+                ? 'No readable events. Check Terminal for raw output.'
+                : 'Waiting for session output…'
+          }}
+        </p>
+        <p v-else-if="!visible.length">No messages match your search.</p>
+        <article
+          v-for="(message, i) in visible"
+          :key="i"
+          :class="{ mine: message.mine }"
+        >
+          <div v-if="message.label === 'Reported usage'" class="usage">
+            {{ message.text }}
           </div>
-          <MessageText v-if="message.label === tool" :text="message.text" />
-          <div v-else>{{ message.text }}</div>
-          <div class="message-actions">
+          <details v-else-if="message.detail" :open="!!query.trim()">
+            <summary>{{ message.label }}</summary>
+            <ChangePreview v-if="message.patch" :text="message.text" />
+            <pre v-else>{{ message.text }}</pre>
             <q-btn
               dense
               flat
               no-caps
-              size="sm"
-              label="Copy"
+              label="Copy output"
               @click="copyText(message.text)"
             />
-            <q-btn
-              v-if="message.mine && (!oneShot || canContinue)"
-              dense
-              flat
-              no-caps
-              size="sm"
-              label="Reuse prompt"
-              :disable="disabled"
-              @click="reuse(message.text)"
+          </details>
+          <template v-else>
+            <div class="author" v-if="!message.mine">
+              <ProviderAvatar :tool="tool" :size="34" />{{
+                message.label || tool
+              }}
+              <small>{{ client }} · {{ profile }}</small>
+            </div>
+            <MessageText v-if="message.label === tool" :text="message.text" />
+            <div v-else>{{ message.text }}</div>
+            <div class="message-actions">
+              <q-btn
+                v-if="oneShot"
+                dense
+                flat
+                no-caps
+                size="sm"
+                label="Quote"
+                @click="insert('> ' + message.text.replaceAll('\n', '\n> '))"
+              />
+              <q-btn
+                v-if="oneShot"
+                dense
+                flat
+                no-caps
+                size="sm"
+                :label="
+                  state.pins.includes(message.text)
+                    ? 'Pinned message'
+                    : 'Pin message'
+                "
+                @click="
+                  state.pins.includes(message.text)
+                    ? show('Saved')
+                    : (state.pins = [...state.pins.slice(-19), message.text])
+                "
+              />
+              <q-btn
+                v-if="oneShot && !readOnly && message.label === tool"
+                dense
+                flat
+                no-caps
+                size="sm"
+                label="Ask another agent"
+                @click="handoff({ text: message.text, path: 'reply' })"
+              />
+              <q-btn
+                dense
+                flat
+                no-caps
+                size="sm"
+                label="Copy"
+                @click="copyText(message.text)"
+              />
+              <q-btn
+                v-if="message.mine && (!oneShot || canContinue)"
+                dense
+                flat
+                no-caps
+                size="sm"
+                label="Reuse prompt"
+                :disable="disabled"
+                @click="reuse(message.text)"
+              />
+              <q-btn
+                v-if="!readOnly && message.mine && oneShot && finished"
+                dense
+                flat
+                no-caps
+                size="sm"
+                label="Edit as new"
+                @click="emit('restart', message.text)"
+              />
+              <q-btn
+                v-if="
+                  !readOnly &&
+                  oneShot &&
+                  finished &&
+                  message.label === tool &&
+                  !query.trim()
+                "
+                dense
+                flat
+                no-caps
+                size="sm"
+                label="Fork here"
+                @click="selectReply(message)"
+              />
+            </div>
+          </template>
+        </article>
+      </div>
+      <button v-if="!following && !query" class="latest" @click="latest">
+        ↓ Latest
+      </button>
+      <q-dialog v-model="editingFork" @hide="fork = ''">
+        <q-card style="width: 620px; max-width: 96vw">
+          <q-card-section>
+            <h3>Fork conversation</h3>
+            <p>
+              Review retained prompts and replies through this answer. Remove
+              sensitive text and add your next request. The new session starts
+              with this text only and shares the original working directory.
+            </p>
+            <q-input
+              outlined
+              type="textarea"
+              label="Fork context"
+              v-model="fork"
+              :hint="forkBytes + ' / 4096 bytes'"
+              :error="forkBytes > 4096"
+              error-message="Shorten the draft to 4096 bytes."
             />
+          </q-card-section>
+          <q-card-actions align="right">
+            <q-btn flat no-caps label="Cancel" @click="editingFork = false" />
             <q-btn
-              v-if="!readOnly && message.mine && oneShot && finished"
-              dense
-              flat
               no-caps
-              size="sm"
-              label="Edit as new"
-              @click="emit('restart', message.text)"
+              color="primary"
+              label="Prepare new session"
+              :disable="!fork.trim() || forkBytes > 4096"
+              @click="emit('restart', fork)"
             />
-            <q-btn
-              v-if="
-                !readOnly &&
-                oneShot &&
-                finished &&
-                message.label === tool &&
-                !query.trim()
-              "
-              dense
-              flat
-              no-caps
-              size="sm"
-              label="Fork here"
-              @click="selectReply(message)"
-            />
-          </div>
-        </template>
-      </article>
-    </div>
-    <button v-if="!following && !query" class="latest" @click="latest">
-      ↓ Latest
-    </button>
-    <q-dialog v-model="editingFork" @hide="fork = ''">
-      <q-card style="width: 620px; max-width: 96vw">
-        <q-card-section>
-          <h3>Fork conversation</h3>
-          <p>
-            Review retained prompts and replies through this answer. Remove
-            sensitive text and add your next request. The new session starts
-            with this text only and shares the original working directory.
-          </p>
-          <q-input
-            outlined
-            type="textarea"
-            label="Fork context"
-            v-model="fork"
-            :hint="forkBytes + ' / 4096 bytes'"
-            :error="forkBytes > 4096"
-            error-message="Shorten the draft to 4096 bytes."
-          />
-        </q-card-section>
-        <q-card-actions align="right">
-          <q-btn flat no-caps label="Cancel" @click="editingFork = false" />
+          </q-card-actions>
+        </q-card>
+      </q-dialog>
+      <details v-if="state.outbox.length">
+        <summary>
+          {{ state.outbox.length }} queued ·
+          {{ state.paused ? 'paused' : 'sends while this chat is open' }}
+        </summary>
+        <button type="button" @click="state.paused = !state.paused">
+          {{ state.paused ? 'Resume queue' : 'Pause queue' }}
+        </button>
+        <div
+          v-for="(text, i) in state.outbox"
+          :key="i"
+          class="row items-center no-wrap"
+        >
+          <span class="ellipsis col">{{ text }}</span>
           <q-btn
+            flat
+            dense
             no-caps
-            color="primary"
-            label="Prepare new session"
-            :disable="!fork.trim() || forkBytes > 4096"
-            @click="emit('restart', fork)"
+            label="Edit"
+            :disable="!!draft"
+            @click="draft = state.outbox.splice(i, 1)[0]"
+          /><q-btn
+            flat
+            dense
+            no-caps
+            label="Remove"
+            @click="state.outbox.splice(i, 1)"
           />
-        </q-card-actions>
-      </q-card>
-    </q-dialog>
-    <div class="composer-tools">
-      <PromptImage
-        v-if="imageEnabled && canContinue"
-        v-model="picture"
-        :disabled="disabled || reading"
-        @reading="reading = $event"
-      />
-      <PromptFile
-        v-if="oneShot && canContinue"
-        v-model="draft"
-        :disabled="disabled"
-      />
-      <Dictation
-        v-if="active && (!oneShot || canContinue)"
-        v-model="draft"
-        :disabled="disabled"
-      />
-    </div>
-    <div
-      v-if="suggestions.length"
-      class="slash-list"
-      role="group"
-      aria-label="Command suggestions"
-    >
-      <button
-        v-for="item in suggestions"
-        :key="item"
-        class="chat-choice"
-        @click="choose(item)"
+        </div>
+      </details>
+      <div
+        v-if="references.length"
+        class="slash-list"
+        role="group"
+        aria-label="Context references"
       >
-        {{ item }}
-      </button>
-    </div>
-    <div class="composer" v-if="!oneShot || canContinue || !finished || draft">
-      <button
-        v-if="commands.length && !draft"
-        class="chat-choice"
-        aria-label="Slash commands"
-        @click="choose('/')"
+        <button
+          v-for="(r, i) in references"
+          :key="i"
+          class="chat-choice"
+          @click="r.tab ? show(r.tab) : insert(r.text)"
+        >
+          @{{ r.name }}
+        </button>
+      </div>
+      <div class="composer-tools">
+        <AttachmentTray
+          v-if="
+            canContinue &&
+            node.CanAttach &&
+            (imageEnabled ||
+              job.OneShot?.ACP ||
+              ['Codex', 'Synaxis'].includes(tool))
+          "
+          :images="imageEnabled"
+          ref="tray"
+          :tool="tool"
+          v-model="state.attachments"
+          :projects="projects"
+          :project-files="projectFiles"
+          :disabled="disabled"
+          @reading="reading = $event"
+        />
+        <PromptImage
+          v-else-if="imageEnabled && canContinue"
+          v-model="picture"
+          :disabled="disabled || reading"
+          @reading="reading = $event"
+        />
+        <PromptFile
+          v-if="oneShot && canContinue"
+          v-model="draft"
+          :disabled="disabled"
+        />
+        <Dictation
+          v-if="active && (!oneShot || canContinue)"
+          v-model="draft"
+          :disabled="disabled"
+        />
+      </div>
+      <div
+        v-if="suggestions.length"
+        class="slash-list"
+        role="group"
+        aria-label="Command suggestions"
       >
-        /
-      </button>
-      <textarea
-        ref="editor"
-        v-model="draft"
-        rows="1"
-        :placeholder="'Message ' + tool + '…'"
-        :disabled="disabled && !(oneShot && (!finished || draft))"
-        aria-label="Message the session"
-        @keydown.enter.exact="enter"
+        <button
+          v-for="item in suggestions"
+          :key="item"
+          class="chat-choice"
+          @click="choose(item)"
+        >
+          {{ item }}
+        </button>
+      </div>
+      <div v-if="oneShot && draft.length >= 200" class="estimate">
+        ≈ {{ Math.ceil(draft.length / 4).toLocaleString() }} draft tokens ·
+        {{ draftBytes }} / 4,096 bytes
+      </div>
+      <div
+        class="composer"
+        v-if="!oneShot || canContinue || !finished || draft"
+      >
+        <button
+          v-if="commands.length && !draft"
+          class="chat-choice"
+          aria-label="Slash commands"
+          @click="choose('/')"
+        >
+          /
+        </button>
+        <textarea
+          ref="editor"
+          v-model="draft"
+          rows="1"
+          :placeholder="'Message ' + tool + '…'"
+          :disabled="disabled && !(oneShot && (!finished || draft))"
+          aria-label="Message the session"
+          @keydown.enter.exact="enter"
+        />
+        <q-btn
+          v-if="oneShot && !finished && !readOnly"
+          flat
+          dense
+          no-caps
+          label="Queue"
+          :disable="!draft.trim()"
+          @click="enqueuePrompt"
+        />
+        <button
+          v-else
+          class="send-message"
+          type="button"
+          aria-label="Send"
+          title="Send"
+          :disabled="disabled || reading || !draft.trim()"
+          @click="emit('send')"
+        >
+          <HdSquircle :size="38" color="#097bcc" lighting="lit">
+            <svg
+              viewBox="0 0 24 24"
+              width="21"
+              height="21"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+            >
+              <path d="M12 20V4m-7 7 7-7 7 7" /></svg
+          ></HdSquircle>
+        </button>
+      </div>
+      <div v-if="oneShot && finished && !canContinue" class="source-note">
+        This turn is closed.
+      </div>
+      <div v-else-if="!oneShot" class="source-note">
+        Live terminal output · Switch to Terminal for interactive prompts.
+      </div>
+    </div>
+    <template v-if="panel">
+      <div
+        class="resize"
+        role="separator"
+        aria-orientation="vertical"
+        tabindex="0"
+        aria-label="Workspace width"
+        aria-valuemin="32"
+        aria-valuemax="67"
+        :aria-valuenow="width"
+        @pointerdown="$event.currentTarget.setPointerCapture($event.pointerId)"
+        @pointermove="resize"
+        @keydown.left.prevent="width = Math.min(67, width + 3)"
+        @keydown.right.prevent="width = Math.max(32, width - 3)"
       />
-      <button
-        class="send-message"
-        type="button"
-        aria-label="Send"
-        title="Send"
-        :disabled="disabled || reading || !draft.trim()"
-        @click="emit('send')"
-      >
-        <HdSquircle :size="38" color="#097bcc" lighting="lit">
-          <svg
-            viewBox="0 0 24 24"
-            width="21"
-            height="21"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-          >
-            <path d="M12 20V4m-7 7 7-7 7 7" /></svg
-        ></HdSquircle>
-      </button>
-    </div>
-    <div v-if="oneShot && finished && !canContinue" class="source-note">
-      This turn is closed.
-    </div>
-    <div v-else-if="!oneShot" class="source-note">
-      Live terminal output · Switch to Terminal for interactive prompts.
-    </div>
+      <ReviewPanel
+        :nodes="nodes"
+        :answer="answers.at(-1)?.text"
+        :items="items"
+        :tab="panel"
+        :selection="selection"
+        :thread="thread"
+        :job="job"
+        :online="online"
+        :client="client"
+        :api="api"
+        :node="node"
+        :state="state"
+        @tab="show"
+        @close="show('')"
+        @insert="insert"
+        @attach="attach"
+        @delegate="handoff"
+      />
+    </template>
   </div>
 </template>
 
 <style scoped>
+.estimate {
+  text-align: right;
+  color: var(--muted);
+  font-size: 12px;
+}
+.chat-layout {
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  container-type: inline-size;
+}
+.chat-layout.expanded {
+  flex-direction: row;
+  gap: 8px;
+}
+.chat-layout .conversation {
+  width: 100%;
+  min-width: 0;
+}
+.expanded .conversation {
+  flex: 1;
+}
+.inspector {
+  width: var(--inspector);
+  max-height: 80dvh;
+}
+.resize {
+  width: 10px;
+  cursor: ew-resize;
+  display: grid;
+  place-items: center;
+  touch-action: none;
+}
+.resize:before {
+  content: '';
+  background: var(--line);
+  width: 4px;
+  height: 38px;
+  border-radius: 4px;
+}
+.resize:hover:before,
+.resize:focus-visible:before {
+  background: var(--hd-c-link);
+}
+@container (max-width:730px) {
+  .expanded .conversation,
+  .resize {
+    display: none;
+  }
+  .inspector {
+    width: 100%;
+    border: 0;
+    max-height: 76dvh;
+    min-height: 42dvh;
+  }
+}
+
 .chat-choice {
   background: var(--hd-c-pressed);
   border: 0;

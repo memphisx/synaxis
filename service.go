@@ -98,6 +98,15 @@ func (s clientService) render() (string, error) {
 	}
 	if os.Getenv("SYNAXIS_WORKSPACE_STRICT") == "1" {
 		env = append(env, [2]string{"SYNAXIS_WORKSPACE_STRICT", "1"})
+		if os.Getenv("SYNAXIS_CHAT_FILES") == "1" {
+			env = append(env, [2]string{"SYNAXIS_CHAT_FILES", "1"})
+			if os.Getenv("SYNAXIS_CHAT_RESTORE") == "1" {
+				env = append(env, [2]string{"SYNAXIS_CHAT_RESTORE", "1"})
+			}
+			if port := previewPort(); port != "" {
+				env = append(env, [2]string{"SYNAXIS_CHAT_PREVIEW_PORT", port})
+			}
+		}
 	}
 	if mode, err := workspaceGitMode(); err != nil {
 		return "", err

@@ -10,6 +10,8 @@ import android.view.WindowManager;
 import android.graphics.Color;
 import android.graphics.Insets;
 import android.net.Uri;
+import android.provider.MediaStore;
+import android.content.ContentValues;
 import android.os.Bundle;
 import android.text.InputType;
 import android.view.Gravity;
@@ -23,6 +25,9 @@ import android.widget.*;
 public final class MainActivity extends Activity {
     private NearbyServers nearby;
     private DashboardAlerts alerts;
+    private ChatDownloads downloads;
+    private boolean multiple;
+    private Uri shared, capture;
     private AppLock lock;
     private CancellationSignal challenge;
     private Button unlock, lockSetting;
@@ -41,6 +46,8 @@ public final class MainActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         alerts = new DashboardAlerts(this);
+        downloads = new ChatDownloads(this);
+        receiveShare(getIntent());
         getWindow().setDecorFitsSystemWindows(false);
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -230,25 +237,56 @@ public final class MainActivity extends Activity {
         web.setWebChromeClient(new WebChromeClient() {
             @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
                                                        FileChooserParams params) {
-                if (view != dashboard || selection != null || params.getMode() != FileChooserParams.MODE_OPEN)
+                if (view != dashboard || selection != null || (params.getMode() != FileChooserParams.MODE_OPEN
+                        && params.getMode() != FileChooserParams.MODE_OPEN_MULTIPLE))
                     return false;
                 Uri current = Uri.parse(view.getUrl() == null ? "" : view.getUrl());
                 if (!origin.equals(ServerAddress.origin(current.getScheme() + "://" + current.getEncodedAuthority())))
                     return false;
+                multiple = params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE;
                 selectingImage = false;
                 selectingProjectFile = false;
                 for (String type : params.getAcceptTypes()) {
                     if (type.startsWith("image/")) selectingImage = true;
                     if ("*/*".equals(type)) selectingProjectFile = true;
                 }
+                if (multiple && !selectingImage) selectingProjectFile = true;
                 Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                     .setType(selectingImage ? "image/*" : selectingProjectFile ? "*/*" : "text/*");
+                intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, multiple);
                 if (selectingImage)
                     intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"image/png", "image/jpeg"});
                 selection = callback;
+                if (multiple && shared != null) {
+                    Uri incoming = shared;
+                    shared = null;
+                    new AlertDialog.Builder(MainActivity.this)
+                            .setTitle("Attach shared file?")
+                            .setMessage("Allow " + origin + " to read the shared file? Review the attachment before sending.")
+                            .setPositiveButton("Attach", (d, w) -> {
+                                if (selection == callback) finishSelection(incoming);
+                            })
+                            .setNegativeButton("Cancel", (d, w) -> {
+                                if (selection == callback) finishSelection(null);
+                            })
+                            .setOnCancelListener(d -> { if (selection == callback) finishSelection(null); })
+                            .show();
+                    return true;
+                }
                 try {
+                    if (params.isCaptureEnabled() && selectingImage && !multiple) {
+                        ContentValues values = new ContentValues();
+                        values.put(MediaStore.Images.Media.DISPLAY_NAME, "Synaxis-" + System.currentTimeMillis() + ".jpg");
+                        values.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
+                        values.put(MediaStore.Images.Media.IS_PENDING, 1);
+                        capture = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
+                        if (capture == null) throw new IllegalStateException();
+                        intent = new Intent(MediaStore.ACTION_IMAGE_CAPTURE)
+                                .putExtra(MediaStore.EXTRA_OUTPUT, capture)
+                                .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                    }
                     startActivityForResult(intent, ++pickerRequest);
-                } catch (android.content.ActivityNotFoundException e) {
+                } catch (RuntimeException e) {
                     finishSelection(null);
                     Toast.makeText(MainActivity.this, "No file picker available.", Toast.LENGTH_SHORT).show();
                 }
@@ -259,14 +297,18 @@ public final class MainActivity extends Activity {
             @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap icon) {
                 if (view == dashboard) {
                     alerts.close();
+                    downloads.close();
                     finishSelection(null);
                 }
             }
             @Override public void onPageFinished(WebView view, String url) {
-                if (view != dashboard || !getPreferences(MODE_PRIVATE).getBoolean("alerts", false)) return;
+                if (view != dashboard) return;
                 Uri current = Uri.parse(url);
                 if (origin.equals(ServerAddress.origin(current.getScheme() + "://" + current.getEncodedAuthority())))
-                    alerts.connect(view, origin);
+                {
+                    downloads.connect(view, origin, lock);
+                    if (getPreferences(MODE_PRIVATE).getBoolean("alerts", false)) alerts.connect(view, origin);
+                }
             }
 
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
@@ -287,6 +329,15 @@ public final class MainActivity extends Activity {
     }
 
     private void finishSelection(Uri uri) {
+        Uri temp = capture;
+        capture = null;
+        if (temp != null) {
+            // Give the WebView time to finish its local JPEG conversion.
+            root.postDelayed(() -> {
+                try { getContentResolver().delete(temp, null, null); }
+                catch (RuntimeException ignored) { /* Pending media expires automatically. */ }
+            }, uri == null ? 0 : 120000);
+        }
         ValueCallback<Uri[]> callback = selection;
         selection = null;
         if (callback != null) callback.onReceiveValue(uri == null ? null : new Uri[]{uri});
@@ -294,7 +345,32 @@ public final class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (downloads.result(request, result, data)) return;
         if (request != pickerRequest || selection == null) return;
+        if (capture != null) {
+            finishSelection(result == RESULT_OK ? capture : null);
+            return;
+        }
+        if (multiple && result == RESULT_OK && data != null && data.getClipData() != null) {
+            android.content.ClipData clip = data.getClipData();
+            if (clip.getItemCount() > 8) {
+                Toast.makeText(this, "Choose up to eight files.", Toast.LENGTH_SHORT).show();
+                finishSelection(null);
+                return;
+            }
+            Uri[] files = new Uri[clip.getItemCount()];
+            for (int i = 0; i < files.length; i++) {
+                files[i] = clip.getItemAt(i).getUri();
+                if (files[i] == null || !"content".equals(files[i].getScheme())) {
+                    finishSelection(null);
+                    return;
+                }
+            }
+            ValueCallback<Uri[]> callback = selection;
+            selection = null;
+            callback.onReceiveValue(files);
+            return;
+        }
         Uri uri = result == RESULT_OK && data != null ? data.getData() : null;
         if (uri != null && "content".equals(uri.getScheme())) {
             try {
@@ -311,13 +387,26 @@ public final class MainActivity extends Activity {
         finishSelection(null);
     }
 
+    private void receiveShare(Intent intent) {
+        if (intent == null || !Intent.ACTION_SEND.equals(intent.getAction())) return;
+        Object extra = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+        if (!(extra instanceof Uri)) return;
+        Uri file = (Uri) extra;
+        if (!"content".equals(file.getScheme()) ||
+                (intent.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION) == 0) return;
+        shared = file;
+        Toast.makeText(this, "Open a chat and tap Attach files to review the shared file.", Toast.LENGTH_LONG).show();
+    }
+
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        receiveShare(intent);
         alerts.navigate(intent, dashboard);
     }
 
     private void clearDashboard() {
         alerts.close();
+        downloads.close();
         stopDiscovery();
         finishSelection(null);
         if (browserPrompt != null) browserPrompt.dismiss();

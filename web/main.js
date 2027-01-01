@@ -1,6 +1,10 @@
 import { createApp } from 'vue'
 import {
   Quasar,
+  QMenu,
+  QList,
+  QItem,
+  ClosePopup,
   QDialog,
   QCard,
   QCardSection,
@@ -29,7 +33,11 @@ createApp(App)
   .use(
     Quasar,
     etesianQuasarOptions({
+      directives: { ClosePopup },
       components: {
+        QMenu,
+        QList,
+        QItem,
         QDialog,
         QCard,
         QCardSection,

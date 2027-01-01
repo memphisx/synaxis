@@ -458,7 +458,20 @@ async function openMessage(key) {
   if (listed.value.some((row) => row.key === key)) choose(key)
   else Notify.create('This message is no longer available.')
 }
+function reviewFromChat(text) {
+  if (description.value.trim())
+    return Notify.create(
+      'Finish the existing delegation draft before creating a review.',
+    )
+  if (!clients.value.length) return Notify.create('No destination available.')
+  scheduling.value = false
+  description.value = text
+  to.value = ''
+  emit('navigate', 'Delegations')
+  newTask()
+}
 defineExpose({
+  reviewFromChat,
   openMessage,
   inbox,
   configure,
@@ -1552,8 +1565,9 @@ const hasDecisions = computed(() =>
               </details>
               <template v-if="reader">
                 <div class="task-meta">
-                  <strong v-if="!isInbox">{{ kindName(item) }}</strong
-                  ><small>{{ new Date(task.Updated).toLocaleString() }}</small>
+                  <strong v-if="!isInbox">{{ kindName(item) }}</strong><small>{{
+                    new Date(task.Updated).toLocaleString()
+                  }}</small>
                 </div>
                 <h2>{{ task.Description }}</h2>
                 <div class="route-line">
@@ -1751,8 +1765,7 @@ const hasDecisions = computed(() =>
                     <summary>{{ note.Artifact }}.txt</summary>
                     <pre
                       style="white-space: pre-wrap; overflow-wrap: anywhere"
-                      >{{ note.Text }}</pre
-                    >
+                      >{{ note.Text }}</pre>
                     <q-btn
                       flat
                       dense

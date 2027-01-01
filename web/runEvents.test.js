@@ -194,3 +194,29 @@ test('Synaxis API combines streamed content and displays usage', () => {
     ['Hello 🌊', '5 input tokens · 2 output tokens'],
   )
 })
+
+test('live command output resolves into one completion with duration and exit status', () => {
+  const start = {
+    type: 'item.started',
+    item: { type: 'command_execution', id: 'a', command: 'test' },
+  }
+  const delta = { type: 'command.delta', id: 'a', text: 'checking' }
+  assert.equal(
+    runEvents(raw([start, delta]), 'Codex')[0].text,
+    'test\nchecking',
+  )
+  const complete = {
+    type: 'item.completed',
+    item: {
+      ...start.item,
+      aggregated_output: 'done',
+      status: 'completed',
+      exit_code: 0,
+      duration_ms: 1250,
+    },
+  }
+  const rows = runEvents(raw([start, delta, complete]), 'Codex')
+  assert.equal(rows.length, 1)
+  assert.match(rows[0].label, /exit 0 · 1.3s/)
+  assert.equal(rows[0].text, 'test\ndone')
+})

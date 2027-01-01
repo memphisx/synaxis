@@ -30,6 +30,7 @@ For an existing Swarm cluster, see the [optional stack recipe](../deploy/SWARM.m
 - [Native API chat](workspace/api.md) — configure models, approve file sharing and track usage.
 - [Profiles and sign-in](workspace/profiles.md) — authenticate remotely or link an existing account.
 - [Sessions](workspace/sessions.md) — start a run, use chat and terminal, or watch two sessions together.
+- [Reviewing work in chat](workspace/review.md) — attach files, compare changes and restore saved versions.
 - [Structured chat](workspace/structured.md) — inspect tool events, review permissions and fork a conversation.
 - [Resume a conversation](workspace/resume.md) — find Codex threads, attach to supported sessions and recover snapshots.
 - [Workspaces and Git](workspace/git.md) — browse folders, inspect changes and create worktrees.

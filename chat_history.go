@@ -6,6 +6,7 @@ const chatBlock = 128 << 10
 
 // Owner-only page. It must never be embedded in a broadcast Node.
 type chatPage struct {
+	Version                     string `json:",omitempty"`
 	ID, Request, Parent, Prompt string
 	Index                       int
 	Data                        []byte

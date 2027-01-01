@@ -95,7 +95,13 @@ func (a *agent) prepareAPI(c Command, p, parent *proc, thread string) (io.Reader
 		thread = fmt.Sprintf("%x-%x-%x-%x-%x", id[:4], id[4:6], id[6:8], id[8:10], id[10:])
 	}
 	p.messages = append(p.messages, apiMessage{"user", c.Input})
-	data, err := json.Marshal(apiTurn{Config: cfg, Thread: thread, History: p.messages})
+	// Attachments are transient. Persist only the operator's original prompt.
+	history := p.messages
+	if len(c.Attachments) > 0 {
+		history = append([]apiMessage{}, history...)
+		history[len(history)-1] = apiMessage{"user", c.textInput()}
+	}
+	data, err := json.Marshal(apiTurn{Config: cfg, Thread: thread, History: history})
 	return bytes.NewReader(data), err
 }
 

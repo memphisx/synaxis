@@ -43,6 +43,7 @@ type proc struct {
 	input chan string
 }
 type agent struct {
+	versions               []fileVersion
 	apiProfiles            map[string]apiProfile
 	harnessPath            string
 	harnessUpdaters        []string
@@ -136,6 +137,10 @@ func (a *agent) apply(c Command) {
 	a.applyLocked(c)
 }
 func (a *agent) applyLocked(c Command) {
+	if c.Action == "session-files" {
+		a.inspectSession(c)
+		return
+	}
 	if c.Action == "claude-list" {
 		a.claudeList(c)
 		return
@@ -398,7 +403,10 @@ func (a *agent) applyLocked(c Command) {
 	} else {
 		cmd = exec.Command(binaries[c.Tool], args...)
 	}
-	if c.Tool == "Claude Code" && c.Image != "" {
+	if c.Tool == "Codex" && c.hasMedia() && c.OneShot != nil && !c.OneShot.Native {
+		cmd.Stdin = strings.NewReader("Task:\n" + c.textInput())
+	}
+	if c.Tool == "Claude Code" && c.hasMedia() {
 		if a.host == nil || !a.host.Options[c.Tool].ImageStream || c.OneShot == nil {
 			p.Output = []byte("Claude image input unavailable.")
 			return
@@ -445,7 +453,7 @@ func (a *agent) applyLocked(c Command) {
 		return
 	}
 	if a.recovery != nil && a.recovery.extended && c.TaskID == "" && c.OneShot != nil {
-		p.archive = &turnArchive{Prompt: c.Input, ImageAttached: c.Image != ""}
+		p.archive = &turnArchive{Prompt: c.Input, ImageAttached: c.hasMedia()}
 	}
 	chatLog := a.recovery.newChat(c)
 	p.group = group
@@ -867,7 +875,7 @@ func worker(name, server, key string, shell, local bool) {
 	if err := a.restore(); err != nil {
 		log.Fatal(err)
 	}
-	rep := Report{Node: Node{CanChatCommands: true, CanWarnHost: true, CanChooseLocalProfile: local, LocalTerminal: local, CanOpenProvider: true, CanJoinCodex: true, CanSetBudgets: true, CanReportIssues: true, ClientBuild: buildRevision, CanScheduleMaintenance: true, CanLimitProfiles: true, CanHandoff: a.gitMode != "", GitMode: a.gitMode, LaunchRoot: launchRoot, CanReview: true, Recovery: a.recovery != nil, CanTimeRuns: true, CanSetDefaults: true, CanEditProfiles: true, CanPurge: true, CanBrowse: a.workspaceRoot != "", HermesStream: a.hermes.stream, CanWatchSignIn: true, CanCheckProfile: true, CanHermesUsage: a.hermes.usage, CanProfileLogin: true, CanAdjust: true, CanRunOnce: true, CanSetWorkDir: true, Name: name, Tools: a.tools, TaskTools: taskTools, LimitMode: a.mode}, Instance: rand.Text()}
+	rep := Report{Node: Node{ChatPreview: a.canInspectFiles() && previewPort() != "", CanAttach: true, CanInspectFiles: a.canInspectFiles(), CanRestoreFiles: a.canRestoreFiles(), CanChatCommands: true, CanWarnHost: true, CanChooseLocalProfile: local, LocalTerminal: local, CanOpenProvider: true, CanJoinCodex: true, CanSetBudgets: true, CanReportIssues: true, ClientBuild: buildRevision, CanScheduleMaintenance: true, CanLimitProfiles: true, CanHandoff: a.gitMode != "", GitMode: a.gitMode, LaunchRoot: launchRoot, CanReview: true, Recovery: a.recovery != nil, CanTimeRuns: true, CanSetDefaults: true, CanEditProfiles: true, CanPurge: true, CanBrowse: a.workspaceRoot != "", HermesStream: a.hermes.stream, CanWatchSignIn: true, CanCheckProfile: true, CanHermesUsage: a.hermes.usage, CanProfileLogin: true, CanAdjust: true, CanRunOnce: true, CanSetWorkDir: true, Name: name, Tools: a.tools, TaskTools: taskTools, LimitMode: a.mode}, Instance: rand.Text()}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	if a.recovery != nil && os.Getenv("SYNAXIS_CHAT_HISTORY") == "1" {
@@ -1149,7 +1157,7 @@ func clientArgs(c Command, thread string, stream bool, costDir string) ([]string
 	}
 	prompt := "Task:\n" + c.Input
 	if name, _ := slash(c.Input); name != "" && c.TaskID == "" && c.OneShot != nil {
-		if c.Image != "" {
+		if c.hasMedia() {
 			return nil, fmt.Errorf("send commands separately from images")
 		}
 		switch c.Tool {
@@ -1206,11 +1214,14 @@ func clientArgs(c Command, thread string, stream bool, costDir string) ([]string
 			args = append(args, "--effort", r.Effort)
 		}
 	}
-	if c.Tool == "Claude Code" && c.Image != "" {
+	if c.Tool == "Claude Code" && c.hasMedia() {
 		return append(args, "--input-format", "stream-json"), nil
 	}
 	if c.Tool == "Hermes" {
 		return append(args, "--query", prompt), nil
+	}
+	if c.Tool == "Codex" && c.hasMedia() {
+		prompt = "-"
 	}
 	if thread != "" && c.Tool == "Codex" {
 		return append(args, "--", thread, prompt), nil
@@ -1268,10 +1279,19 @@ func (a *agent) loadCapacity() error {
 // Pipe the entire multimodal message on stdin. No path, prompt or image bytes
 // are placed in process arguments or written to a temporary image file.
 func claudeImageTurn(c Command) string {
-	media, data, _ := strings.Cut(c.Image, ";base64,")
-	raw, _ := json.Marshal(rpcMap{"type": "user", "message": rpcMap{"role": "user", "content": []rpcMap{
-		{"type": "image", "source": rpcMap{"type": "base64", "media_type": strings.TrimPrefix(media, "data:"), "data": data}},
-		{"type": "text", "text": "Task:\n" + c.Input},
-	}}})
+	blocks := []rpcMap{}
+	for _, a := range c.media() {
+		switch a.Kind {
+		case "text":
+			blocks = append(blocks, rpcMap{"type": "text", "text": a.text()})
+		case "pdf":
+			blocks = append(blocks, rpcMap{"type": "document", "title": a.Name, "source": rpcMap{"type": "base64", "media_type": "application/pdf", "data": a.Data}})
+		case "image":
+			media, data, _ := strings.Cut(a.Data, ";base64,")
+			blocks = append(blocks, rpcMap{"type": "image", "source": rpcMap{"type": "base64", "media_type": strings.TrimPrefix(media, "data:"), "data": data}})
+		}
+	}
+	blocks = append(blocks, rpcMap{"type": "text", "text": "Task:\n" + c.Input})
+	raw, _ := json.Marshal(rpcMap{"type": "user", "message": rpcMap{"role": "user", "content": blocks}})
 	return string(raw) + "\n"
 }
