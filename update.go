@@ -98,6 +98,7 @@ func updateCommand(args []string) error {
 		}
 		return nil
 	}
+	isRelease := revisionPattern.MatchString(old) && stableClient(ctx, s.exe)
 	scheduled := mode == "scheduled"
 	managed := mode == "managed" || scheduled
 	if scheduled {
@@ -110,7 +111,7 @@ func updateCommand(args []string) error {
 		defer stop()
 	}
 	if managed {
-		if *local != "" || *build || *bootstrap || *release || !revisionPattern.MatchString(old) {
+		if *local != "" || *build || *bootstrap || *release || !isRelease {
 			return errors.New("managed updates require a release build")
 		}
 		if err := s.checkManaged(*tag); err != nil {
@@ -124,7 +125,7 @@ func updateCommand(args []string) error {
 	if mode != "install" && (*build || *local != "" || *tag != "" || *release) {
 		return errors.New(updateUsage)
 	}
-	if mode == "install" && !*build && *local == "" && !revisionPattern.MatchString(old) && !*release {
+	if mode == "install" && !*build && *local == "" && !isRelease && !*release {
 		return errors.New("development client protected; use --build, --local or explicitly --switch-to-release")
 	}
 	guard := func() error {
@@ -157,7 +158,7 @@ func updateCommand(args []string) error {
 			if err != nil {
 				return err
 			}
-			if rev == old {
+			if rev == old && isRelease {
 				return errCurrent
 			}
 			fmt.Println("Verifying", r.Tag, r.archive())
@@ -167,7 +168,7 @@ func updateCommand(args []string) error {
 			if err = os.Chmod(dst, 0755); err != nil {
 				return err
 			}
-			if actual, e := candidateVersion(ctx, dst); e != nil || actual != rev {
+			if actual, e := candidateVersion(ctx, dst); e != nil || actual != rev || !stableClient(ctx, dst) {
 				return errors.New("release revision mismatch")
 			}
 			return nil
@@ -324,3 +325,14 @@ func replaceClient(target, dst string, activate func() error) error {
 }
 
 var errCurrent = errors.New("already current")
+
+// A source build may embed the same commit ID as an official archive.
+// Only explicitly packaged releases can opt into unattended replacement.
+func stableClient(ctx context.Context, path string) bool {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, path, "-update-channel")
+	cmd.Env = []string{"PATH=" + os.Getenv("PATH")}
+	data, err := cmd.Output()
+	return err == nil && strings.TrimSpace(string(data)) == "stable"
+}

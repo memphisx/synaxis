@@ -12,7 +12,13 @@ import (
 	"time"
 )
 
+var clientChannel = "development"
+
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "-update-channel" {
+		fmt.Println(clientChannel)
+		return
+	}
 	if len(os.Args) == 2 && os.Args[1] == "-update-protocol" {
 		fmt.Println("synaxis-update-1", clientProtocol)
 		return

@@ -90,7 +90,7 @@ func (a *agent) releaseMonitor(ctx context.Context, s clientService, commands <-
 		case action = <-commands:
 		}
 		state.Policy = s.policy()
-		state.Development = !revisionPattern.MatchString(buildRevision)
+		state.Development = clientChannel != "stable" || !revisionPattern.MatchString(buildRevision)
 		state.History = s.events()
 		now := time.Now()
 		if state.Pending && (!started.IsZero() && now.Sub(started) > 3*time.Minute || len(state.History) > 0 && state.History[0].At.After(started)) {
