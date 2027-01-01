@@ -13,8 +13,27 @@ import (
 )
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "update" {
+		if err := updateCommand(os.Args[2:]); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "service" {
+		if len(os.Args) < 3 {
+			log.Fatal("usage: synaxis service status|restart|install|uninstall|print")
+		}
+		if os.Args[2] == "restart" {
+			if err := updateCommand(append([]string{"restart"}, os.Args[3:]...)); err != nil {
+				log.Fatal(err)
+			}
+			return
+		}
+		os.Args[1] = "-service"
+	}
 	if len(os.Args) > 1 && os.Args[1] == "help" {
 		fmt.Print(localUsage)
+		fmt.Println(updateUsage)
 		fmt.Println("       synaxis doctor          Check the local client environment\n       synaxis archive -h\n       synaxis scan -h\n       synaxis -help          Server, client and service options")
 		return
 	}

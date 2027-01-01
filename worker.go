@@ -42,6 +42,7 @@ type proc struct {
 	input chan string
 }
 type agent struct {
+	updateDrain            bool
 	localName, localServer string
 	connected              bool
 	login                  *profileLogin
@@ -126,6 +127,9 @@ func (a *agent) apply(c Command) {
 	a.applyLocked(c)
 }
 func (a *agent) applyLocked(c Command) {
+	if a.updateDrain && (c.Action == "start" || c.Action == "profile-login" && c.Operation == "begin" || c.Action == "edit-profile" || c.Action == "check-profile") {
+		return
+	}
 	if c.Action == "profile-login" {
 		a.handleLogin(c)
 		return
@@ -770,6 +774,14 @@ func worker(name, server, key string, shell, local bool) {
 		if tool == "Codex" {
 			go a.monitorCodex(ctx)
 			break
+		}
+	}
+	if s, e := installedService(); e == nil && s.name == name && s.server == server {
+		exe, _ := os.Executable()
+		running, _ := os.Stat(exe)
+		installed, _ := os.Stat(s.exe)
+		if running != nil && installed != nil && os.SameFile(running, installed) {
+			go a.serviceMonitor(ctx, s)
 		}
 	}
 	go a.monitor(ctx)
