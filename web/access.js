@@ -14,7 +14,12 @@ export function accessFailure(response, path) {
     return 'gateway'
   if (
     response.status === 401 &&
-    !['/auth/login', '/auth/setup', '/auth/logout'].includes(path)
+    ![
+      '/auth/login',
+      '/auth/phone-connect',
+      '/auth/setup',
+      '/auth/logout',
+    ].includes(path)
   )
     return 'account'
   return ''

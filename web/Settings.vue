@@ -208,7 +208,7 @@ async function background(enabled) {
     <AccessHistory v-if="ownerToken" :token="ownerToken" />
     <OwnerPassword v-if="ownerToken" :token="ownerToken" />
     <OperatorMembers v-if="ownerToken" :token="ownerToken" />
-    <PhoneLink />
+    <PhoneLink :token="ownerToken" />
   </div>
 </template>
 <style scoped>

@@ -58,6 +58,26 @@ func testOwnerFactor(t *testing.T, a, b *accounts) {
 	if codes != [2]int{401, 200} && codes != [2]int{200, 401} {
 		t.Fatal("concurrent code use", codes)
 	}
+	parent, err := a.issue(t.Context(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var grant struct{ Code string }
+	if err := json.Unmarshal(phoneRequest(h[0], "code", parent, "{}").Body.Bytes(), &grant); err != nil {
+		t.Fatal(err)
+	}
+	pair := func(code string) int {
+		body, _ := json.Marshal(map[string]string{"Pair": grant.Code, "Code": code})
+		return phoneRequest(h[1], "connect", "", string(body)).Code
+	}
+	if pair("") != 428 {
+		t.Fatal("missing pairing challenge")
+	}
+	now = now.Add(30 * time.Second)
+	fresh, err := totp.GenerateCode(pending.Secret, now)
+	if err != nil || pair(fresh) != 200 {
+		t.Fatal("pairing with authenticator")
+	}
 	if got := attempt(1, pending.Recovery); got != 200 {
 		t.Fatal("recovery", got)
 	}

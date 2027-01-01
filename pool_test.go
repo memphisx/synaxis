@@ -151,6 +151,7 @@ func TestSharedReplicas(t *testing.T) {
 	})
 	checkFirstSetup(t, newAccounts(replicas[0].db, "", ""), newAccounts(replicas[1].db, "", ""))
 	testOwnerFactor(t, newAccounts(replicas[0].db, "", ""), newAccounts(replicas[1].db, "", ""))
+	testPhone(t, newAccounts(replicas[0].db, "", ""), newAccounts(replicas[1].db, "", ""))
 	post := func(i int, path, body string) []byte {
 		r := httptest.NewRequest("POST", path, strings.NewReader(body))
 		r.Header.Set("Authorization", "Bearer "+admin)

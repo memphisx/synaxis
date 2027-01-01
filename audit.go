@@ -16,9 +16,10 @@ import (
 // Only record server-defined event names. Never serialize a request,
 // provider output, browser subscription, client key or operator token.
 var accessEvents = map[string]string{
-	"push-remove":  "Web Push browser removed",
-	"setup":        "Owner account created",
-	"owner":        "Owner signed in",
+	"push-remove": "Web Push browser removed",
+	"setup":       "Owner account created",
+	"owner":       "Owner signed in",
+	"phone-grant": "Owner created a phone code", "phone-login": "Phone paired",
 	"viewer":       "Viewer signed in",
 	"reviewer":     "Reviewer signed in",
 	"oidc":         "Owner signed in through OpenID Connect",

@@ -1,8 +1,52 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, ref, watch, onUnmounted } from 'vue'
 import { phoneOrigin } from './connections.js'
 
-const address = ref(location.origin)
+import { apiFetch } from './access.js'
+const props = defineProps({ token: String })
+const secure = location.protocol === 'https:'
+const grant = ref(''),
+  seconds = ref(0),
+  pending = ref(false),
+  problem = ref('')
+let timer
+onUnmounted(() => clearInterval(timer))
+async function issue(cancel) {
+  pending.value = true
+  problem.value = ''
+  try {
+    const response = await apiFetch('/auth/phone-code', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Synaxis-Account': '1',
+        Authorization: 'Bearer ' + props.token,
+      },
+      body: JSON.stringify({ cancel }),
+    })
+    if (!response.ok) throw Error()
+    const { code } = await response.json()
+    clearInterval(timer)
+    grant.value = code ? code.match(/.{4}/g).join('-') : ''
+    if (!code) return
+    const until = Date.now() + 120000
+    seconds.value = 120
+    timer = setInterval(() => {
+      seconds.value = Math.max(0, Math.ceil((until - Date.now()) / 1000))
+      if (!seconds.value) {
+        grant.value = ''
+        clearInterval(timer)
+      }
+    }, 1000)
+  } catch {
+    problem.value =
+      'Could not change the phone code. Any existing code expires within two minutes.'
+  } finally {
+    pending.value = false
+  }
+}
+const dashboardOrigin = location.origin
+const address = ref(dashboardOrigin)
 const origin = computed(() => phoneOrigin(address.value))
 const image = ref('')
 const error = ref('')
@@ -73,6 +117,24 @@ async function generate() {
       <template v-else>
         <img :src="image" alt="Scan to open the control plane" />
         <q-btn flat no-caps label="Hide QR code" @click="image = ''" />
+      </template>
+      <template v-if="secure && token && origin === dashboardOrigin">
+        <p>
+          Give one phone owner access. On the phone’s sign-in screen select Use
+          a phone code.
+        </p>
+        <template v-if="grant"
+          ><strong>{{ grant }}</strong
+          ><span>Expires in {{ seconds }}s</span></template
+        >
+        <q-btn
+          outline
+          no-caps
+          :loading="pending"
+          :label="grant ? 'Cancel phone code' : 'Create phone code'"
+          @click="issue(!!grant)"
+        />
+        <p v-if="problem" role="alert">{{ problem }}</p>
       </template>
     </div>
   </section>

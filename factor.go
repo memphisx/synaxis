@@ -87,7 +87,7 @@ func (a *accounts) consumeFactor(ctx context.Context, u *operatorAccount, code, 
 		}
 		*u = *current
 	}
-	if u.Factor.recovery(code) {
+	if password != "" && u.Factor.recovery(code) {
 		u.Factor = nil
 		u.Iterations = 600000
 		u.Salt = rand.Text()

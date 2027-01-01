@@ -44,7 +44,9 @@ func migrate(ctx context.Context, db *sql.DB) error {
  INSERT INTO synaxis_pairings VALUES(true,'[]') ON CONFLICT DO NOTHING;
  CREATE TABLE IF NOT EXISTS synaxis_operator(singleton boolean PRIMARY KEY CHECK(singleton), account bytea, protected boolean NOT NULL);
  CREATE UNLOGGED TABLE IF NOT EXISTS synaxis_logins(digest bytea PRIMARY KEY, expires timestamptz NOT NULL);
- ALTER TABLE synaxis_logins ADD COLUMN IF NOT EXISTS mobile bytea`); err != nil {
+ ALTER TABLE synaxis_logins ADD COLUMN IF NOT EXISTS mobile bytea;
+ ALTER TABLE synaxis_logins ADD COLUMN IF NOT EXISTS phone bytea, ADD COLUMN IF NOT EXISTS phone_until timestamptz;
+ CREATE UNIQUE INDEX IF NOT EXISTS synaxis_phone_grant ON synaxis_logins(phone) WHERE phone IS NOT NULL`); err != nil {
 		return err
 	}
 	var current, legacy bool

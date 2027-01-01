@@ -1,6 +1,8 @@
 <script setup>
 import { apiFetch } from './access.js'
 import { ref, onMounted, onUnmounted } from 'vue'
+const secure = location.protocol === 'https:'
+const pair = ref('')
 const emit = defineEmits(['connect'])
 const status = ref(null),
   mode = ref(''),
@@ -14,6 +16,7 @@ const username = ref(''),
   operator = ref('')
 function choose(next) {
   challenged.value = false
+  pair.value = ''
   mode.value = next
   problem.value =
     code.value =
@@ -81,6 +84,7 @@ async function submit() {
       method: 'POST',
       headers,
       body: JSON.stringify({
+        Pair: pair.value,
         Username: username.value.trim(),
         Password: password.value,
         Code: code.value,
@@ -101,11 +105,13 @@ async function submit() {
         {
           400: 'Enter a username and a password of at least 12 characters.',
           401:
-            mode.value === 'setup'
-              ? 'Check your existing operator key.'
-              : challenged.value
-                ? 'Check your credentials. Use a fresh authenticator code.'
-                : 'Check your username and password.',
+            mode.value === 'phone-connect'
+              ? 'Pairing failed. Create a new phone code in Settings and try again.'
+              : mode.value === 'setup'
+                ? 'Check your existing operator key.'
+                : challenged.value
+                  ? 'Check your credentials. Use a fresh authenticator code.'
+                  : 'Check your username and password.',
           429: 'Too many attempts. Wait a moment and try again.',
         }[response.status] || 'Account service unavailable. Try again.'
       return
@@ -142,13 +148,38 @@ onUnmounted(() => window.removeEventListener('online', retry))
           ? 'Create your account'
           : mode === 'login'
             ? 'Sign in'
-            : 'Operator key access'
+            : mode === 'phone-connect'
+              ? 'Pair this phone'
+              : 'Operator key access'
       }}
     </h1>
     <p v-if="mode === 'setup'">
       This account will manage all clients and sessions on this control plane.
     </p>
-    <template v-if="mode !== 'key'">
+    <template v-if="mode === 'phone-connect'">
+      <p>On your signed-in dashboard, open Settings and create a phone code.</p>
+      <q-input
+        outlined
+        label="Phone code"
+        v-model="pair"
+        required
+        autocomplete="off"
+        spellcheck="false"
+        maxlength="19"
+      />
+      <q-input
+        v-if="challenged"
+        autofocus
+        outlined
+        label="Authenticator code"
+        inputmode="numeric"
+        autocomplete="one-time-code"
+        v-model="code"
+        required
+        maxlength="6"
+      />
+    </template>
+    <template v-else-if="mode !== 'key'">
       <q-input
         outlined
         label="Username"
@@ -194,7 +225,7 @@ onUnmounted(() => window.removeEventListener('online', retry))
         required
       />
     </template>
-    <template v-if="status.legacy && mode !== 'login'">
+    <template v-if="status.legacy && (mode === 'setup' || mode === 'key')">
       <p v-if="mode === 'setup'">
         This installation already has an operator key. Enter it once to confirm
         ownership and set up password sign-in.
@@ -221,6 +252,15 @@ onUnmounted(() => window.removeEventListener('online', retry))
             ? 'Connect'
             : 'Sign in'
       "
+    />
+    <q-btn
+      v-if="secure && (mode === 'login' || mode === 'phone-connect')"
+      flat
+      no-caps
+      type="button"
+      :disable="busy"
+      :label="mode === 'login' ? 'Use a phone code' : 'Use password'"
+      @click="choose(mode === 'login' ? 'phone-connect' : 'login')"
     />
     <q-btn
       v-if="status.oidc && mode === 'login' && !challenged"

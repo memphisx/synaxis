@@ -12,6 +12,12 @@ Download `synaxis-android.apk` and `SHA256SUMS` from the same GitHub release. Ve
 
 Switching from a preview certificate requires uninstalling the old app once, which clears app-local data.
 
+### Pair a phone over HTTPS
+
+Open **Settings → Open on phone** on an owner dashboard. Scan the address QR code or enter the same HTTPS address on your phone. Complete any gateway sign-in first. Choose **Create phone code** on the dashboard, then **Use a phone code** on the phone. Enter the displayed code and, if enabled, a fresh authenticator code. Recovery codes require password sign-in.
+
+The code grants one new owner session. It expires after two minutes or when you cancel, replace it or sign out of the issuing dashboard. A failed second factor consumes the code. The QR image contains only the server address. Keep the original Host header when proxying HTTPS. For HTTP installations use password sign-in.
+
 ### Android alerts
 
 On the server screen, enable **Allow Android notifications** and allow notifications when prompted. Open the dashboard and choose **Settings → Background notifications → Enable on this device**. Select which events may interrupt you. The app displays a fixed message per category and groups repeated alerts. Tapping one returns to the relevant dashboard page while the session is connected. App lock still applies.

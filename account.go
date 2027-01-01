@@ -36,6 +36,7 @@ func (u operatorAccount) derive(password string) ([]byte, error) {
 }
 
 type accounts struct {
+	phones      map[[32]byte]phoneGrant
 	mobile      map[[32]byte][32]byte
 	auditMu     sync.Mutex
 	push        *browserPush
@@ -188,6 +189,7 @@ func (a *accounts) issue(ctx context.Context, memberID string) (string, error) {
 	for k, until := range a.sessions {
 		if !now.Before(until) {
 			delete(a.sessions, k)
+			delete(a.phones, k)
 		}
 	}
 	a.sessions[digest] = now.Add(sessionLifetime)
@@ -198,7 +200,9 @@ func (a *accounts) session(ctx context.Context, token string, revoke bool) bool 
 	if len(token) != 43 && (len(token) > 128 || !strings.Contains(token, ".")) {
 		return false
 	}
-	digest := sha256.Sum256([]byte(token))
+	return a.sessionDigest(ctx, sha256.Sum256([]byte(token)), revoke)
+}
+func (a *accounts) sessionDigest(ctx context.Context, digest [32]byte, revoke bool) bool {
 	if a.db != nil {
 		if revoke {
 			_, err := a.db.ExecContext(ctx, "DELETE FROM synaxis_logins WHERE digest=$1", digest[:])
@@ -212,6 +216,7 @@ func (a *accounts) session(ctx context.Context, token string, revoke bool) bool 
 	expiry := a.sessions[digest]
 	if revoke {
 		delete(a.sessions, digest)
+		delete(a.phones, digest)
 	}
 	return time.Now().Before(expiry)
 }
@@ -227,6 +232,8 @@ func (a *accounts) routes(next http.Handler, internal string) http.Handler {
 	}
 	mux.HandleFunc("GET /auth/access", a.accessLog)
 	mux.HandleFunc("POST /auth/access", a.accessLog)
+	mux.HandleFunc("POST /auth/phone-code", a.phone)
+	mux.HandleFunc("POST /auth/phone-connect", a.phone)
 	mux.HandleFunc("POST /auth/mobile-alerts", a.mobileSubscription)
 	mux.HandleFunc("GET /mobile-alerts", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
