@@ -126,7 +126,8 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [x] Server-managed rolling updates with a shared concurrency limit and saved progress.
 - [x] Client-approved provider upgrades with version refresh and launch exclusion.
 - [x] Optional Ed25519 publisher verification for release updates.
-- [ ] Publish a signed release manifest and distribute the publisher public key independently.
+- [x] [Sign and verify release manifests](docs/development/releases.md#sign-release-manifests) in CI and include the manifest and signature in release assets.
+- [ ] Configure publisher keys, confirm the first signed release and distribute the public key independently.
 - [x] Retain host peaks for 24 hours and alert on sustained CPU, memory and GPU pressure with the dashboard closed.
 - [x] Generate, install, inspect and remove systemd user services and launchd agents.
 - [x] Compare client and connected replica build revisions and show the harness capability matrix.

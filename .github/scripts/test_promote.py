@@ -13,6 +13,10 @@ class Promotion(unittest.TestCase):
                 "gh": """
 if [ "$1" = api ]; then echo "$HEAD_SHA"; exit; fi
 if [ "$2" = view ]; then echo false; exit; fi
+case " $* " in
+  *" release/SYNAXIS-SHA256 release/SYNAXIS-SHA256.sig "*) ;;
+  *) exit 2 ;;
+esac
 echo release >> actions
 exit "${FAIL:-0}"
 """,

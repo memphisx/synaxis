@@ -21,6 +21,7 @@ case "$GITHUB_REF" in
     current_main
     if [[ -n ${TAG:-} ]]; then
       gh release create "$TAG" release/*.tar.gz release/synaxis-android.apk release/SHA256SUMS \
+        release/SYNAXIS-SHA256 release/SYNAXIS-SHA256.sig \
         --target "$GITHUB_SHA" --title "$TAG" --generate-notes
       promote "$TAG"
     else

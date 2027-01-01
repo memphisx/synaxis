@@ -2,9 +2,9 @@
 
 # Publish releases
 
-Understand the release workflow, version selection and APK signing requirements.
+Understand the release workflow, version selection and signing requirements.
 
-[Publish to GitHub Container Registry](#publish-to-github-container-registry) · [Automatic releases](#automatic-releases) · [Sign Android builds](#sign-android-builds)
+[Publish to GitHub Container Registry](#publish-to-github-container-registry) · [Automatic releases](#automatic-releases) · [Sign release manifests](#sign-release-manifests) · [Sign Android builds](#sign-android-builds)
 
 ## Publish to GitHub Container Registry
 
@@ -29,6 +29,26 @@ Use Conventional Commits for changes landing on main, including squash merge tit
 | `docs:`, `test:`, `ci:`, `build:`, `chore:` or `refactor:` without a breaking change | None |
 
 The main workflow stages the image under its commit SHA. If main advances during testing, the newer build handles the release. For a version bump, the workflow creates the GitHub release with its verified downloads before promoting the staged digest to the version tag and latest. If promotion fails after release creation, rerun the publish job while that commit is still current. Allow Actions to write repository contents for tags and releases. Merge commits are skipped. Preview the next tag with `python3 .github/scripts/version.py` in a full checkout. Empty output means no release.
+
+## Sign release manifests
+
+Before the first signed release, create a dedicated Ed25519 key in a private directory outside the checkout. Use fresh filenames. These commands overwrite existing files. Keep a protected backup of the private key and reuse it across releases.
+
+```sh
+openssl genpkey -algorithm ED25519 -out synaxis-signing.pem
+openssl pkey -in synaxis-signing.pem -pubout -out publisher.pem
+```
+
+In the repository's **Settings → Secrets and variables → Actions**, enter the complete PEM text including header, footer and line breaks.
+
+| Actions setting | Name | Contents |
+| --- | --- | --- |
+| Repository secret | `SYNAXIS_SIGNING_KEY` | Unencrypted PKCS#8 private key from `synaxis-signing.pem` |
+| Repository variable | `SYNAXIS_PUBLISHER_KEY` | Public key from `publisher.pem` |
+
+Keep the Android keystore separate. Only the manifest signing step receives the private key. Missing configuration, invalid keys or a mismatched pair stop release creation. The workflow signs the version tag and checksums for the four client archives and Android APK, verifies the signature and attaches `SYNAXIS-SHA256` and `SYNAXIS-SHA256.sig` alongside `SHA256SUMS`.
+
+After the first signed release, deliver only `publisher.pem` to operators over an independently authenticated channel, such as your existing device provisioning system. [Configure client pinning](../install/updates.md#require-a-publisher-signature) once the target release has a signature. Preserve the original public key across releases. Changing it requires updating every pinned client independently.
 
 ## Sign Android builds
 
