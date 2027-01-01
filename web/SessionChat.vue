@@ -27,6 +27,7 @@ const props = defineProps({
   hermesStream: Boolean,
   thread: Array,
   historyState: String,
+  readOnly: Boolean,
   canContinue: Boolean,
   retryLabel: String,
   finished: Boolean,
@@ -247,9 +248,11 @@ function enter(event) {
     >
       <p v-if="!messages.length">
         {{
-          finished
-            ? 'No readable events. Check Terminal for raw output.'
-            : 'Waiting for session output…'
+          readOnly
+            ? 'No recorded messages available.'
+            : finished
+              ? 'No readable events. Check Terminal for raw output.'
+              : 'Waiting for session output…'
         }}
       </p>
       <p v-else-if="!visible.length">No messages match your search.</p>
@@ -302,7 +305,7 @@ function enter(event) {
               @click="reuse(message.text)"
             />
             <q-btn
-              v-if="message.mine && oneShot && finished"
+              v-if="!readOnly && message.mine && oneShot && finished"
               dense
               flat
               no-caps
@@ -312,7 +315,11 @@ function enter(event) {
             />
             <q-btn
               v-if="
-                oneShot && finished && message.label === tool && !query.trim()
+                !readOnly &&
+                oneShot &&
+                finished &&
+                message.label === tool &&
+                !query.trim()
               "
               dense
               flat

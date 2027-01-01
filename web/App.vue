@@ -19,6 +19,7 @@ expireSnapshots()
 const expiryTimer = setInterval(expireSnapshots, 60000)
 onUnmounted(() => clearInterval(expiryTimer))
 import { withinRoot, projectPresets, projectRoleIssue } from './workspaces.js'
+import ClaudeSessions from './ClaudeSessions.vue'
 import CodexThreads from './CodexThreads.vue'
 import CommandPalette from './CommandPalette.vue'
 import Dictation from './Dictation.vue'
@@ -1791,6 +1792,20 @@ watch(
                   </button>
                 </div>
               </div>
+              <ClaudeSessions
+                v-if="
+                  node.ClaudeList &&
+                  tool === 'Claude Code' &&
+                  profile &&
+                  ['resume', 'attach'].includes(openMode)
+                "
+                :key="JSON.stringify([name, profile, openMode])"
+                :client="name"
+                :profile="profile"
+                :mode="openMode"
+                :api="api"
+                @select="providerID = $event"
+              />
               <q-input
                 v-if="openMode === 'resume' || openMode === 'attach'"
                 dense
@@ -2797,6 +2812,7 @@ watch(
         :error="historyError"
       />
       <SessionHistory
+        :owner="accessRole === 'owner'"
         :first-action="
           Object.keys(nodes).length
             ? 'New session'

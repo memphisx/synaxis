@@ -134,6 +134,10 @@ func (a *agent) apply(c Command) {
 	a.applyLocked(c)
 }
 func (a *agent) applyLocked(c Command) {
+	if c.Action == "claude-list" {
+		a.claudeList(c)
+		return
+	}
 	if c.Action == "chat-page" {
 		a.chatRequest(c)
 		return
@@ -936,6 +940,7 @@ func (a *agent) stream(ctx context.Context, url, key string, rep *Report) error 
 		n := rep.Node
 		n.Host = a.host
 		n.HarnessUpdaters = a.harnessUpdaters
+		n.ClaudeList = slices.Contains(a.tools, "Claude Code")
 		n.ChatHistory = a.recovery != nil && a.recovery.extended && os.Getenv("SYNAXIS_CHAT_HISTORY") == "1"
 		n.HarnessUpdate = a.harnessResult
 		n.HermesStream = a.hermes.stream

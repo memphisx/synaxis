@@ -101,3 +101,9 @@ Keep the client name, server address and key stable. A mismatch stops startup to
 Set `SYNAXIS_CHAT_HISTORY=1` together with `SYNAXIS_RESUME_TRANSCRIPT=1` and the private recovery key file before starting the client or installing its service. Only enable this if the dashboard owner should be able to read recorded user prompts and raw structured output. The local archive setting alone keeps transcripts local.
 
 When the client is online, opening a completed structured chat as the owner retrieves its encrypted recording from the client in pages. Following the parent chain can recover older turns after they leave the session list. The client stores encrypted pages beside the recovery file in its `.chat` directory. The age limit follows `SYNAXIS_RESUME_MAX_AGE`, seven days by default. The number of resumable sessions remains governed by `SYNAXIS_RESUME_LIMIT`. Allow disk space for the full output. Images, terminal sessions, delegated work and earlier unrecorded conversations are excluded. Use HTTPS outside a trusted LAN.
+
+To read a saved conversation after it leaves the live session list, open **History**, expand the session and choose **Read conversation**. The client must be online. A saved history entry can outlive the encrypted recording.
+
+### Select a Claude Code session
+
+In **New session**, choose the original machine and Claude Code profile. Choose **Attach background session** in Terminal or **Resume conversation**. Synaxis asks [Claude Code for its session list](https://code.claude.com/docs/en/agent-view) on demand. Select a row to fill the appropriate ID and review the workspace before launching. A foreground session can be listed without a background attachment ID. Sessions with active writers should be attached or left running instead of resumed in parallel.

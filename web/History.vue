@@ -1,4 +1,6 @@
 <script setup>
+import SessionChat from './SessionChat.vue'
+import { useChatHistory } from './chatHistory.js'
 import EmptyState from './EmptyState.vue'
 import { providerIssue } from './providerIssue.js'
 import TranscriptDialog from './TranscriptDialog.vue'
@@ -7,6 +9,7 @@ import { usageSummary } from './usage.js'
 import { computed, ref, watch } from 'vue'
 const props = defineProps({
   api: Function,
+  owner: Boolean,
   firstAction: String,
   rows: Array,
   nodes: Object,
@@ -14,6 +17,15 @@ const props = defineProps({
   error: String,
   describeLimits: Function,
 })
+const reading = ref(null)
+const { turns, state, reload } = useChatHistory(
+  () =>
+    props.owner && reading.value && props.nodes[reading.value.client]?.Online
+      ? JSON.stringify([reading.value.client, reading.value.ID])
+      : '',
+  props.api,
+)
+const archived = computed(() => Array.from(turns.value.values()).reverse())
 const emit = defineEmits(['open', 'refresh', 'start'])
 const group = ref(null)
 const groups = computed(() =>
@@ -285,6 +297,15 @@ function canRepeat(row) {
               </li>
             </ol>
             <q-btn
+              v-if="owner && r.ChatSaved && nodes[r.client]?.ChatHistory"
+              no-caps
+              flat
+              color="primary"
+              label="Read conversation"
+              :disable="!nodes[r.client].Online"
+              @click="reading = r"
+            />
+            <q-btn
               v-if="nodes[r.client]?.Sessions?.some((s) => s.ID === r.ID)"
               no-caps
               color="primary"
@@ -339,9 +360,44 @@ function canRepeat(row) {
       :action="firstAction"
       @create="$emit('start')"
     />
+    <q-dialog :model-value="!!reading" @update:model-value="reading = null">
+      <q-card v-if="reading" class="recorded">
+        <div class="row items-center justify-between">
+          <strong
+            >{{ reading.Tool }} · {{ reading.client }} /
+            {{ reading.Profile }}</strong
+          ><q-btn flat no-caps label="Close" @click="reading = null" />
+        </div>
+        <SessionChat
+          v-if="nodes[reading.client]?.Online"
+          :client="reading.client"
+          :profile="reading.Profile"
+          :tool="reading.Tool"
+          :thread="archived"
+          :history-state="state"
+          @reload-history="reload"
+          read-only
+          one-shot
+          hermes-stream
+          finished
+          disabled
+        />
+        <p v-else>Reconnect the client to read this conversation.</p>
+      </q-card>
+    </q-dialog>
   </section>
 </template>
 <style scoped>
+.recorded {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  padding: 12px;
+  width: min(900px, 96vw);
+  max-width: 96vw;
+  height: 88dvh;
+  background: var(--canvas);
+}
+
 .history {
   grid-column: 1/-1;
   overflow-wrap: anywhere;

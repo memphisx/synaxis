@@ -32,6 +32,7 @@ func configuredHistoryLimit() (int, error) {
 // Only lifecycle metadata and numeric usage crosses the storage boundary. Never serialize Report
 // or Session directly: both can contain sensitive terminal data.
 type record struct {
+	ChatSaved                 bool                  `json:",omitempty"`
 	ProviderIssue             string                `json:",omitempty"`
 	Permissions               *[]permissionDecision `json:",omitempty"`
 	Label                     *sessionLabel         `json:",omitempty"`
@@ -137,7 +138,7 @@ func (h *history) observe(name string, sessions []*Session, now time.Time) error
 	old := h.rows[name]
 	rows := make([]record, 0, len(old)+len(sessions))
 	for _, s := range sessions {
-		r := record{Usage: s.Usage, WorkDir: s.WorkDir, Limits: s.Limits, Alert: s.Alert, ID: s.ID, Tool: s.Tool, Profile: s.Profile, Status: s.Status, FirstSeen: now}
+		r := record{ChatSaved: s.ChatSaved, Usage: s.Usage, WorkDir: s.WorkDir, Limits: s.Limits, Alert: s.Alert, ID: s.ID, Tool: s.Tool, Profile: s.Profile, Status: s.Status, FirstSeen: now}
 		if knownIssue(s.ProviderIssue) {
 			r.ProviderIssue = s.ProviderIssue
 		}
@@ -146,6 +147,7 @@ func (h *history) observe(name string, sessions []*Session, now time.Time) error
 		}
 		for _, prev := range old {
 			if prev.ID == s.ID {
+				r.ChatSaved = r.ChatSaved || prev.ChatSaved
 				r.AlertLog = prev.AlertLog
 				r.Alert, r.Attempts, r.RetryAt = prev.Alert, prev.Attempts, prev.RetryAt
 				if reflect.DeepEqual(r.Usage, prev.Usage) {

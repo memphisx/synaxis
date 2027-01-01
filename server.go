@@ -384,6 +384,7 @@ type codexInventory struct {
 	Partial bool `json:",omitempty"`
 }
 type Node struct {
+	ClaudeList      bool           `json:",omitempty"`
 	HermesACP       bool           `json:",omitempty"`
 	CanResumeHermes bool           `json:",omitempty"`
 	HarnessUpdaters []string       `json:",omitempty"`
@@ -988,8 +989,8 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 			changed = make(chan struct{})
 			w.WriteHeader(http.StatusNoContent)
 			return
-		case "chat-page":
-			if !p.ChatHistory || !valid.MatchString(c.ID) || !valid.MatchString(c.RequestID) || len(c.Input) > 9 {
+		case "chat-page", "claude-list":
+			if (c.Action == "chat-page" && !p.ChatHistory) || (c.Action == "claude-list" && (!p.ClaudeList || c.Profile != c.ID)) || !valid.MatchString(c.ID) || !valid.MatchString(c.RequestID) || len(c.Input) > 9 {
 				w.WriteHeader(400)
 				return
 			}
@@ -1001,7 +1002,7 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 				}
 				return
 			}
-			c = Command{Action: c.Action, Node: c.Node, ID: c.ID, RequestID: c.RequestID, Input: c.Input}
+			c = Command{Action: c.Action, Node: c.Node, ID: c.ID, Profile: c.ID, RequestID: c.RequestID, Input: c.Input}
 		case "codex-captions":
 			if !p.CanJoinCodex {
 				w.WriteHeader(409)
