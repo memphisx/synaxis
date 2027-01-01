@@ -18,6 +18,7 @@ A **session** is a run on a client. A **project** groups folders, team roles, no
 | Deploy a replicated service | [Kubernetes](../deploy/KUBERNETES.md) · [PostgreSQL and failover](../deploy/HA.md) |
 | Set up access for my team | [Owner, reviewers, viewers and API keys](install/accounts.md) |
 | Connect a workstation or start its client at login | [Client installation and pairing](install/clients.md) |
+| Upgrade a running service, rebuild locally or roll back | [Client updates](install/updates.md) |
 | Use Synaxis on my phone | [Android APK and web app](install/mobile.md) |
 
 For an existing Swarm cluster, see the [optional stack recipe](../deploy/SWARM.md).

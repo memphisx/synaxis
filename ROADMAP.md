@@ -11,6 +11,10 @@
 
 ## Release validation
 
+- [x] Rehearsed a rolling upgrade from v0.17.0 to 4d8ec3d, rollback and re-upgrade across three containers on one host. Promoting the PostgreSQL standby restored the original session on all replicas in three seconds. Verified a restored backup separately. Eight sessions and two viewers delivered 2,975 batches in one minute at 28.1 ms p95.
+- [x] Built all four native archives at 25a9809. Executed macOS arm64 and both Linux architectures, inspected the Intel Mac binary, and checked APK packaging. In a disposable service fixture, rebuilt the client, restarted it, checked reconnect and rollback, and forced a reconnect failure to verify automatic restoration. The fixture simulated the service manager.
+- [x] Tested phone sign-in with two isolated Chromium sessions over local HTTPS, single redemption across PostgreSQL replicas, and authenticator challenges. Audited 350 synthetic dashboard captures in both themes.
+
 - [x] Repeated the single-host upgrade, rollback and re-upgrade between v0.17.0 and bf535fa with a command pending. Three replicas served the original session within three seconds of PostgreSQL promotion. Verified task and history recovery, command delivery and a separate restore. Eight sessions delivered 2,959 batches to two viewers in one minute at 29.5 ms p95 latency.
 - [x] Built four client archives at bf535fa. Verified the revision by running macOS arm64 and Linux arm64 and amd64. Inspected the Intel Mac executable and dynamic dependencies. An Intel Mac or compatible translation environment is still needed to run it.
 
@@ -117,7 +121,8 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [x] Compare client and connected replica build revisions and show the harness capability matrix.
 - [x] Owner-approved client pairing with matching codes, saved credentials, cross-replica reconnects and revocation.
 - [x] Check the WebSocket protocol version before exchanging reports or commands and support legacy unversioned clients.
-- [ ] Live login and logout checks and verified client and harness upgrades.
+- [x] [Client updates](docs/install/updates.md) from published archives, trusted local binaries and source builds, with drain, reconnect checks, rollback, opt-in fleet batches and maintenance windows.
+- [ ] Check login and logout on disposable provider accounts. Verify a published upgrade between two updater-enabled releases under native launchd and systemd user services.
 - [x] Aggregate network rates and recent CPU and memory charts with accessible sample tables.
 - [x] Client groups, capability lists and client-enforced maintenance windows.
 - [x] Host load averages and uptime, Linux DRM GPU utilization and VRAM counters where supported.
@@ -127,7 +132,8 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [ ] Validate readings on physical NVIDIA and mixed-GPU Linux hosts.
 - [x] Local client preflight with `synaxis doctor` for harness versions, presets, workspace configuration, broker connectivity and CLI defaults.
 - [x] Guide owners through local CLI installation and upgrades from Clients, with per-machine detection, provider instructions and version checks.
-- [ ] Verify upgrades against live provider installations, extend provider-specific health checks.
+- [x] Check provider-specific structured chat and resume flags in temporary profiles with `synaxis doctor`.
+- [ ] Verify provider upgrades against live installations.
 - [x] Select and remove multiple client-approved MCP servers independently of launch environment presets.
 - [x] Persistent per-client concurrency limits, capacity-aware supervisor dispatch and client drain and resume controls.
 - [x] Per-profile concurrency limits for manual, scheduled and supervised launches.
@@ -220,7 +226,8 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [x] Android WebView client with a native server picker and signed universal APK packaging in GitHub Releases.
 - [x] Opt-in Android app lock with biometric or screen lock confirmation.
 - [x] Native Android notifications for connected dashboards, with opt-in event routing and an origin-scoped message channel.
-- [ ] Physical-device testing and secure pairing.
+- [x] [Phone pairing](docs/install/mobile.md#pair-a-phone-over-https) over HTTPS with a two-minute, single-use owner code and authenticator challenge.
+- [ ] Check pairing, app lock and session renewal on a physical Android device.
 
 ### Administration and operations
 - [x] Owner health check and downloadable replica, storage and client diagnostics.
@@ -233,4 +240,5 @@ Group related milestones into releases when they are ready. Keep Go clients, the
 - [x] Revocable read-only API keys with time limits and separate history and board scopes.
 - [x] Optional owner authenticator verification and single-use recovery across replicas.
 - [x] Optional owner OpenID Connect with an explicit issuer, client and subject, tested with a local HTTPS issuer.
-- [ ] Isolated deployment pilot, failover and rollback drills, database HA, load and endurance checks. Record evidence in the release checklist above.
+- [x] Single-host isolated deployment, failover, rollback, database promotion, restore and load drills. See release validation above.
+- [ ] Repeat the pilot and endurance checks across independent hosts and failure domains.
