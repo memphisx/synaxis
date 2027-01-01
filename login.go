@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	"log"
 	"os"
 	"os/exec"
 	"slices"
@@ -166,6 +167,7 @@ func (a *agent) runLogin(l *profileLogin, c Command) {
 			state = "complete"
 		}
 	}
+	log.Printf("Profile sign-in tool=%q profile=%q state=%s", c.Tool, c.Profile, state)
 	a.login = &profileLogin{frame: loginFrame{ID: c.ID, State: state}}
 	if state == "complete" {
 		a.checkProfile(c)

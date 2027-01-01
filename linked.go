@@ -173,5 +173,16 @@ func (a *agent) launchEnv(tool, name string) ([]string, error) {
 		return nil, err
 	}
 	key := map[string]string{"Codex": "CODEX_HOME", "Claude Code": "CLAUDE_CONFIG_DIR", "Hermes": "HERMES_HOME"}[tool]
-	return providerEnv(tool, []string{"PATH=" + os.Getenv("PATH"), "LANG=en_US.UTF-8", "TERM=xterm-256color", "HOME=" + home, key + "=" + l.Path}), nil
+	env := []string{"PATH=" + os.Getenv("PATH"), "LANG=en_US.UTF-8", "TERM=xterm-256color", "HOME=" + home}
+	// Claude selects a different credential store when the override is set,
+	// even when its value is the usual ~/.claude directory.
+	if tool == "Claude Code" && l.System {
+		resolved, err := filepath.EvalSymlinks(filepath.Join(home, ".claude"))
+		if err != nil || resolved != l.Path {
+			return nil, errors.New("system Claude profile changed; review its link")
+		}
+	} else {
+		env = append(env, key+"="+l.Path)
+	}
+	return providerEnv(tool, env), nil
 }

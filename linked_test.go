@@ -165,3 +165,24 @@ func TestLocalTerminal(t *testing.T) {
 	read(r, "response-finish")
 	c.Close()
 }
+
+func TestClaudeSystemLinkUsesNativeCredentialScope(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("CLAUDE_CONFIG_DIR", "unrelated")
+	if err := os.Mkdir(filepath.Join(home, ".claude"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	a := agent{root: filepath.Join(home, ".synaxis", "profiles"), links: linkRoot(home, "desk", "http://test")}
+	if err := configureLink(home, "desk", "http://test", []string{"claude", "personal"}, false); err != nil {
+		t.Fatal(err)
+	}
+	env, err := a.launchEnv("Claude Code", "ext-personal")
+	if err != nil || !slices.Contains(env, "HOME="+home) || slices.ContainsFunc(env, func(s string) bool { return strings.HasPrefix(s, "CLAUDE_CONFIG_DIR=") }) {
+		t.Fatal(env, err)
+	}
+	managed, err := a.launchEnv("Claude Code", "Personal")
+	if err != nil || !slices.Contains(managed, "CLAUDE_CONFIG_DIR="+filepath.Join(a.root, "Claude Code", "Personal")) {
+		t.Fatal(managed, err)
+	}
+}

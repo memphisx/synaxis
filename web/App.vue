@@ -1815,6 +1815,10 @@ watch(
               {{ node.Machine.Links[tool][profile] }} · Uses your existing
               {{ tool }} account.
             </p>
+            <p v-else-if="['Codex', 'Claude Code', 'Hermes'].includes(tool)">
+              {{ profile || 'This profile' }} uses separate Synaxis credentials.
+              Select a linked profile to use the machine’s existing sign-in.
+            </p>
             <template v-if="canOpen">
               <div class="pick" role="group" aria-label="Conversation">
                 <b>Conversation</b>
@@ -2469,10 +2473,12 @@ watch(
               v-if="providerIssue(job?.ProviderIssue)"
               class="row items-center justify-between q-gutter-sm"
             >
-              <span>{{ providerIssue(job.ProviderIssue) }}</span>
+              <span>
+                {{ job.Tool }} · {{ job.Profile }} · {{ providerIssue(job.ProviderIssue) }}
+              </span>
               <ProfileLogin
                 v-if="
-                  job.ProviderIssue === 'auth' &&
+                  job.ProviderIssue === 'auth' && job.Tool !== 'Synaxis' &&
                   accessRole === 'owner' &&
                   node.CanProfileLogin
                 "

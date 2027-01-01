@@ -34,6 +34,14 @@ synaxis -client desk -server http://control-plane.local:8080
 
 The client creates its own random credential and stores it under `~/.synaxis` with mode `0600`, scoped to the server URL and name. Keep that directory private. The server stores the digest in PostgreSQL or the history directory. Pairing requires no stack update. HTTP exposes traffic to the network, including the client credential on connection. Use a trusted LAN or HTTPS. Paired clients can receive workflow assignments, scheduled runs and supervisor reviews. Pairing grants no MCP access and leaves the host shell disabled. Explicit `SYNAXIS_KEY` or `SYNAXIS_KEY_FILE` values continue to use static registration.
 
+## Check a failed launch
+
+Check the client name and profile on the session. A Synaxis-managed profile named `default` or `Personal` has its own sign-in. For an account already used in a terminal, choose **Profiles → Link an existing profile**, select the system directory option and run the displayed command on that machine. Choose the resulting `ext-` profile in **New session**. On macOS, linking the Claude system default leaves `CLAUDE_CONFIG_DIR` unset so Claude can use its normal sign-in. An explicit folder uses its own credential scope.
+
+Use **Check sign-in** for that exact profile. Success confirms the CLI sees a local login. It does not confirm a model request will succeed. A provider connection error can occur while the Synaxis client remains online.
+
+Clients write diagnostics to `~/.synaxis/client-NAME.log` under the service account, including when launchd discards standard error. Replace NAME with the client name. The log rotates at 1 MiB and keeps one previous file with the suffix `.1`. Match the session ID from **Session information** to the launch stage, provider issue and exit status. Codex App Server failures include an HTTP status when recognized. The client does not copy prompts or raw provider responses into these session diagnostics. Earlier versions cannot reconstruct a missing log.
+
 ## Local terminal access
 
 After v0.11.0, the client enables [local run and attach](../workspace/resume.md#share-a-local-terminal) by default. This lets other processes under your OS account start and control interactive harness sessions. To opt out, uncheck **Enable local run and attach** when copying the command or pass `-local=false` when starting or installing the client. Remote machine shell access still requires `-shell`.

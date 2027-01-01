@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"os/exec"
 	"os/user"
@@ -144,6 +145,7 @@ func (a *agent) checkProfile(c Command) {
 		} else {
 			state = probeProfile(ctx, a.root, c.Tool, c.Profile)
 		}
+		log.Printf("Profile check tool=%q profile=%q state=%s", c.Tool, c.Profile, state)
 		result := &profileCheck{Expires: expires, Quotas: windows, Tool: c.Tool, Profile: c.Profile, State: state, At: time.Now().UTC()}
 		if state == "confirmed" && c.Tool == "Codex" {
 			if env, err := a.launchEnv(c.Tool, c.Profile); err == nil {

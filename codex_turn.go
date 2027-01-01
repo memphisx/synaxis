@@ -8,8 +8,10 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"os"
 	"os/exec"
+	"regexp"
 	"strings"
 	"syscall"
 	"time"
@@ -37,13 +39,33 @@ type codexTurn struct {
 	}
 }
 
+// Classify stderr without persisting it. App Server may exit before sending a JSON error.
+type providerStderr struct{ issue string }
+
+func (s *providerStderr) Write(b []byte) (int, error) {
+	if issue := classifyIssue(strings.ToLower(string(b))); issue != "" {
+		s.issue = issue
+	}
+	return len(b), nil
+}
+
+var providerHTTP = regexp.MustCompile(`(?i)(?:httpstatuscode[" ]*:[ ]*|http |status(?: code)?[ :]+)([45][0-9]{2})\b`)
+
 type approvalFunc func(hookRequest) bool
 
 // The adapter only emits recognized events. App Server responses contain
 // profile details and historical turns which do not belong in the live feed.
 func runCodexTurn(reader io.Reader, input, output io.Writer, c Command, resume string, approve approvalFunc, ready func()) bool {
 	send, emit := json.NewEncoder(input), json.NewEncoder(output)
-	report := func(raw json.RawMessage) {
+	report := func(stage string, raw json.RawMessage) {
+		reason := strings.ToLower(string(raw))
+		status := ""
+		if m := providerHTTP.FindStringSubmatch(reason); len(m) > 1 {
+			status = m[1]
+			reason += " http " + status
+		}
+		issue := classifyIssue(reason)
+		log.Printf("Session %s Codex stage=%s http_status=%q provider_issue=%q", c.ID, stage, status, issue)
 		// Only forward a fixed diagnostic, never the provider response.
 		message := map[string]string{
 			"budget":     "Turn limit reached. Review the run before continuing.",
@@ -54,7 +76,10 @@ func runCodexTurn(reader io.Reader, input, output io.Writer, c Command, resume s
 			"rate":       "Rate limit reached. Retry later.",
 			"quota":      "Usage limit reached. Check your provider account.",
 			"context":    "Context window exceeded. Start a new conversation.",
-		}[classifyIssue(strings.ToLower(string(raw)))]
+		}[issue]
+		if status != "" {
+			message = "Provider returned HTTP " + status + ". " + message
+		}
 		if message != "" {
 			emit.Encode(rpcMap{"type": "error", "message": message})
 		}
@@ -86,7 +111,7 @@ func runCodexTurn(reader io.Reader, input, output io.Writer, c Command, resume s
 				return false
 			}
 			if len(msg.Error) > 0 && string(msg.Error) != "null" {
-				report(msg.Error)
+				report(map[int]string{1: "initialize", 2: "thread", 3: "turn-start"}[id], msg.Error)
 				return false
 			}
 			expected++
@@ -181,7 +206,7 @@ func runCodexTurn(reader io.Reader, input, output io.Writer, c Command, resume s
 		}
 		if msg.Method == "turn/completed" && thread != "" && v.ThreadID == thread && turn != "" && v.Turn.ID == turn {
 			if v.Turn.Status != "completed" {
-				report(v.Turn.Error)
+				report("turn", v.Turn.Error)
 				return false
 			}
 			event := rpcMap{"type": "turn.completed"}
@@ -264,6 +289,9 @@ func (a *agent) startCodexTurn(cmd *exec.Cmd, p *proc, c Command, thread string)
 	}
 	defer stdout.Close()
 	cmd.Stdout = stdout
+	var stderr providerStderr
+	cmd.Stderr = &stderr
+	cmd.WaitDelay = 2 * time.Second
 	read, write, err := os.Pipe()
 	if err != nil {
 		in.Close()
@@ -286,7 +314,10 @@ func (a *agent) startCodexTurn(cmd *exec.Cmd, p *proc, c Command, thread string)
 
 	go func() {
 		defer write.Close()
-		startup := time.AfterFunc(30*time.Second, func() { cmd.Process.Kill() })
+		startup := time.AfterFunc(30*time.Second, func() {
+			log.Printf("Session %s tool=%q provider startup timed out after 30s", c.ID, c.Tool)
+			cmd.Process.Kill()
+		})
 		var ok bool
 		if c.OneShot.ACP {
 			ok = runHermesACP(out, in, write, c, thread, func(request *permissionRequest) string { return a.askCard(p, request, ctx.Done()) }, func() { startup.Stop() })
@@ -305,6 +336,9 @@ func (a *agent) startCodexTurn(cmd *exec.Cmd, p *proc, c Command, thread string)
 		timer := time.AfterFunc(3*time.Second, func() { cmd.Process.Kill() })
 		err := <-exited
 		timer.Stop()
+		if !ok || err != nil {
+			log.Printf("Session %s tool=%q adapter_completed=%t process_exit=%d stderr_issue=%q", c.ID, c.Tool, ok, cmd.ProcessState.ExitCode(), stderr.issue)
+		}
 		result <- ok && err == nil
 	}()
 	return read, result, nil

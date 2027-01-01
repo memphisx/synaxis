@@ -168,6 +168,7 @@ func main() {
 		return
 	}
 	if *name != "" {
+		startClientLog(*name)
 		key := mustSetting("SYNAXIS_KEY")
 		if key == "" {
 			home, err := os.UserHomeDir()

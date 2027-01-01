@@ -10,7 +10,7 @@ const hints = new Map([
   ],
   [
     'network',
-    'Connection interrupted. Check the last action in the session before retrying to avoid running it twice.',
+    'The provider connection failed. Check the client log and the last session action before retrying.',
   ],
   [
     'auth',

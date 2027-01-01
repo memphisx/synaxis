@@ -184,12 +184,12 @@ func classifyIssue(value string) string {
 		return "overloaded"
 	case containsIssue(value, "model_not_found", "modelnotfound", "unsupported_model", "model unavailable", "model is not supported", "model is not available"):
 		return "model"
-	case containsIssue(value, "connection_error", "connection refused", "connection timed out", "network_error", "network connection lost", "httpconnect", "streamdisconnected", "response_stream_disconnected"):
-		return "network"
 	case containsIssue(value, "rate_limit", "rate limit", "too many requests", "http 429"):
 		return "rate"
-	case containsIssue(value, "authentication_error", "authentication failed", "unauthorized", "token_expired", "invalid api key", "invalid_api_key", "not logged in", "login required", "token expired"):
+	case containsIssue(value, "authentication_error", "authentication failed", "unauthorized", "token_expired", "invalid api key", "invalid_api_key", "not logged in", "login required", "token expired", "not_logged_in", "not authenticated", "please run /login", "http 401", "status 401", "401 unauthorized", "refresh_token_reused", "refresh token expired"):
 		return "auth"
+	case containsIssue(value, "connection_error", "connection refused", "connection timed out", "network_error", "network connection lost", "httpconnect", "streamdisconnected", "response_stream_disconnected", "stream disconnected", "failed to lookup address", "dns error", "certificate verify failed", "cannot reach api endpoint"):
+		return "network"
 	case containsIssue(value, "context_length_exceeded", "context window", "contextwindowexceeded", "context limit", "prompt is too long", "input too long"):
 		return "context"
 	}

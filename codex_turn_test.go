@@ -143,3 +143,16 @@ func TestCodexRedactsProviderError(t *testing.T) {
 		t.Fatal(out.String())
 	}
 }
+
+func TestCodexStatusBeforeDisconnect(t *testing.T) {
+	for status, expected := range map[string]string{"401": "auth", "429": "rate", "502": "network"} {
+		var out bytes.Buffer
+		msg := `{"id":1,"error":{"message":"private", "codexErrorInfo":{"streamDisconnected":{"httpStatusCode":` + status + `}}}}`
+		runCodexTurn(strings.NewReader(msg), io.Discard, &out, Command{}, "", nil, nil)
+		var r usageReader
+		r.read("Codex", out.Bytes(), true)
+		if r.issue != expected || strings.Contains(out.String(), "private") || !strings.Contains(out.String(), status) {
+			t.Fatal(out.String(), r.issue)
+		}
+	}
+}

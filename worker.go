@@ -274,6 +274,13 @@ func (a *agent) applyLocked(c Command) {
 	}
 	p := &proc{Session: &Session{Parent: c.Parent, OneShot: c.OneShot, Limits: c.Limits, ID: c.ID, Profile: c.Profile, Tool: c.Tool, Status: "failed"}, input: make(chan string, 128)}
 	a.jobs = append(a.jobs, p)
+	stage := "validation"
+	defer func() {
+		if p.Status == "failed" {
+			log.Printf("Session %s tool=%q profile=%q failed before launch stage=%s", p.ID, p.Tool, p.Profile, stage)
+		}
+	}()
+	stage = "limits"
 	if c.TimeoutMinutes < 0 || c.TimeoutMinutes > maxRunMinutes {
 		p.Output = []byte("Invalid runtime limit.")
 		return
@@ -293,6 +300,7 @@ func (a *agent) applyLocked(c Command) {
 		}
 		p.CodexThread = c.Conversation
 	}
+	stage = "workspace"
 	if !validWorkspace(c.WorkDir) {
 		p.Output = []byte("Expected an absolute working directory.")
 		return
@@ -325,6 +333,7 @@ func (a *agent) applyLocked(c Command) {
 		c.OneShot = &runOptions{}
 		p.OneShot = c.OneShot
 	}
+	stage = "profile"
 	env, err := a.launchEnv(c.Tool, c.Profile)
 	if err != nil {
 		p.Output = []byte(err.Error())
@@ -358,6 +367,7 @@ func (a *agent) applyLocked(c Command) {
 		}
 		p.thread = thread
 	}
+	stage = "options"
 	args, err := clientArgs(c, thread, p.HermesStream, costDir)
 	if err != nil {
 		p.Output = []byte(err.Error())
@@ -396,6 +406,7 @@ func (a *agent) applyLocked(c Command) {
 	}
 	cmd.Dir = c.WorkDir
 	cmd.Env = env
+	stage = "process"
 	var group *os.File
 	if c.Limits.Mode == "cgroup" {
 		var err error
@@ -442,6 +453,7 @@ func (a *agent) applyLocked(c Command) {
 	p.tty = tty
 	p.pid = cmd.Process.Pid
 	p.Status = "running"
+	log.Printf("Session %s started tool=%q profile=%q linked=%t pid=%d", p.ID, p.Tool, p.Profile, linkName(a.root, p.Tool, p.Profile), p.pid)
 	if parent != nil {
 		parent.CanContinue = false
 		parent.CanResumeTerminal = false
@@ -492,6 +504,9 @@ func (a *agent) applyLocked(c Command) {
 				usage.limits = nil
 			}
 			if p.ProviderIssue != usage.issue {
+				if usage.issue != "" {
+					log.Printf("Session %s tool=%q profile=%q provider_issue=%s", p.ID, p.Tool, p.Profile, usage.issue)
+				}
 				p.ProviderIssue = usage.issue
 				p.ProviderIssueAt = nil
 				if usage.issue != "" {
@@ -561,6 +576,7 @@ func (a *agent) applyLocked(c Command) {
 		if p.HermesStream && p.Status == "exited" && !usage.hermesSuccess {
 			p.Status = "incomplete"
 		}
+		log.Printf("Session %s finished tool=%q profile=%q status=%q provider_issue=%q", p.ID, p.Tool, p.Profile, p.Status, p.ProviderIssue)
 		if p.HermesStream && a.hermes.resume && c.TaskID == "" && p.stopped == "" {
 			id := usage.thread
 			if !usage.hermesSuccess {
