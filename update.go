@@ -11,6 +11,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"strings"
@@ -19,11 +20,6 @@ import (
 )
 
 const updateUsage = "synaxis update [check|rollback|history] [--version vX.Y.Z | --local FILE | --build] [--when-idle] [--bootstrap] [--switch-to-release]"
-
-type updateEvent struct {
-	At               time.Time
-	From, To, Result string
-}
 
 func (s clientService) events() []updateEvent {
 	var events []updateEvent
@@ -43,6 +39,13 @@ func updateCommand(args []string) error {
 	mode := "install"
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
 		mode, args = args[0], args[1:]
+	}
+	if mode == "policy" {
+		s, err := installedService()
+		if err != nil {
+			return err
+		}
+		return s.configureUpdates(args)
 	}
 	opts := flag.NewFlagSet("update", flag.ContinueOnError)
 	local := opts.String("local", "", "trusted locally compiled client")
@@ -67,6 +70,9 @@ func updateCommand(args []string) error {
 			return err
 		}
 	}
+	if mode == "restart" && s.name == "" {
+		return errors.New("no managed client service installed")
+	}
 	if mode == "history" {
 		for _, e := range s.events() {
 			fmt.Printf("%s  %s → %s  %s\n", e.At.Format(time.RFC3339), e.From, e.To, e.Result)
@@ -82,8 +88,35 @@ func updateCommand(args []string) error {
 		if err != nil {
 			return err
 		}
-		fmt.Printf("Installed %s (%s)\nPublished %s\n", old, s.exe, r.Tag)
+		rev, err := r.revision(ctx)
+		if err != nil {
+			return err
+		}
+		fmt.Printf("Installed %s (%s)\nPublished %s (%s)\n", old, s.exe, r.Tag, rev)
+		if rev == old {
+			fmt.Println("Up to date")
+		}
 		return nil
+	}
+	scheduled := mode == "scheduled"
+	managed := mode == "managed" || scheduled
+	if scheduled {
+		end, err := s.windowEnd(time.Now())
+		if err != nil {
+			return err
+		}
+		var stop context.CancelFunc
+		ctx, stop = context.WithDeadline(ctx, end)
+		defer stop()
+	}
+	if managed {
+		if *local != "" || *build || *bootstrap || *release || !revisionPattern.MatchString(old) {
+			return errors.New("managed updates require a release build")
+		}
+		if err := s.checkManaged(*tag); err != nil {
+			return err
+		}
+		mode = "install"
 	}
 	if mode != "install" && mode != "rollback" && mode != "restart" {
 		return errors.New(updateUsage)
@@ -94,7 +127,17 @@ func updateCommand(args []string) error {
 	if mode == "install" && !*build && *local == "" && !revisionPattern.MatchString(old) && !*release {
 		return errors.New("development client protected; use --build, --local or explicitly --switch-to-release")
 	}
-	return s.performUpdate(ctx, mode, old, *wait, *bootstrap, func(dst string) error {
+	guard := func() error {
+		if managed && s.policy() == "manual" {
+			return errors.New("managed updates disabled")
+		}
+		if scheduled {
+			_, e := s.windowEnd(time.Now())
+			return e
+		}
+		return nil
+	}
+	return s.performUpdate(ctx, mode, old, *wait, *bootstrap, guard, func(dst string) error {
 		switch {
 		case mode == "rollback":
 			return copyCandidate(s.exe+".previous", dst)
@@ -107,12 +150,31 @@ func updateCommand(args []string) error {
 			if err != nil {
 				return err
 			}
+			if managed && s.policy() == "manual" {
+				return errors.New("updates disabled")
+			}
+			rev, err := r.revision(ctx)
+			if err != nil {
+				return err
+			}
+			if rev == old {
+				return errCurrent
+			}
 			fmt.Println("Verifying", r.Tag, r.archive())
-			return r.download(ctx, dst)
+			if err = r.download(ctx, dst); err != nil {
+				return err
+			}
+			if err = os.Chmod(dst, 0755); err != nil {
+				return err
+			}
+			if actual, e := candidateVersion(ctx, dst); e != nil || actual != rev {
+				return errors.New("release revision mismatch")
+			}
+			return nil
 		}
 	})
 }
-func (s clientService) performUpdate(ctx context.Context, mode, old string, wait, bootstrap bool, stage func(string) error) (err error) {
+func (s clientService) performUpdate(ctx context.Context, mode, old string, wait, bootstrap bool, guard func() error, stage func(string) error) (err error) {
 	dir := s.updateDir()
 	if err = os.MkdirAll(dir, 0700); err != nil {
 		return err
@@ -137,7 +199,11 @@ func (s clientService) performUpdate(ctx context.Context, mode, old string, wait
 	defer os.RemoveAll(tmp)
 	dst := filepath.Join(tmp, "synaxis")
 	if mode != "restart" {
-		if err = stage(dst); err != nil {
+		if err = stage(dst); errors.Is(err, errCurrent) {
+			next = old
+			fmt.Println("Already up to date")
+			return nil
+		} else if err != nil {
 			return err
 		}
 		if err = os.Chmod(dst, 0755); err != nil {
@@ -152,6 +218,14 @@ func (s clientService) performUpdate(ctx context.Context, mode, old string, wait
 	pid := 0
 	if s.name != "" {
 		pid = s.pid()
+		if mode != "restart" && mode != "rollback" {
+			probeCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+			defer cancel()
+			msg, e := exec.CommandContext(probeCtx, dst, "-update-protocol").Output()
+			if e != nil || strings.TrimSpace(string(msg)) != "synaxis-update-1 "+clientProtocol {
+				return errors.New("candidate does not support this service update protocol")
+			}
+		}
 		if pid <= 0 {
 			return errors.New("managed service is not running")
 		}
@@ -162,6 +236,9 @@ func (s clientService) performUpdate(ctx context.Context, mode, old string, wait
 	request := filepath.Join(dir, "request")
 	if pid != 0 {
 		defer os.Remove(request)
+		if err = os.Remove(request); err != nil && !os.IsNotExist(err) {
+			return err
+		}
 		if err = os.WriteFile(request, []byte(nonce), 0600); err != nil {
 			return err
 		}
@@ -179,6 +256,9 @@ func (s clientService) performUpdate(ctx context.Context, mode, old string, wait
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
+	if err := guard(); err != nil {
+		return err
+	}
 	activate := func() error {
 		if pid == 0 {
 			fmt.Println("Binary updated. Restart foreground clients manually.")
@@ -186,6 +266,18 @@ func (s clientService) performUpdate(ctx context.Context, mode, old string, wait
 		}
 		if err := s.restart(); err != nil {
 			return fmt.Errorf("service restart: %w", err)
+		}
+		if mode == "rollback" {
+			check, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			if data, e := exec.CommandContext(check, s.exe, "-update-protocol").Output(); e != nil || strings.TrimSpace(string(data)) != "synaxis-update-1 "+clientProtocol {
+				time.Sleep(3 * time.Second)
+				if newPID := s.pid(); newPID > 0 && newPID != pid {
+					fmt.Println("Legacy service started. Verify its connection in Clients.")
+					return nil
+				}
+				return errors.New("legacy service failed to start")
+			}
 		}
 		return s.await(context.Background(), nonce, pid, next, false, false)
 	}
@@ -230,3 +322,5 @@ func replaceClient(target, dst string, activate func() error) error {
 	}
 	return nil
 }
+
+var errCurrent = errors.New("already current")

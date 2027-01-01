@@ -112,6 +112,13 @@ function fixtures(mode, i) {
         {
           Name,
           Online: online,
+          ClientBuild: j === 2 ? 'development' : 'a'.repeat(40),
+          Update: {
+            Policy: j === 2 ? 'manual' : 'managed',
+            Development: j === 2,
+            Available: j < 2 ? 'v1.2.3' : '',
+            Target: j < 2 ? 'b'.repeat(40) : '',
+          },
           Seen: time((30 - i) * 2),
           Sessions,
           Labels: labels,
@@ -686,6 +693,18 @@ async function capture(theme, width, height, mode = 'busy') {
           await shot('Local default')
         }
         if (name === 'Clients') {
+          const summary = p.locator('.updates > summary')
+          await summary.click()
+          await p
+            .getByRole('button', { name: 'Update eligible clients' })
+            .click()
+          await p.getByRole('button', { name: 'Start update' }).waitFor()
+          await shot('Client updates')
+          await p
+            .locator('.updates')
+            .getByRole('button', { name: 'Cancel' })
+            .click()
+          await summary.click()
           const measured = await p
             .locator('.machine-list button:has(.mini-trends)')
             .evaluateAll((rows) =>

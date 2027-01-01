@@ -29,6 +29,9 @@ type supervision struct {
 }
 
 func (p *peer) slots() int {
+	if p.Update != nil && (p.Update.Pending || p.Update.Draining) {
+		return 0
+	}
 	available := 12
 	if p.Capacity != nil {
 		if p.Capacity.blockedAt(time.Now()) {

@@ -27,6 +27,15 @@ export function inboxItems(tasks, nodes, connected) {
   }
   if (connected)
     for (const node of Object.values(nodes)) {
+      const update = node.Update?.History?.[0]
+      if (update && ['failed', 'rolled back'].includes(update.Result))
+        items.push({
+          kind: 'Update',
+          client: node.Name,
+          update,
+          updated: update.At,
+          key: JSON.stringify([node.Name, 'update', update.At]),
+        })
       if (!node.Online) continue
       for (const profile of node.SignIns || []) {
         if (!['unconfirmed', 'unavailable', 'expiring'].includes(profile.State))

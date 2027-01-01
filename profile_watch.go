@@ -21,7 +21,7 @@ func (a *agent) refreshSignIns(info *machineInfo, now time.Time) {
 			delete(a.watched, k)
 		}
 	}
-	if a.loggingIn() || a.check != nil && a.check.State == "checking" {
+	if a.updateDrain || a.loggingIn() || a.check != nil && a.check.State == "checking" {
 		return
 	}
 	for _, tool := range []string{"Codex", "Claude Code", "Hermes"} {

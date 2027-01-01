@@ -4,7 +4,7 @@
 
 Connect macOS and Linux machines to the dashboard and optionally start the client at login.
 
-[Install from a release](#install-from-a-release) · [Install from a checkout](#install-from-a-checkout) · [Pair a client](#pair-a-client) · [Start the client at login](#start-the-client-at-login) · [Static registration](#static-registration) · [Check available tools](#check-available-tools)
+[Update a running service or local build](updates.md) · [Install from a release](#install-from-a-release) · [Install from a checkout](#install-from-a-checkout) · [Pair a client](#pair-a-client) · [Start the client at login](#start-the-client-at-login) · [Static registration](#static-registration) · [Check available tools](#check-available-tools)
 
 ## Install from a release
 

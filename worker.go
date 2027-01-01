@@ -42,6 +42,8 @@ type proc struct {
 	input chan string
 }
 type agent struct {
+	updates                *updateStatus
+	updateActions          chan string
 	updateDrain            bool
 	localName, localServer string
 	connected              bool
@@ -127,6 +129,10 @@ func (a *agent) apply(c Command) {
 	a.applyLocked(c)
 }
 func (a *agent) applyLocked(c Command) {
+	if c.Action == "update-client" {
+		a.queueUpdate(c)
+		return
+	}
 	if a.updateDrain && (c.Action == "start" || c.Action == "profile-login" && c.Operation == "begin" || c.Action == "edit-profile" || c.Action == "check-profile") {
 		return
 	}
@@ -781,6 +787,8 @@ func worker(name, server, key string, shell, local bool) {
 		running, _ := os.Stat(exe)
 		installed, _ := os.Stat(s.exe)
 		if running != nil && installed != nil && os.SameFile(running, installed) {
+			a.updateActions = make(chan string, 1)
+			go a.releaseMonitor(ctx, s, a.updateActions)
 			go a.serviceMonitor(ctx, s)
 		}
 	}
@@ -889,6 +897,7 @@ func (a *agent) stream(ctx context.Context, url, key string, rep *Report) error 
 		a.Lock()
 		n := rep.Node
 		n.Host = a.host
+		n.Update = a.updates
 		n.LoadedCodex = a.loadedCodex
 		n.Capacity, n.CapacityError = a.capacity, a.capacityError
 		n.RecoveryError = a.recoveryError

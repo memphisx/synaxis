@@ -1,4 +1,5 @@
 <script setup>
+import FleetUpdates from './FleetUpdates.vue'
 import HarnessSetup from './HarnessSetup.vue'
 import EmptyState from './EmptyState.vue'
 import ProviderAvatar from './ProviderAvatar.vue'
@@ -117,6 +118,12 @@ const current = computed(
       v-if="!ownerToken && !clients.length"
       title="No clients yet"
       message="An owner can pair a machine to start running sessions."
+    />
+    <FleetUpdates
+      v-if="ownerToken"
+      :api="api"
+      :nodes="nodes"
+      :connected="connected"
     />
     <section v-if="clients.length" class="machine-list surface">
       <div class="panel-title">

@@ -13,6 +13,10 @@ import (
 )
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "-update-protocol" {
+		fmt.Println("synaxis-update-1", clientProtocol)
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "update" {
 		if err := updateCommand(os.Args[2:]); err != nil {
 			log.Fatal(err)
@@ -34,6 +38,7 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "help" {
 		fmt.Print(localUsage)
 		fmt.Println(updateUsage)
+		fmt.Println("       synaxis update policy [manual|managed|automatic]\n       synaxis service status|restart|install|uninstall|print")
 		fmt.Println("       synaxis doctor          Check the local client environment\n       synaxis archive -h\n       synaxis scan -h\n       synaxis -help          Server, client and service options")
 		return
 	}

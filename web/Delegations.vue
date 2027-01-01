@@ -718,6 +718,7 @@ watch([() => props.page, decided], () => {
   search.value = ''
 })
 function subject(i) {
+  if (i.update) return i.client + ' · Update ' + i.update.Result
   return (
     i.task?.Description ||
     [
@@ -1333,7 +1334,19 @@ const hasDecisions = computed(() =>
               type="button"
               v-for="name in clients"
               :key="name"
-              :aria-label="['Assign to',name,nodes[name]?(nodes[name].Online?'Online':'Offline'):''].join(' ').trim()"
+              :aria-label="
+                [
+                  'Assign to',
+                  name,
+                  nodes[name]
+                    ? nodes[name].Online
+                      ? 'Online'
+                      : 'Offline'
+                    : '',
+                ]
+                  .join(' ')
+                  .trim()
+              "
               :aria-pressed="name === to"
               @click="to = name"
             >
@@ -1420,7 +1433,20 @@ const hasDecisions = computed(() =>
                 @click="mark([item.key], !read.has(item.key))"
               />
             </div>
-            <template v-if="item.profile">
+            <template v-if="item.update">
+              <b>{{ subject(item) }}</b>
+              <p>
+                Check the client service and its connection before retrying.
+              </p>
+              <q-btn
+                no-caps
+                flat
+                color="primary"
+                label="View clients"
+                @click="emit('navigate', 'Clients')"
+              />
+            </template>
+            <template v-else-if="item.profile">
               <b>{{ subject(item) }}</b>
               <p>{{ item.issue }}</p>
               <q-btn

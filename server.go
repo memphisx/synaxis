@@ -374,9 +374,10 @@ type codexInventory struct {
 	Partial bool `json:",omitempty"`
 }
 type Node struct {
-	CanWarnHost  bool     `json:",omitempty"`
-	HostWarnings []string `json:",omitempty"`
-	CanJoinCodex bool     `json:",omitempty"`
+	Update       *updateStatus `json:",omitempty"`
+	CanWarnHost  bool          `json:",omitempty"`
+	HostWarnings []string      `json:",omitempty"`
+	CanJoinCodex bool          `json:",omitempty"`
 
 	LoadedCodex            *codexInventory `json:",omitempty"`
 	CanChooseLocalProfile  bool            `json:",omitempty"`
@@ -883,6 +884,12 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 			return
 		}
 		switch c.Action {
+		case "update-client":
+			if !p.Update.accepts(c.Operation) || slices.ContainsFunc(p.queue, func(q Command) bool { return q.Action == "update-client" }) {
+				http.Error(w, "Update unavailable or already queued", 409)
+				return
+			}
+			c = Command{Action: c.Action, Node: c.Node, ID: rand.Text(), Operation: c.Operation}
 		case "capacity":
 			if !p.Capacity.valid() || !c.Capacity.valid() || (c.Capacity.Warnings != nil && !p.CanWarnHost) || (!p.CanSetBudgets && (c.Capacity.HostUSD != 0 || c.Capacity.ProfileUSD != 0)) || (!p.CanScheduleMaintenance && (c.Capacity.Group != "" || c.Capacity.Maintenance != nil)) || (c.Capacity.PerProfile != 0 && !p.CanLimitProfiles) || slices.ContainsFunc(p.queue, func(cmd Command) bool { return cmd.Action == "capacity" }) {
 				http.Error(w, "Invalid or pending capacity change", 409)

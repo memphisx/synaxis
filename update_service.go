@@ -156,6 +156,15 @@ func (a *agent) serviceMonitor(ctx context.Context, s clientService) {
 		}
 		a.Lock()
 		a.updateDrain = held
+		if a.updates == nil || a.updates.Draining != held {
+			state := updateStatus{Policy: "manual"}
+			if a.updates != nil {
+				state = *a.updates
+			}
+			state.Draining = held
+			a.updates = &state
+			a.notify()
+		}
 		busy := a.loggingIn() || a.check != nil && a.check.State == "checking"
 		for _, p := range a.jobs {
 			if p.Status == "running" {

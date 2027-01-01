@@ -529,6 +529,8 @@ async function prepareRole(role, project) {
 }
 const launchBlocked = computed(() => {
   const n = node.value
+  if (n?.Update?.Draining || n?.Update?.Pending)
+    return 'This client is preparing an update.'
   if (n?.Capacity?.Drain)
     return 'This client is draining. Resume launches in Clients.'
   if (

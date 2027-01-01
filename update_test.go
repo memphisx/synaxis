@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestUpdateServicePaths(t *testing.T) {
@@ -96,6 +97,48 @@ func TestUpdateArchive(t *testing.T) {
 		gz.Close()
 		if err := unpackClient(&buf, filepath.Join(t.TempDir(), "client")); (err == nil) != (kind == tar.TypeReg) {
 			t.Fatal(err)
+		}
+	}
+}
+
+func TestUpdatePolicy(t *testing.T) {
+	s := clientService{home: t.TempDir(), name: "desk"}
+	if s.policy() != "manual" || s.checkManaged("v1.2.3") == nil {
+		t.Fatal("must opt in")
+	}
+	if err := s.configureUpdates([]string{"managed"}); err != nil {
+		t.Fatal(err)
+	}
+	if s.checkManaged("v1.2.3") != nil || s.checkManaged("http://example.invalid") == nil {
+		t.Fatal("release validation")
+	}
+	state := updateStatus{Policy: "managed", Available: "v1.2.3"}
+	if !state.accepts("check") || !state.accepts("install:v1.2.3") || state.accepts("install:v1.1.0") || state.accepts("--local") {
+		t.Fatal("wrong action")
+	}
+	state.Development = true
+	if state.accepts("install:v1.2.3") {
+		t.Fatal("development build exposed")
+	}
+}
+
+func TestUpdateWindow(t *testing.T) {
+	s := clientService{home: t.TempDir(), name: "desk"}
+	now := time.Now().UTC()
+	end := now.Add(time.Hour)
+	if err := s.configureUpdates([]string{"automatic"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.windowEnd(now); err == nil {
+		t.Fatal("missing window")
+	}
+	if err := saveJSON(filepath.Join(s.home, ".synaxis", "capacity-desk.json"), launchPolicy{Limit: 12, Maintenance: &maintenanceWindow{Start: now, End: end}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, at := range []time.Time{now.Add(-time.Second), now, end.Add(-time.Second), end} {
+		until, err := s.windowEnd(at)
+		if (err == nil) != (!at.Before(now) && at.Before(end)) || err == nil && !until.Equal(end) {
+			t.Fatal(at, until, err)
 		}
 	}
 }
