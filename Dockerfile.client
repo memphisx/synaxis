@@ -1,0 +1,37 @@
+# syntax=docker/dockerfile:1
+FROM --platform=$BUILDPLATFORM golang:1.27.4-bookworm AS builder
+WORKDIR /src
+COPY go.mod go.sum ./
+COPY *.go ./
+ARG TARGETOS TARGETARCH REVISION=development
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath \
+    -ldflags="-s -w -X main.buildRevision=$REVISION" -o /out/synaxis .
+
+FROM node:24-bookworm-slim AS node
+FROM python:3.14-slim-bookworm AS bundled
+COPY --from=node /usr/local/bin/node /usr/local/bin/node
+COPY --from=node /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
+RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm && \
+    ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx && \
+    npm install -g @openai/codex@0.180.0 @anthropic-ai/claude-code@2.1.358 && npm cache clean --force
+ADD --checksum=sha256:286541abb2def8b508cc7b0e795efe30412b5e907cb4fb608f2a2d6c79ec908e https://codeload.github.com/NousResearch/hermes-agent/tar.gz/refs/tags/v1.1.2 /tmp/hermes.tgz
+RUN mkdir /opt/hermes && tar xf /tmp/hermes.tgz --strip-components=1 -C /opt/hermes && \
+    rm /tmp/hermes.tgz && pip install --no-cache-dir -e /opt/hermes
+
+FROM debian:bookworm-slim AS client-base
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates git procps tini libexpat1 libsqlite3-0 libffi8 libbz2-1.0 libreadline8 libgdbm6 libuuid1 libncursesw6 && rm -rf /var/lib/apt/lists/*
+RUN useradd -m -u 10001 synaxis && install -d -o synaxis -g synaxis /workspace /home/synaxis/.synaxis
+COPY --from=builder /out/synaxis /usr/local/bin/
+ENV HOME=/home/synaxis SYNAXIS_WORKSPACE_ROOT=/workspace
+WORKDIR /workspace
+USER 10001:10001
+ENTRYPOINT ["/usr/bin/tini","--","synaxis"]
+CMD ["help"]
+
+FROM client-base AS client
+FROM client-base AS worker
+USER root
+COPY --from=bundled /usr/local/ /usr/local/
+COPY --from=bundled /opt/hermes /opt/hermes
+USER 10001:10001
+RUN export HOME="$(mktemp -d)" && codex --version && claude --version && hermes chat --help >/dev/null && rm -rf "$HOME"

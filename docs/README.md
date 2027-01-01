@@ -18,6 +18,7 @@ A **session** is a run on a client. A **project** groups folders, team roles, no
 | Deploy a replicated service | [Kubernetes](../deploy/KUBERNETES.md) · [PostgreSQL and failover](../deploy/HA.md) |
 | Set up access for my team | [Owner, reviewers, viewers and API keys](install/accounts.md) |
 | Connect a workstation or start its client at login | [Client installation and pairing](install/clients.md) |
+| Run a dedicated client with Docker | [Worker images and Compose](install/workers.md) |
 | Upgrade a running service, rebuild locally or roll back | [Client updates](install/updates.md) |
 | Use Synaxis on my phone | [Android APK and web app](install/mobile.md) |
 
@@ -26,6 +27,7 @@ For an existing Swarm cluster, see the [optional stack recipe](../deploy/SWARM.m
 ## Everyday use
 
 - [Dashboard and inbox](workspace/dashboard.md) — find active work and answer requests.
+- [Native API chat](workspace/api.md) — configure models, approve file sharing and track usage.
 - [Profiles and sign-in](workspace/profiles.md) — authenticate remotely or link an existing account.
 - [Sessions](workspace/sessions.md) — start a run, use chat and terminal, or watch two sessions together.
 - [Structured chat](workspace/structured.md) — inspect tool events, review permissions and fork a conversation.

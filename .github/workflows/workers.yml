@@ -1,0 +1,65 @@
+name: Publish worker images
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: write
+concurrency:
+  group: worker-images-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
+    strategy:
+      matrix:
+        include:
+          - {runner: ubuntu-latest, arch: amd64}
+          - {runner: ubuntu-26.04-arm, arch: arm64}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Build and smoke test both targets
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$(go env GOARCH)" = "$ARCH"
+          for target in client worker; do
+            docker build -f Dockerfile.client --target "$target" --build-arg REVISION="$GITHUB_SHA" -t "synaxis-${target}:local" .
+            test "$(docker run --rm "synaxis-${target}:local" -version)" = "Synaxis $GITHUB_SHA"
+            docker run --rm --entrypoint sh "synaxis-${target}:local" -ec 'test "$(id -u)" = 10001 && test -w /workspace && test -w "$HOME/.synaxis"'
+          done
+          bash scripts/test-worker-images.sh
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Stage images
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          for target in client worker; do
+            ref="ghcr.io/${GITHUB_REPOSITORY,,}-$target:$GITHUB_RUN_ID-$ARCH"
+            docker tag "synaxis-${target}:local" "$ref"
+            docker push "$ref"
+          done
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Publish versioned amd64 and arm64 indexes
+        run: |
+          for target in client worker; do
+            image="ghcr.io/${GITHUB_REPOSITORY,,}-$target"
+            docker buildx imagetools create -t "$image:$GITHUB_REF_NAME" "$image:$GITHUB_RUN_ID-amd64" "$image:$GITHUB_RUN_ID-arm64"
+          done

@@ -9,6 +9,14 @@
 - Review history and notifications, supervise sessions, and coordinate staged work across clients with approvals.
 - Install the dashboard as a PWA. Configure Web Push for alerts while the dashboard is closed. Android also supports scheduled checks for session problems over HTTPS.
 
+## Container workers and native APIs
+
+- [x] [Container workers](docs/install/workers.md) with persistent pairing and profiles, Compose resource limits, a CLI bundle and a manual multi-architecture publication workflow.
+- [x] [Worker-hosted API chat](docs/workspace/api.md) with private profiles, streaming, bounded context, encrypted recovery, usage estimates, approved workspace reads and delegated runs.
+- [ ] Publish and validate both images on each target architecture, including fresh pairing, provider sign-in and an upgrade with retained volumes.
+- [ ] Check provider compatibility and mixed CLI/API workflows with real accounts, including file approvals, token totals and cost estimates.
+- [ ] Extend native execution beyond read-only file requests with reviewed edits and test runs.
+
 ## Release validation
 
 - [x] Verified the v0.17.0 and v0.18.0 archive and APK checksums and matched both APK signatures to the pinned release certificate. Ran both Linux images and clients on arm64 and amd64, and both macOS arm64 clients. Inspected the macOS Intel binaries without executing them.
