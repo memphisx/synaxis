@@ -73,3 +73,9 @@ For snapshots and restart recovery, see [resume a conversation](resume.md).
 When a structured turn ends with a recognized Hermes session ID, choose **Resume in Terminal** to open the same conversation interactively. This also works for failed turns that returned a valid ID. Review any pending question or approval inside Hermes. Synaxis does not submit the original message again or answer the prompt automatically.
 
 The interactive session inherits the profile, working directory, resource limits and runtime limit. After the terminal starts, continue there. The earlier chat remains available for reading. This action is available only while the client retains the turn and its installed CLI supports resume.
+
+### Interactive Hermes chat
+
+On clients with the Hermes ACP adapter and its optional dependencies installed, set `SYNAXIS_HERMES_ACP=1` before starting the client or installing the service. Choose Hermes and the profile's default model. **Interactive Hermes chat and approvals** uses the [Agent Client Protocol](https://agentclientprotocol.com/protocol/v1/prompt-turn) over local stdio. Answer a question, select the requested choices or skip it. A tool card offers a one-time decision. Synaxis never chooses a persistent approval. Questions and tool inputs can appear on connected dashboards.
+
+Disable the toggle for finite stream-json turns. Custom model overrides and delegated tasks continue to use that path. If ACP stops, check the adapter installation and the original conversation before retrying. Synaxis does not resubmit a potentially executed prompt. To reopen an existing session choose **Resume conversation** and enter its explicit Hermes session ID.

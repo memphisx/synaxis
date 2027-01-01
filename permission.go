@@ -111,6 +111,9 @@ func (a *agent) askPermission(p *proc, req hookRequest, done <-chan struct{}) st
 		return "deny"
 	}
 	request := &permissionRequest{ID: rand.Text(), Tool: req.Tool, Input: body.String(), CWD: req.CWD, Expires: time.Now().Add(4 * time.Minute).UTC()}
+	return a.askCard(p, request, done)
+}
+func (a *agent) askCard(p *proc, request *permissionRequest, done <-chan struct{}) string {
 	reply := make(chan string, 1)
 	a.Lock()
 	if p.Status != "running" || p.Stopping || p.Permission != nil {
@@ -139,7 +142,11 @@ func (a *agent) askPermission(p *proc, req hookRequest, done <-chan struct{}) st
 	}
 	p.Permission = nil
 	p.permissionReply = nil
-	p.LastPermission = &permissionDecision{Tool: req.Tool, Decision: result, At: time.Now().UTC()}
+	decision := result
+	if request.Question && result != "closed" && result != "expired" && result != "deny" {
+		decision = "answered"
+	}
+	p.LastPermission = &permissionDecision{Tool: request.Tool, Decision: decision, At: time.Now().UTC()}
 	if p.archive != nil {
 		p.archive.Decisions = append(p.archive.Decisions, *p.LastPermission)
 		if len(p.archive.Decisions) > 64 {
@@ -155,7 +162,7 @@ func (a *agent) askPermission(p *proc, req hookRequest, done <-chan struct{}) st
 }
 
 func (p *proc) decide(c Command) {
-	if p.Permission == nil || p.Permission.ID != c.RequestID || time.Now().After(p.Permission.Expires) || (c.Input != "allow" && c.Input != "deny") {
+	if p.Permission == nil || p.Permission.ID != c.RequestID || time.Now().After(p.Permission.Expires) || !p.Permission.accepts(c.Input) {
 		return
 	}
 	select {

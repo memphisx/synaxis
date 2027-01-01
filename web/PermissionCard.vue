@@ -8,6 +8,12 @@ const props = defineProps({
   online: Boolean,
 })
 const busy = ref(false)
+const answer = ref('')
+const picks = ref([])
+const question = computed(() => props.session.Permission.Question)
+const reply = computed(() =>
+  props.session.Permission.Multiple ? picks.value : answer.value.trim(),
+)
 const now = ref(Date.now())
 const timer = setInterval(() => {
   now.value = Date.now()
@@ -56,7 +62,8 @@ async function decide(Input) {
       >{{ client }} · {{ session.Tool }} / {{ session.Profile }} ·
       {{ session.ID.slice(-8) }}</small
     >
-    <h3>Permission requested · {{ session.Permission.Tool }}</h3>
+    <h3 v-if="question">Hermes has a question</h3>
+    <h3 v-else>Permission requested · {{ session.Permission.Tool }}</h3>
     <p v-if="session.Permission.CWD">
       Directory · {{ visible(session.Permission.CWD) }}
     </p>
@@ -69,7 +76,49 @@ async function decide(Input) {
       Client offline. Waiting for a fresh request.
     </p>
     <p v-else>{{ remaining }}</p>
-    <div class="row q-gutter-sm">
+    <template v-if="question">
+      <div v-if="session.Permission.Choices?.length" class="column">
+        <template v-for="choice in session.Permission.Choices" :key="choice">
+          <q-checkbox
+            v-if="session.Permission.Multiple"
+            v-model="picks"
+            :val="choice"
+            :label="visible(choice)"
+          />
+          <q-radio
+            v-else
+            v-model="answer"
+            :val="choice"
+            :label="visible(choice)"
+          />
+        </template>
+      </div>
+      <q-input
+        v-else
+        v-model="answer"
+        outlined
+        dense
+        label="Your answer"
+        maxlength="1000"
+      />
+      <div class="row q-gutter-sm">
+        <q-btn
+          flat
+          no-caps
+          label="Skip"
+          :disable="busy || !online"
+          @click="decide('deny')"
+        />
+        <q-btn
+          color="primary"
+          no-caps
+          label="Send answer"
+          :disable="!reply.length || busy || !online"
+          @click="decide(JSON.stringify(reply))"
+        />
+      </div>
+    </template>
+    <div v-else class="row q-gutter-sm">
       <q-btn
         outline
         no-caps

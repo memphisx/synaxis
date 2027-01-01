@@ -10,7 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
+
 	"strings"
 	"time"
 )
@@ -38,13 +38,6 @@ func probeHermes() hermesFeatures {
 	usage.Dir, usage.Env, usage.WaitDelay = root, cmd.Env, time.Second
 	advertised, err := usage.Output()
 	return hermesFeatures{stream: stream, resume: stream && strings.Contains(help, "--resume"), cost: stream && strings.Contains(help, "--usage-file"), usage: err == nil && strings.Contains(string(advertised), "--json")}
-}
-
-// Never allow a positional selector such as "latest" in place of a session ID.
-var hermesID = regexp.MustCompile(`^(?:[0-9]{8}_[0-9]{6}_[a-zA-Z0-9_-]{4,64}|local-[0-9a-f]{64})$`)
-
-func validThread(tool, id string) bool {
-	return threadID.MatchString(id) || tool == "Hermes" && hermesID.MatchString(id)
 }
 
 func hermesCost(dir string) *float64 {

@@ -320,6 +320,10 @@ func (a *agent) applyLocked(c Command) {
 		p.Output = []byte(err.Error())
 		return
 	}
+	if c.OneShot != nil && c.OneShot.ACP && (!a.hermes.resume || os.Getenv("SYNAXIS_HERMES_ACP") != "1") {
+		p.Output = []byte("Hermes ACP is not enabled on this client.")
+		return
+	}
 	p.HermesStream = c.OneShot != nil && c.Tool == "Hermes" && a.hermes.stream
 	var costDir string
 	if p.HermesStream && a.hermes.cost {
@@ -390,7 +394,7 @@ func (a *agent) applyLocked(c Command) {
 	}
 	var tty *os.File
 	var rpc <-chan bool
-	if err == nil && c.OneShot != nil && c.OneShot.Native {
+	if err == nil && c.OneShot != nil && (c.OneShot.Native || c.OneShot.ACP) {
 		tty, rpc, err = a.startCodexTurn(cmd, p, c, thread)
 	} else if err == nil {
 		tty, err = terminal(cmd)
@@ -935,6 +939,8 @@ func (a *agent) stream(ctx context.Context, url, key string, rep *Report) error 
 		n.ChatHistory = a.recovery != nil && a.recovery.extended && os.Getenv("SYNAXIS_CHAT_HISTORY") == "1"
 		n.HarnessUpdate = a.harnessResult
 		n.HermesStream = a.hermes.stream
+		n.HermesACP = a.hermes.stream && a.hermes.resume && os.Getenv("SYNAXIS_HERMES_ACP") == "1"
+		n.CanResumeHermes = a.hermes.resume
 		n.CanHermesUsage = a.hermes.usage
 		n.Update = a.updates
 		n.LoadedCodex = a.loadedCodex
@@ -1013,6 +1019,9 @@ func clientArgs(c Command, thread string, stream bool, costDir string) ([]string
 		case "attach":
 			return []string{"attach", c.Conversation}, nil
 		case "resume":
+			if c.Tool == "Hermes" {
+				return []string{"chat", "--resume", c.Conversation}, nil
+			}
 			args := []string{"resume"}
 			if c.Tool == "Claude Code" {
 				args[0] = "--resume"
@@ -1031,6 +1040,12 @@ func clientArgs(c Command, thread string, stream bool, costDir string) ([]string
 	}
 	if (c.TaskID != "" && !valid.MatchString(c.TaskID)) || !validInstruction(c.Input) || !c.OneShot.valid(c.Tool) {
 		return nil, fmt.Errorf("invalid run")
+	}
+	if c.OneShot != nil && c.OneShot.ACP {
+		if c.TaskID != "" {
+			return nil, fmt.Errorf("ACP is for individual conversations")
+		}
+		return []string{"acp"}, nil
 	}
 	if c.OneShot != nil && c.OneShot.Native {
 		if c.TaskID != "" {

@@ -52,6 +52,7 @@ func workspaceAllowed(base, path string) bool {
 
 // A nil OneShot keeps the existing interactive terminal contract.
 type runOptions struct {
+	ACP           bool `json:",omitempty"`
 	Native        bool `json:",omitempty"`
 	Model, Effort string
 	Review        bool `json:",omitempty"`
@@ -62,6 +63,9 @@ var modelID = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._:/+-]{0,127}$`)
 func (r *runOptions) valid(tool string) bool {
 	if r == nil {
 		return true
+	}
+	if r.ACP && (tool != "Hermes" || r.Model != "" || r.Effort != "") {
+		return false
 	}
 	if r.Native && tool != "Codex" || r.Review && tool != "Claude Code" && !r.Native {
 		return false
@@ -86,6 +90,10 @@ type runUsage struct {
 }
 
 type permissionRequest struct {
+	Question bool     `json:",omitempty"`
+	Multiple bool     `json:",omitempty"`
+	Choices  []string `json:",omitempty"`
+
 	ID, Tool, Input, CWD string
 	Expires              time.Time
 }
@@ -376,6 +384,8 @@ type codexInventory struct {
 	Partial bool `json:",omitempty"`
 }
 type Node struct {
+	HermesACP       bool           `json:",omitempty"`
+	CanResumeHermes bool           `json:",omitempty"`
 	HarnessUpdaters []string       `json:",omitempty"`
 	HarnessUpdate   *harnessUpdate `json:",omitempty"`
 
@@ -485,6 +495,9 @@ func (c Command) validOpen() bool {
 	}
 	if c.Open == "" {
 		return c.Conversation == ""
+	}
+	if c.Tool == "Hermes" {
+		return c.Open == "resume" && validThread(c.Tool, c.Conversation) && c.Parent == "" && c.TaskID == ""
 	}
 	if c.Tool != "Claude Code" && c.Tool != "Codex" || c.Parent != "" || c.TaskID != "" {
 		return false
@@ -1046,7 +1059,7 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 					return
 				}
 			}
-			if c.OneShot != nil && (c.OneShot.Native && (c.TaskID != "" || p.Host == nil || !p.Host.Options[c.Tool].AppServer) || !p.CanRunOnce || (c.OneShot.Review && !p.CanReview) || !c.OneShot.valid(c.Tool) || !p.supportsTask(c.Tool) || (c.TaskID == "" && !validInstruction(c.Input))) {
+			if c.OneShot != nil && (c.OneShot.ACP && (!p.HermesACP || c.TaskID != "") || c.OneShot.Native && (c.TaskID != "" || p.Host == nil || !p.Host.Options[c.Tool].AppServer) || !p.CanRunOnce || (c.OneShot.Review && !p.CanReview) || !c.OneShot.valid(c.Tool) || !p.supportsTask(c.Tool) || (c.TaskID == "" && !validInstruction(c.Input))) {
 				http.Error(w, "Invalid or unsupported one-shot run", 400)
 				return
 			}
@@ -1100,8 +1113,8 @@ func newHub(admin string, keys map[string]string, h *history, b *board, peers ma
 				}
 			}
 		case "permission":
-			if !p.CanReview || (c.Input != "allow" && c.Input != "deny") || !slices.ContainsFunc(p.Sessions, func(s *Session) bool {
-				return s.ID == c.ID && s.Status == "running" && s.Permission != nil && s.Permission.ID == c.RequestID && time.Now().Before(s.Permission.Expires)
+			if !p.CanReview || !slices.ContainsFunc(p.Sessions, func(s *Session) bool {
+				return s.ID == c.ID && s.Status == "running" && s.Permission != nil && s.Permission.accepts(c.Input) && s.Permission.ID == c.RequestID && time.Now().Before(s.Permission.Expires)
 			}) || slices.ContainsFunc(p.queue, func(q Command) bool { return q.Action == "permission" && q.RequestID == c.RequestID }) {
 				w.WriteHeader(409)
 				return
@@ -1430,4 +1443,11 @@ func serve(listen string) {
 	log.Println("Control plane listening on", listener.Addr())
 	s := http.Server{Addr: listen, Handler: r, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second}
 	log.Fatal(s.Serve(listener))
+}
+
+// Never allow a positional selector such as "latest" in place of a session ID.
+var hermesID = regexp.MustCompile(`^(?:[0-9]{8}_[0-9]{6}_[a-zA-Z0-9_-]{4,64}|local-[0-9a-f]{64})$`)
+
+func validThread(tool, id string) bool {
+	return threadID.MatchString(id) || tool == "Hermes" && hermesID.MatchString(id)
 }

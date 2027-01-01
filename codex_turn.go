@@ -287,10 +287,17 @@ func (a *agent) startCodexTurn(cmd *exec.Cmd, p *proc, c Command, thread string)
 	go func() {
 		defer write.Close()
 		startup := time.AfterFunc(30*time.Second, func() { cmd.Process.Kill() })
-		ok := runCodexTurn(out, in, write, c, thread, func(r hookRequest) bool { return a.askPermission(p, r, ctx.Done()) == "allow" }, func() { startup.Stop() })
+		var ok bool
+		if c.OneShot.ACP {
+			ok = runHermesACP(out, in, write, c, thread, func(request *permissionRequest) string { return a.askCard(p, request, ctx.Done()) }, func() { startup.Stop() })
+		} else {
+			ok = runCodexTurn(out, in, write, c, thread, func(r hookRequest) bool { return a.askPermission(p, r, ctx.Done()) == "allow" }, func() { startup.Stop() })
+		}
 		startup.Stop()
 		in.Close()
-		if !ok {
+		if !ok && c.OneShot.ACP {
+			json.NewEncoder(write).Encode(rpcMap{"type": "result", "exit_code": 1, "error": "Hermes ACP stopped. Check the profile and ACP installation before retrying."})
+		} else if !ok {
 			json.NewEncoder(write).Encode(rpcMap{"type": "error", "message": "Codex did not complete this turn. Check the profile, workspace and installed version before retrying."})
 		}
 		// No further turns are submitted to this process.

@@ -70,6 +70,9 @@ func (s clientService) render() (string, error) {
 		args = append(args, "-shell")
 	}
 	env := [][2]string{{"SYNAXIS_KEY_FILE", s.keyFile()}, {"PATH", s.path}}
+	if os.Getenv("SYNAXIS_HERMES_ACP") == "1" {
+		env = append(env, [2]string{"SYNAXIS_HERMES_ACP", "1"})
+	}
 	if os.Getenv("SYNAXIS_HOST_HISTORY") == "1" {
 		env = append(env, [2]string{"SYNAXIS_HOST_HISTORY", "1"})
 	}

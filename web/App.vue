@@ -351,6 +351,7 @@ async function inspectTask(task, launch) {
 }
 const reviewTools = ref(false)
 const nativeCodex = ref(true)
+const useACP = ref(true)
 const canStreamCodex = computed(
   () =>
     !runTask.value &&
@@ -386,12 +387,13 @@ const canOpen = computed(
   () =>
     node.value?.CanOpenProvider &&
     !runTask.value &&
-    ['Codex', 'Claude Code'].includes(tool.value),
+    (['Codex', 'Claude Code'].includes(tool.value) ||
+      (tool.value === 'Hermes' && node.value.CanResumeHermes)),
 )
 const openOptions = computed(() => [
   { label: 'New conversation', value: '' },
   { label: 'Resume conversation', value: 'resume' },
-  ...(!oneShot.value
+  ...(!oneShot.value && tool.value !== 'Hermes'
     ? [
         { label: 'Browse provider sessions', value: 'agents' },
         ...(tool.value === 'Claude Code'
@@ -403,6 +405,10 @@ const openOptions = computed(() => [
 const validOpen = computed(() => {
   if (!openMode.value) return true
   if (!canOpen.value) return false
+  if (tool.value === 'Hermes')
+    return /^(?:[0-9]{8}_[0-9]{6}_[a-zA-Z0-9_-]{4,64}|local-[0-9a-f]{64}|[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12})$/.test(
+      providerID.value,
+    )
   if (openMode.value === 'attach')
     return /^[a-zA-Z0-9_][a-zA-Z0-9_-]{0,47}$/.test(providerID.value)
   return (
@@ -653,6 +659,7 @@ async function preparePrompt(text) {
   await nextTick()
   oneShot.value = true
   timeoutMinutes.value = String(s.TimeoutMinutes || '')
+  useACP.value = !!s.OneShot.ACP
   nativeCodex.value = !!s.OneShot.Native
   reviewTools.value = !!s.OneShot.Review
   model.value = s.OneShot.Model || ''
@@ -1059,6 +1066,13 @@ function send(Action, Input = '', Adjustment) {
       Action === 'start' && oneShot.value
         ? {
             Model: model.value,
+            ACP:
+              (tool.value === 'Hermes' &&
+                node.value.HermesACP &&
+                !model.value &&
+                !runTask.value &&
+                useACP.value) ||
+              undefined,
             Native: (canStreamCodex.value && nativeCodex.value) || undefined,
             Review:
               reviewTools.value &&
@@ -1232,7 +1246,13 @@ function receive(data) {
     for (const s of n.Sessions || []) {
       const prior = old?.Sessions?.find((o) => o.ID === s.ID)
       if (s.Permission && prior?.Permission?.ID !== s.Permission.ID)
-        notices.add('permissions', n.Name + ' · Tool permission requested')
+        notices.add(
+          'permissions',
+          n.Name +
+            (s.Permission.Question
+              ? ' · Question from Hermes'
+              : ' · Tool permission requested'),
+        )
       if (n.Activity?.[s.ID]?.Attention && !old?.Activity?.[s.ID]?.Attention)
         notices.add(
           'quiet',
@@ -1779,21 +1799,25 @@ watch(
                 :label="
                   openMode === 'attach'
                     ? 'Claude background ID'
-                    : oneShot
-                      ? 'Conversation UUID'
-                      : 'Conversation UUID (optional)'
+                    : tool === 'Hermes'
+                      ? 'Hermes session ID'
+                      : oneShot
+                        ? 'Conversation UUID'
+                        : 'Conversation UUID (optional)'
                 "
                 :error="!validOpen"
                 :error-message="
                   openMode === 'attach'
                     ? 'Enter the background session ID.'
-                    : 'Enter a provider conversation UUID.'
+                    : tool === 'Hermes'
+                      ? 'Enter an explicit Hermes session ID.'
+                      : 'Enter a provider conversation UUID.'
                 "
               />
               <p v-if="openMode === 'resume'">
                 Use the original workspace. Close other writers first.
                 {{
-                  oneShot || providerID
+                  oneShot || providerID || tool === 'Hermes'
                     ? 'The provider loads its saved context.'
                     : 'Leave the ID blank to choose a conversation in the terminal.'
                 }}
@@ -1885,6 +1909,17 @@ watch(
                   </div>
                 </div>
               </details>
+              <q-toggle
+                v-if="
+                  tool === 'Hermes' &&
+                  oneShot &&
+                  node.HermesACP &&
+                  !model &&
+                  !runTask
+                "
+                v-model="useACP"
+                label="Interactive Hermes chat and approvals"
+              />
               <details v-if="canStreamCodex" class="model-options">
                 <summary>
                   Streaming and approvals
