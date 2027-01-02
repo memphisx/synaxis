@@ -44,7 +44,7 @@ In the repository's **Settings → Secrets and variables → Actions**, enter th
 | Actions setting | Name | Contents |
 | --- | --- | --- |
 | Repository secret | `SYNAXIS_SIGNING_KEY` | Unencrypted PKCS#8 private key from `synaxis-signing.pem` |
-| Repository variable | `SYNAXIS_PUBLISHER_KEY` | Public key from `publisher.pem` |
+| Repository secret or variable | `SYNAXIS_PUBLISHER_KEY` | Public key from `publisher.pem`. A secret takes precedence if both exist. |
 
 Keep the Android keystore separate. Only the manifest signing step receives the private key. Missing configuration, invalid keys or a mismatched pair stop release creation. The workflow signs the version tag and checksums for the four client archives and Android APK, verifies the signature and attaches `SYNAXIS-SHA256` and `SYNAXIS-SHA256.sig` alongside `SHA256SUMS`.
 
